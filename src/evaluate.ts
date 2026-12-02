@@ -1,12 +1,10 @@
 import { inputsOf, type Checked } from "./validate.ts";
 import type {
   Animatable,
-  Animation,
   Clock,
   ClockId,
   Id,
   InputId,
-  Interactive,
   Key,
   Lane,
   LaneOf,
@@ -60,8 +58,8 @@ export function valueAt<P extends Property>(motion: Checked, node: Id, property:
   return mix[property](valueIn(state.from), valueIn(state.value), progress);
 }
 
-export function clockTime(motion: Checked<Animation | Interactive>, id: ClockId, moment: Moment): Seconds {
-  const clock = lookup(motion.clocks, id);
+export function clockTime(motion: Checked, id: ClockId, moment: Moment): Seconds {
+  const clock = lookup(motion.kind === "still" ? {} : motion.clocks, id);
   switch (clock.kind) {
     case "root":
       return clamp(moment.time, 0, clock.duration);
@@ -87,7 +85,7 @@ function sample<T>(keys: ReadonlyArray<Key<T>>, t: Seconds, between: (a: T, b: T
   return between(a.value, b.value, (t - a.t) / (b.t - a.t));
 }
 
-function choice(motion: Checked<Animation | Interactive>, id: InputId, moment: Moment) {
+function choice(motion: Checked, id: InputId, moment: Moment) {
   const state = moment.inputs[id];
   if (state?.kind === "choice") return state;
   const input = lookup(inputsOf(motion), id);
@@ -96,7 +94,7 @@ function choice(motion: Checked<Animation | Interactive>, id: InputId, moment: M
   return { kind: "choice", value: first, from: first, since: -Infinity } as const;
 }
 
-function range(motion: Checked<Animation | Interactive>, id: InputId, moment: Moment): number {
+function range(motion: Checked, id: InputId, moment: Moment): number {
   const state = moment.inputs[id];
   if (state?.kind === "range") return state.value;
   const input = lookup(inputsOf(motion), id);

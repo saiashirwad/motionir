@@ -42,7 +42,7 @@ test("plugin rules run over a validated motion", () => {
 test("plugin rules can evaluate the motion", () => {
   const result = validate({
     ...card,
-    lanes: [{ kind: "opacity", node: "dot", clock: "main", keys: [{ t: 0, value: 1 }, { t: 4, value: 0 }] }],
+    lanes: [{ kind: "opacity", node: "dot", clock: "time", keys: [{ t: 0, value: 1 }, { t: 4, value: 0 }] }],
   });
   if (result.kind === "invalid") throw new Error("expected a valid motion");
   expect(lint(result.motion, [visibleAtEnd])).toEqual([

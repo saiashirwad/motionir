@@ -28,7 +28,7 @@ test("clocks reference real parents and inputs of the right kind, without cycles
   const found = diagnostics(
     broken({
       clocks: {
-        main: { kind: "root", duration: 4 },
+        time: { kind: "root", duration: 4 },
         a: { kind: "span", parent: "b", start: 0, duration: 1 },
         b: { kind: "loop", parent: "a", period: 0 },
         c: { kind: "span", parent: "nowhere", start: 0, duration: 1 },
@@ -55,9 +55,9 @@ test("lanes have ordered keys and one owner per property", () => {
   const found = diagnostics(
     broken({
       lanes: [
-        { kind: "opacity", node: "card", clock: "main", keys: [] },
-        { kind: "rotate", node: "dot", clock: "main", keys: [{ t: 1, value: 0 }, { t: 1, value: 1 }] },
-        { kind: "offset", node: "card", clock: "main", keys: [{ t: 0, value: [0, 0] }] },
+        { kind: "opacity", node: "card", clock: "time", keys: [] },
+        { kind: "rotate", node: "dot", clock: "time", keys: [{ t: 1, value: 0 }, { t: 1, value: 1 }] },
+        { kind: "offset", node: "card", clock: "time", keys: [{ t: 0, value: [0, 0] }] },
       ],
     }),
   );
