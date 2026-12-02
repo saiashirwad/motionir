@@ -118,6 +118,10 @@ function surface(canvas: HTMLCanvasElement, width: number, height: number): Canv
   return context;
 }
 
+const durationOf = (motion: Checked) => (motion.kind === "still" ? 0 : motion.duration);
+
+export const rowCount = (motion: Checked, mode: TimelineMode): number => rowsOf(motion, mode, durationOf(motion)).length;
+
 export function createTimeline(
   ruler: HTMLCanvasElement,
   body: HTMLCanvasElement,
@@ -127,7 +131,7 @@ export function createTimeline(
   initialWidth: number,
   initialViewportHeight: number,
 ): Timeline {
-  const duration = motion.kind === "still" ? 0 : motion.duration;
+  const duration = durationOf(motion);
   let horizon = duration;
   let rows = rowsOf(motion, mode, horizon);
   const height = rows.length * rowHeight;

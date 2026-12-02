@@ -1,0 +1,114 @@
+import { Effect, Queue, Schema, Stream } from "effect";
+import { Mount } from "effect/ui";
+import { Event, Id } from "../../../src/model.ts";
+import { createTimeline, type TimelineMode } from "../../../src/timeline.ts";
+import type { Checked } from "../../../src/validate.ts";
+import { palette } from "./palette.ts";
+
+export const TimelineArgs = Schema.Struct({
+  time: Schema.Finite,
+  events: Schema.Array(Event),
+  focused: Schema.Array(Id),
+  active: Schema.Boolean,
+  restarts: Schema.Finite,
+  reveal: Schema.Finite,
+});
+export type TimelineArgs = typeof TimelineArgs.Type;
+
+const elementsOf = (panel: HTMLElement) => {
+  const ruler = panel.querySelector<HTMLCanvasElement>("canvas.ruler");
+  const rows = panel.querySelector<HTMLCanvasElement>("canvas.rows");
+  const scroller = panel.querySelector<HTMLElement>(".scroller");
+  const spacer = panel.querySelector<HTMLElement>(".spacer");
+  if (ruler === null || rows === null || scroller === null || spacer === null) throw new Error("missing timeline elements");
+  return { ruler, rows, scroller, spacer };
+};
+
+export const timeline = (scene: Checked, mode: TimelineMode) =>
+  Mount.makeStream(
+    "Timeline",
+    { args: TimelineArgs },
+    (panel: HTMLElement, args, changes) =>
+      Stream.callback<number>((queue) =>
+        Effect.gen(function* () {
+          const { ruler, rows, scroller, spacer } = elementsOf(panel);
+          const instance = createTimeline(ruler, rows, scene, mode, palette(), scroller.clientWidth, scroller.clientHeight);
+          spacer.style.height = `${instance.height}px`;
+          let latest = { time: args.time, events: args.events };
+          let width = scroller.clientWidth;
+          let height = scroller.clientHeight;
+          let restarts = args.restarts;
+          let revealed = args.reveal;
+          const repaint = () => {
+            const nextWidth = scroller.clientWidth;
+            const nextHeight = scroller.clientHeight;
+            if (nextWidth !== width || nextHeight !== height) {
+              width = nextWidth;
+              height = nextHeight;
+              instance.resize(width, height);
+            }
+            instance.scroll(scroller.scrollTop);
+            instance.draw(latest);
+          };
+          const scrub = (event: PointerEvent) => {
+            if (event.buttons !== 1 && event.type !== "pointerdown") return;
+            const at = instance.timeAt(event.offsetX);
+            if (at !== undefined) Queue.offerUnsafe(queue, at);
+          };
+          const press = (event: PointerEvent) => {
+            instance.pin(true);
+            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+            scrub(event);
+          };
+          const release = () => {
+            instance.pin(false);
+            instance.draw(latest);
+          };
+          const scroll = () => repaint();
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              for (const target of [ruler, rows]) {
+                target.addEventListener("pointerdown", press);
+                target.addEventListener("pointermove", scrub);
+                target.addEventListener("pointerup", release);
+                target.addEventListener("pointercancel", release);
+              }
+              scroller.addEventListener("scroll", scroll);
+              const observer = new ResizeObserver(scroll);
+              observer.observe(scroller);
+              return () => {
+                observer.disconnect();
+                scroller.removeEventListener("scroll", scroll);
+                for (const target of [ruler, rows]) {
+                  target.removeEventListener("pointerdown", press);
+                  target.removeEventListener("pointermove", scrub);
+                  target.removeEventListener("pointerup", release);
+                  target.removeEventListener("pointercancel", release);
+                }
+              };
+            }),
+            (off) => Effect.sync(off),
+          );
+          yield* Stream.runForEach(changes, (next) =>
+            Effect.sync(() => {
+              latest = { time: next.time, events: next.events };
+              if (next.restarts !== restarts) {
+                restarts = next.restarts;
+                instance.reset();
+              }
+              const top = instance.focus(new Set(next.focused));
+              if (next.reveal !== revealed) {
+                revealed = next.reveal;
+                if (revealed !== 0) {
+                  repaint();
+                  if (top !== undefined) scroller.scrollTo({ top: Math.max(0, top - 48), behavior: "smooth" });
+                  return;
+                }
+              }
+              if (next.active) repaint();
+            }),
+          ).pipe(Effect.forkScoped);
+          if (args.active) repaint();
+        }),
+      ),
+  );
