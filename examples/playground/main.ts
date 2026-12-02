@@ -690,9 +690,19 @@ const wireCanvasScrub = (ruler: HTMLElement, rowsCanvas: HTMLElement, timeline: 
     player.seek(at);
     showToggle();
   };
+  const stopPin = () => {
+    timeline.pin(false);
+    timeline.draw(player.trace());
+  };
   for (const target of [ruler, rowsCanvas]) {
-    target.addEventListener("pointerdown", scrub);
+    target.addEventListener("pointerdown", (event) => {
+      timeline.pin(true);
+      target.setPointerCapture(event.pointerId);
+      scrub(event);
+    });
     target.addEventListener("pointermove", scrub);
+    target.addEventListener("pointerup", stopPin);
+    target.addEventListener("pointercancel", stopPin);
   }
 };
 wireCanvasScrub(byId("clocks-ruler"), byId("clocks-rows"), clocksTimeline);

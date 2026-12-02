@@ -44,6 +44,7 @@ export interface Timeline {
   readonly draw: (trace: Trace) => void;
   readonly resize: (width: number, viewportHeight: number) => void;
   readonly scroll: (top: number) => void;
+  readonly pin: (locked: boolean) => void;
   readonly timeAt: (x: number) => number | undefined;
   readonly reset: () => void;
 }
@@ -69,11 +70,11 @@ const boundsOf = (samples: ReadonlyArray<Animatable[Property]>): Bounds | undefi
   return { low: Math.min(...all), high: Math.max(...all) };
 };
 
-function rowsOf(motion: Checked, mode: TimelineMode): ReadonlyArray<Row> {
+function rowsOf(motion: Checked, mode: TimelineMode, until: number): ReadonlyArray<Row> {
   if (mode === "clocks") {
     const table = clocksOf(motion);
     return Object.keys(table).flatMap((clock): Row[] => {
-      const { driver, pieces } = clockPieces(motion, clock);
+      const { driver, pieces } = clockPieces(motion, clock, until);
       if (driver.kind !== "time") return [];
       const found = table[clock];
       const summary =
@@ -92,7 +93,7 @@ function rowsOf(motion: Checked, mode: TimelineMode): ReadonlyArray<Row> {
   visit(motion.root);
   return order.flatMap((node) =>
     properties.flatMap((property): Row[] => {
-      const found = curve(motion, node, property);
+      const found = curve(motion, node, property, until);
       if (found.kind === "rest") return [];
       const bounds =
         found.kind === "track" && found.pieces.length > 0 && !isColor(found.pieces[0]!.start)
@@ -126,22 +127,32 @@ export function createTimeline(
   initialWidth: number,
   initialViewportHeight: number,
 ): Timeline {
-  const rows = rowsOf(motion, mode);
-  const height = rows.length * rowHeight;
   const duration = motion.kind === "still" ? 0 : motion.duration;
+  let horizon = duration;
+  let rows = rowsOf(motion, mode, horizon);
+  const height = rows.length * rowHeight;
   let width = Math.max(1, initialWidth);
   let viewportHeight = Math.max(rowHeight, initialViewportHeight);
   let scrollTop = 0;
+  let viewStart = 0;
+  let pinned = false;
   let top = surface(ruler, width, rulerHeight);
   let rowsContext = surface(body, width, viewportHeight);
   let history = new Map<string, Sample[]>();
   const clipped = new Map<string, string>();
   let focused: ReadonlySet<Id> = new Set();
 
+  const ensureHorizon = (end: number) => {
+    if (duration > 0 && end > horizon) {
+      horizon = Math.ceil(end / duration) * duration;
+      rows = rowsOf(motion, mode, horizon);
+    }
+  };
+
   const isFocused = (row: Row) => row.kind === "property" && focused.has(row.node);
   const dimming = () => focused.size > 0;
   const plot = () => Math.max(0, width - labels - values);
-  const x = (t: number) => (duration <= 0 ? labels : labels + (Math.min(Math.max(t, 0), duration) / duration) * plot());
+  const x = (t: number) => (duration <= 0 ? labels : labels + ((t - viewStart) / duration) * plot());
 
   const line = (context: CanvasRenderingContext2D, points: ReadonlyArray<readonly [number, number]>, color: string) => {
     context.beginPath();
@@ -176,25 +187,28 @@ export function createTimeline(
     const found = row.curve;
     const channel = [palette.accent, palette.second, palette.muted, palette.muted];
     if (found.kind === "track") {
-      const low = found.driver.kind === "range" ? (found.pieces[0]?.from ?? 0) : 0;
-      const high = found.driver.kind === "range" ? (found.pieces.at(-1)?.to ?? 1) : duration;
-      const px = (d: number) => labels + ((d - low) / (high - low || 1)) * plot();
-      const firstPiece = found.pieces[0];
+      const ranged = found.driver.kind === "range";
+      const low = ranged ? (found.pieces[0]?.from ?? 0) : 0;
+      const high = ranged ? (found.pieces.at(-1)?.to ?? 1) : duration;
+      const px = ranged ? (d: number) => labels + ((d - low) / (high - low || 1)) * plot() : x;
+      const viewEnd = viewStart + duration;
+      const pieces = ranged ? found.pieces : found.pieces.filter((p) => p.to >= viewStart && p.from <= viewEnd);
+      const firstPiece = pieces[0];
       if (firstPiece !== undefined && isColor(firstPiece.start)) {
-        for (const p of found.pieces) {
+        for (const p of pieces) {
           const gradient = context.createLinearGradient(px(p.from), 0, px(p.to), 0);
           gradient.addColorStop(0, css(p.start as Color));
           gradient.addColorStop(1, css(p.end as Color));
           context.fillStyle = gradient;
           context.fillRect(px(p.from), y + 7, Math.max(1, px(p.to) - px(p.from)), rowHeight - 14);
         }
-      } else if (row.bounds !== undefined) {
+      } else if (firstPiece !== undefined && row.bounds !== undefined) {
         const v = scale(row.bounds, y);
-        numbers(firstPiece!.start).forEach((_, c) =>
-          line(context, found.pieces.flatMap((p) => [[px(p.from), v(numbers(p.start)[c]!)], [px(p.to), v(numbers(p.end)[c]!)]] as const), channel[c]!),
+        numbers(firstPiece.start).forEach((_, c) =>
+          line(context, pieces.flatMap((p) => [[px(p.from), v(numbers(p.start)[c]!)], [px(p.to), v(numbers(p.end)[c]!)]] as const), channel[c]!),
         );
       }
-      if (found.driver.kind === "range") {
+      if (ranged) {
         const at = px(Number(inputValue(motion, found.driver.input, trace)));
         context.fillStyle = palette.text;
         context.beginPath();
@@ -210,22 +224,22 @@ export function createTimeline(
     const nextSample = { time: trace.time, value: valueAt(motion, row.node, row.property, trace) };
     if (samples.at(-1)?.time === trace.time) samples[samples.length - 1] = nextSample;
     else samples.push(nextSample);
-    while (samples.length > 0 && samples[0]!.time < trace.time - duration) samples.shift();
+    const keepFrom = Math.min(viewStart, trace.time - duration);
+    while (samples.length > 0 && samples[0]!.time < keepFrom) samples.shift();
     history.set(key, samples);
-    const px = (t: number) => (duration <= 0 ? labels : labels + plot() - ((trace.time - t) / duration) * plot());
     const first = samples[0]?.value;
     if (first === undefined) return;
     if (isColor(first)) {
       samples.forEach((s, i) => {
         const next = samples[i + 1];
         context.fillStyle = css(s.value as Color);
-        context.fillRect(px(s.time), y + 7, Math.max(1, (next === undefined ? px(trace.time) : px(next.time)) - px(s.time) + 1), rowHeight - 14);
+        context.fillRect(x(s.time), y + 7, Math.max(1, (next === undefined ? x(trace.time) : x(next.time)) - x(s.time) + 1), rowHeight - 14);
       });
     } else {
       const bounds = boundsOf([...Object.values(found.values), ...samples.map((s) => s.value)]);
       if (bounds === undefined) return;
       const v = scale(bounds, y);
-      numbers(first).forEach((_, c) => line(context, samples.map((s) => [px(s.time), v(numbers(s.value)[c]!)] as const), channel[c]!));
+      numbers(first).forEach((_, c) => line(context, samples.map((s) => [x(s.time), v(numbers(s.value)[c]!)] as const), channel[c]!));
     }
   };
 
@@ -238,18 +252,28 @@ export function createTimeline(
     top.textAlign = "left";
     top.fillStyle = palette.muted;
     top.fillText(mode === "clocks" ? "Clock" : "Property", 12, rulerHeight / 2 - 2);
-    for (let t = 0; t <= duration + 1e-9; t += 0.5) {
+    top.save();
+    top.beginPath();
+    top.rect(labels, 0, plot(), rulerHeight);
+    top.clip();
+    const firstTick = Math.ceil((viewStart - 1e-9) / 0.5);
+    const lastTick = Math.floor((viewStart + duration + 1e-9) / 0.5);
+    for (let k = firstTick; k <= lastTick; k++) {
+      const t = k * 0.5;
+      const tx = x(t);
       top.fillStyle = palette.grid;
-      top.fillRect(x(t), rulerHeight - 6, 1, 6);
+      top.fillRect(tx, rulerHeight - 6, 1, 6);
       top.fillStyle = palette.muted;
-      top.textAlign = t === 0 ? "left" : t >= duration ? "right" : "center";
-      top.fillText(`${t}s`, x(t), rulerHeight / 2 - 2);
+      top.textAlign =
+        viewStart === 0 ? (t === 0 ? "left" : Math.abs(t - duration) < 1e-6 ? "right" : "center") : "center";
+      top.fillText(`${trim(t)}s`, tx, rulerHeight / 2 - 2);
     }
+    top.restore();
     top.textAlign = "left";
     top.fillStyle = palette.muted;
     top.fillText(mode === "clocks" ? "time" : "value", labels + plot() + 12, rulerHeight / 2 - 2);
-    const head = x(trace.time);
-    top.fillStyle = trace.time > duration ? palette.muted : palette.accent;
+    const head = Math.min(Math.max(x(trace.time), labels), labels + plot());
+    top.fillStyle = palette.accent;
     top.beginPath();
     top.moveTo(head - 5, rulerHeight - 9);
     top.lineTo(head + 5, rulerHeight - 9);
@@ -261,12 +285,20 @@ export function createTimeline(
     const context = rowsContext;
     context.clearRect(0, 0, width, viewportHeight);
     const spanHeight = Math.max(0, Math.min(viewportHeight, height - scrollTop));
-    for (let t = 0.5; t < duration - 1e-9; t += 0.5) {
+    context.save();
+    context.beginPath();
+    context.rect(labels, 0, plot(), spanHeight);
+    context.clip();
+    const firstStripe = Math.ceil((viewStart + 1e-9) / 0.5);
+    const lastStripe = Math.floor((viewStart + duration - 1e-9) / 0.5);
+    for (let k = firstStripe; k <= lastStripe; k++) {
       context.fillStyle = palette.stripe;
-      context.fillRect(x(t), 0, 1, spanHeight);
+      context.fillRect(x(k * 0.5), 0, 1, spanHeight);
     }
+    context.restore();
     context.font = `12px ${palette.font}`;
     context.textBaseline = "middle";
+    const viewEnd = viewStart + duration;
     const first = Math.max(0, Math.floor(scrollTop / rowHeight) - 1);
     const last = Math.min(rows.length - 1, Math.ceil((scrollTop + viewportHeight) / rowHeight) + 1);
     for (let i = first; i <= last; i++) {
@@ -288,8 +320,12 @@ export function createTimeline(
       context.fillText(clip(context, label, labels - 24, row.kind === "property"), 12, middle);
       switch (row.kind) {
         case "clock": {
+          context.save();
+          context.beginPath();
+          context.rect(labels, y, plot(), rowHeight);
+          context.clip();
           row.pieces.forEach((p, k) => {
-            if (Math.abs(p.start - p.end) < 1e-9) return;
+            if (p.to < viewStart || p.from > viewEnd || Math.abs(p.start - p.end) < 1e-9) return;
             const active = trace.time >= p.from && trace.time <= p.to;
             context.globalAlpha = rowAlpha * (active ? 0.95 : k % 2 === 0 ? 0.55 : 0.35);
             context.fillStyle = palette.accent;
@@ -297,6 +333,7 @@ export function createTimeline(
             context.roundRect(x(p.from), y + 8, Math.max(2, x(p.to) - x(p.from) - 1), rowHeight - 16, 2);
             context.fill();
           });
+          context.restore();
           context.globalAlpha = rowAlpha;
           const at = labels + plot() + 12;
           context.fillStyle = palette.text;
@@ -309,7 +346,12 @@ export function createTimeline(
           break;
         }
         case "property": {
+          context.save();
+          context.beginPath();
+          context.rect(labels, y, plot(), rowHeight);
+          context.clip();
           drawCurve(context, row, y, trace);
+          context.restore();
           const now = valueAt(motion, row.node, row.property, trace);
           let at = labels + plot() + 12;
           if (isColor(now)) {
@@ -331,14 +373,19 @@ export function createTimeline(
       }
       context.globalAlpha = 1;
     }
-    context.fillStyle = trace.time > duration ? palette.muted : palette.accent;
-    context.fillRect(x(trace.time) - 0.5, 0, 1, spanHeight);
+    const head = x(trace.time);
+    if (head >= labels - 0.5 && head <= labels + plot() + 0.5) {
+      context.fillStyle = palette.accent;
+      context.fillRect(Math.min(Math.max(head, labels), labels + plot()) - 0.5, 0, 1, spanHeight);
+    }
   };
 
   return {
     count: rows.length,
     height,
     draw: (trace) => {
+      if (!pinned) viewStart = duration <= 0 ? 0 : Math.max(0, trace.time - duration);
+      ensureHorizon(viewStart + duration);
       drawRuler(trace);
       drawRows(trace);
     },
@@ -352,14 +399,23 @@ export function createTimeline(
     scroll: (topScroll) => {
       scrollTop = Math.max(0, topScroll);
     },
+    pin: (locked) => {
+      pinned = locked;
+    },
     focus: (nodes) => {
       focused = nodes;
       const index = rows.findIndex(isFocused);
       return index < 0 ? undefined : index * rowHeight;
     },
-    timeAt: (px) => (px < labels || px > labels + plot() ? undefined : duration <= 0 ? 0 : ((px - labels) / plot()) * duration),
+    timeAt: (px) => (px < labels || px > labels + plot() ? undefined : duration <= 0 ? 0 : viewStart + ((px - labels) / plot()) * duration),
     reset: () => {
       history = new Map();
+      viewStart = 0;
+      pinned = false;
+      if (horizon !== duration) {
+        horizon = duration;
+        rows = rowsOf(motion, mode, horizon);
+      }
     },
   };
 }
