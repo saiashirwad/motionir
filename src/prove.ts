@@ -16,7 +16,7 @@ export type Claim =
 
 export type Proof =
   | { readonly kind: "holds"; readonly exact: boolean }
-  | { readonly kind: "fails"; readonly at: Subject; readonly trace: Trace; readonly message: string };
+  | { readonly kind: "fails"; readonly at: Subject; readonly trace: Trace; readonly during: ReadonlyArray<Interval>; readonly message: string };
 
 const subdivisions = 8;
 const precision = 1e-3;
@@ -123,11 +123,11 @@ export function prove(motion: Checked, claim: Claim): Proof {
             motion,
             (trace) => {
               const box = boundsAt(motion, claim.node, trace);
-              return box !== undefined && opacityAt(motion, claim.node, trace) > 0 && !inside(box);
+              return box !== undefined && opacityAt(motion, claim.node, trace) > 0 && intersects(box, stage) && !inside(box);
             },
             events,
           ),
-        `${claim.node} leaves the stage`,
+        `${claim.node} is cut off by the stage edge`,
       );
     }
   }
@@ -135,9 +135,10 @@ export function prove(motion: Checked, claim: Claim): Proof {
 
 function everywhere(motion: Checked, at: Subject, failing: (events: ReadonlyArray<Event>) => ReadonlyArray<Interval>, message: string): Proof {
   for (const events of scenarios(motion)) {
-    const first = failing(events)[0];
+    const during = failing(events);
+    const first = during[0];
     if (first !== undefined) {
-      return { kind: "fails", at, trace: { time: (first.from + first.to) / 2, events }, message: `${message} from ${first.from.toFixed(3)}s to ${first.to.toFixed(3)}s` };
+      return { kind: "fails", at, trace: { time: (first.from + first.to) / 2, events }, during, message };
     }
   }
   return { kind: "holds", exact: false };
@@ -151,7 +152,8 @@ function within(motion: Checked, claim: Extract<Claim, { kind: "within" }>): Pro
     kind: "fails",
     at,
     trace,
-    message: `${claim.node}.${claim.property} is ${value}, outside ${claim.min} to ${claim.max}`,
+    during: trace.events.length === 0 ? [{ from: trace.time, to: trace.time }] : [],
+    message: `${claim.node}.${claim.property} reaches ${Number(value.toFixed(3))}, outside ${claim.min}–${claim.max}`,
   });
   switch (found.kind) {
     case "rest":

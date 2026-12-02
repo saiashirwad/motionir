@@ -1,116 +1,183 @@
-import { draw, play, type Player } from "../../src/canvas.ts";
+import { play } from "../../src/canvas.ts";
+import { inputValue } from "../../src/evaluate.ts";
 import { lint } from "../../src/lint.ts";
-import type { Trace } from "../../src/model.ts";
-import { overlaps, prove, visible, type Claim } from "../../src/prove.ts";
-import { ancestors } from "../../src/space.ts";
-import { createTimeline } from "../../src/timeline.ts";
+import type { Subject, Trace } from "../../src/model.ts";
+import { prove, type Interval } from "../../src/prove.ts";
+import { inputsOf } from "../../src/tables.ts";
+import { createTimeline, type Timeline } from "../../src/timeline.ts";
 import { validate } from "../../src/validate.ts";
-import { legible } from "../rules.ts";
-import { built } from "../scene.ts";
+import { demo } from "../deploy.ts";
 
-const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = element<HTMLCanvasElement>("stage");
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: Array<Node | string>) => {
+  const made = document.createElement(tag);
+  made.className = className;
+  made.append(...children);
+  return made;
+};
 
-const result = validate(built.motion);
+document.title = `${demo.title} · motionir`;
+byId("scene").textContent = demo.title;
+
+const result = validate(demo.motion);
 if (result.kind === "invalid") {
-  element("proofs").textContent = result.diagnostics
-    .map((d) => `${d.rule}: ${d.message} ${JSON.stringify(d.at)}`)
-    .join("\n");
+  byId("proofs").replaceChildren(...result.diagnostics.map((d) => element("li", "fail", element("span", "dot"), `${d.rule}: ${d.message}`)));
   throw new Error("invalid scene");
 }
 const scene = result.motion;
-const { card, cover, title, artist, panel, disc, groove, frame, row0, row1, row2, hover, theme, volume } = built.refs;
 
-const timeline = createTimeline(element<HTMLCanvasElement>("timeline"), scene, [
-  { label: "groove overlaps disc", intervals: overlaps(scene, disc, groove) },
-], document.body.clientWidth - 48);
+const stage = byId<HTMLCanvasElement>("stage");
+const time = byId("time");
+const toggle = byId<HTMLButtonElement>("toggle");
+const pauseIcon = `<svg class="solid" viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>`;
+const playIcon = `<svg class="solid" viewBox="0 0 16 16"><path d="M5 3.5v9a.5.5 0 0 0 .77.42l7-4.5a.5.5 0 0 0 0-.84l-7-4.5A.5.5 0 0 0 5 3.5z"/></svg>`;
 
-let hovering = false;
-let dark = false;
-let player: Player;
-const traceView = element("trace");
-const clock = element("clock");
-let shown = "";
+const duration = scene.kind === "still" ? 0 : scene.duration;
+const seconds = (t: number) => `${t.toFixed(2)}s`;
+const span = ({ from, to }: Interval) => `${from.toFixed(2)}–${to.toFixed(2)}s`;
+const describe = (subject: Subject) =>
+  subject.kind === "property" ? `${subject.node}.${subject.property}`
+  : subject.kind === "node" ? subject.node
+  : subject.kind === "choice" ? `${subject.input}: ${subject.value}`
+  : subject.kind === "clock" ? subject.clock
+  : subject.kind === "input" ? subject.input
+  : "motion";
 
-const start = () => {
-  player = play(canvas, scene, (trace) => {
-    clock.textContent = `${trace.time.toFixed(2)}s`;
-    timeline.draw(trace);
-    const json = JSON.stringify(trace.events, null, 1);
-    if (json !== shown) traceView.textContent = shown = json;
-  });
-};
-start();
+let timeline: Timeline | undefined;
+const sync: Array<(trace: Trace) => void> = [];
+let shownEvents = -1;
 
-const pointer = (event: PointerEvent) => [event.offsetX, event.offsetY] as const;
-
-canvas.addEventListener("pointermove", (event) => {
-  const hit = player.hit(pointer(event));
-  const over = hit !== undefined && (hit === card || ancestors(scene, hit).includes(card));
-  if (over !== hovering) {
-    hovering = over;
-    player.choose(hover, over ? "lifted" : "idle");
+const player = play(stage, scene, (trace) => {
+  time.textContent = seconds(trace.time);
+  timeline?.draw(trace);
+  for (const update of sync) update(trace);
+  if (trace.events.length !== shownEvents) {
+    shownEvents = trace.events.length;
+    const list = byId("events");
+    list.replaceChildren(
+      ...(trace.events.length === 0
+        ? [element("li", "empty", "None yet")]
+        : trace.events.toReversed().map((event) => element("li", "", element("span", "", seconds(event.at)), element("span", "", `${event.input} → ${event.value}`)))),
+    );
   }
 });
 
-canvas.addEventListener("click", (event) => {
-  const hit = player.hit(pointer(event));
-  if (hit === undefined || !(hit === card || ancestors(scene, hit).includes(card))) return;
-  dark = !dark;
-  player.choose(theme, dark ? "dark" : "light");
-});
-
-element<HTMLInputElement>("volume").addEventListener("input", (event) => {
-  player.set(volume, Number((event.target as HTMLInputElement).value));
-});
-
-element("restart").addEventListener("click", () => {
-  player.stop();
-  timeline.reset();
-  hovering = false;
-  dark = false;
-  start();
-});
-
-const replay = (trace: Trace) => {
-  player.stop();
-  const context = canvas.getContext("2d")!;
-  context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-  context.clearRect(0, 0, scene.size[0], scene.size[1]);
-  draw(context, scene, trace);
-  timeline.draw(trace);
-  clock.textContent = `counterexample at ${trace.time.toFixed(2)}s, press restart to play`;
+const showToggle = () => {
+  toggle.innerHTML = player.paused() ? playIcon : pauseIcon;
+  toggle.setAttribute("aria-label", player.paused() ? "Play" : "Pause");
 };
+showToggle();
+toggle.addEventListener("click", () => {
+  if (player.paused()) player.resume();
+  else player.pause();
+  showToggle();
+});
+byId("restart").addEventListener("click", () => {
+  player.restart();
+  timeline?.reset();
+  showToggle();
+});
 
-const claims: ReadonlyArray<readonly [string, Claim]> = [
-  ["frame opacity stays within 0 and 1", { kind: "within", node: frame, property: "opacity", min: 0, max: 1 }],
-  ["the card stays on stage", { kind: "on-stage", node: card }],
-  ["rows never overlap", { kind: "apart", a: row0.row, b: row1.row }],
-  ["the cover never covers the title", { kind: "apart", a: cover, b: title }],
-  ["the groove never touches the disc (false on purpose)", { kind: "apart", a: disc, b: groove }],
-];
-
-const proofs = element("proofs");
-for (const [label, claim] of claims) {
-  const proof = prove(scene, claim);
-  const line = document.createElement("div");
-  line.className = `result ${proof.kind}`;
-  line.textContent = proof.kind === "holds" ? `✓ ${label}${proof.exact ? "" : " (checked at breakpoints)"}` : `✗ ${label}: ${proof.message} `;
-  if (proof.kind === "fails") {
-    const button = document.createElement("button");
-    button.textContent = "show counterexample";
-    button.addEventListener("click", () => replay(proof.trace));
-    line.append(button);
+const inputs = byId("inputs");
+for (const [id, input] of Object.entries(inputsOf(scene))) {
+  const row = element("div", "control", element("label", "", id));
+  if (input.kind === "choice") {
+    const buttons = Object.keys(input.values).map((value) => {
+      const button = element("button", "", value);
+      button.addEventListener("click", () => player.choose(id, value));
+      return button;
+    });
+    row.append(element("div", "segmented", ...buttons));
+    sync.push((trace) => {
+      const current = inputValue(scene, id, trace);
+      for (const button of buttons) button.setAttribute("aria-pressed", String(button.textContent === current));
+    });
+  } else {
+    const slider = Object.assign(document.createElement("input"), { type: "range", min: String(input.min), max: String(input.max), step: "0.01" });
+    const output = element("output", "");
+    slider.addEventListener("input", () => player.set(id, Number(slider.value)));
+    row.append(element("div", "slider", slider, output));
+    sync.push((trace) => {
+      const current = Number(inputValue(scene, id, trace));
+      output.textContent = current.toFixed(2);
+      if (document.activeElement !== slider) slider.value = String(current);
+    });
   }
-  proofs.append(line);
+  inputs.append(row);
 }
 
-element("lint").innerHTML = lint(scene, [legible([title, artist, row0.title, row1.title, row2.title], panel, 4.5)])
-  .map((d) => `<div class="result fails">${d.at.kind === "property" ? d.at.node : ""}: ${d.message} ${d.related.map((r) => JSON.stringify(r)).join(" ")}</div>`)
-  .join("");
+requestAnimationFrame(() =>
+  setTimeout(() => {
+    const proofs = demo.claims.map(([label, claim]) => [label, prove(scene, claim)] as const);
+    byId("proofs").replaceChildren(
+      ...proofs.map(([label, proof]) => {
+        if (proof.kind === "holds") {
+          return element("li", "", element("span", "dot"), label, element("span", "tag", proof.exact ? "exact" : ""));
+        }
+        const replay = element("button", "", "Replay");
+        replay.addEventListener("click", () => {
+          player.replay(proof.trace);
+          showToggle();
+        });
+        const when = proof.trace.events.map((event) => `${event.input} = ${event.value}`).join(", ");
+        const during = proof.during.map(span).join(", ");
+        const detail = [proof.at.kind === "property" ? proof.message : during && `Fails ${during}`, when && `when ${when}`].filter(Boolean).join(" ");
+        return element("li", "fail", element("span", "dot"), label, replay, element("span", "detail", detail));
+      }),
+    );
 
-element("facts").textContent = [
-  `row2 visible: ${JSON.stringify(visible(scene, row2.row))}`,
-  `row0 and row1 overlap: ${JSON.stringify(overlaps(scene, row0.row, row1.row))}`,
-  `title source: ${JSON.stringify(built.sources[title])}`,
-].join("\n");
+    const findings = lint(scene, demo.rules);
+    byId("lint").replaceChildren(
+      ...(findings.length === 0
+        ? [element("li", "empty", "No findings")]
+        : findings.map((finding) =>
+            element(
+              "li",
+              "fail",
+              element("span", "dot"),
+              element("code", "", describe(finding.at)),
+              element("span", "tag", finding.related.map(describe).join(", ")),
+              element("span", "detail", finding.message.replace(/^contrast ([\d.]+) against (\S+) is below ([\d.]+)$/, "Contrast $1 on $2, needs $3")),
+            ),
+          )),
+    );
+
+    const facts = [...demo.facts(scene), ["Duration", seconds(duration)] as const];
+    byId("facts").replaceChildren(...facts.flatMap(([key, value]) => [element("dt", "", key), element("dd", "", value)]));
+
+    const style = getComputedStyle(document.documentElement);
+    const token = (name: string) => style.getPropertyValue(name).trim();
+    const footer = document.querySelector("footer")!;
+    timeline = createTimeline(
+      byId<HTMLCanvasElement>("ruler"),
+      byId<HTMLCanvasElement>("rows"),
+      scene,
+      proofs.flatMap(([label, proof]) => (proof.kind === "fails" && proof.during.length > 0 ? [{ label, intervals: proof.during }] : [])),
+      {
+        text: token("--text"),
+        muted: token("--muted"),
+        faint: token("--surface"),
+        grid: token("--border"),
+        stripe: token("--stripe"),
+        accent: token("--accent"),
+        second: token("--second"),
+        danger: token("--danger"),
+        font: token("--mono"),
+      },
+      footer.clientWidth,
+    );
+    new ResizeObserver(() => timeline?.resize(footer.clientWidth)).observe(footer);
+    const scrub = (event: PointerEvent) => {
+      if (event.buttons !== 1 && event.type !== "pointerdown") return;
+      const at = timeline?.timeAt(event.offsetX);
+      if (at === undefined) return;
+      player.pause();
+      player.seek(at);
+      showToggle();
+    };
+    for (const target of [byId("ruler"), byId("rows")]) {
+      target.addEventListener("pointerdown", scrub);
+      target.addEventListener("pointermove", scrub);
+    }
+  }, 0),
+);

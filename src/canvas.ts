@@ -83,9 +83,14 @@ export function draw(context: CanvasRenderingContext2D, motion: Checked, trace: 
 
 export interface Player {
   readonly trace: () => Trace;
+  readonly paused: () => boolean;
   readonly choose: (input: InputId, value: string) => void;
   readonly set: (input: InputId, value: number) => void;
   readonly hit: (point: Vec) => Id | undefined;
+  readonly seek: (time: number) => void;
+  readonly pause: () => void;
+  readonly resume: () => void;
+  readonly replay: (trace: Trace) => void;
   readonly restart: () => void;
   readonly stop: () => void;
 }
@@ -97,13 +102,16 @@ export function play(canvas: HTMLCanvasElement, motion: Checked, onFrame: (trace
   const ratio = window.devicePixelRatio;
   canvas.width = motion.size[0] * ratio;
   canvas.height = motion.size[1] * ratio;
-  canvas.style.width = `${motion.size[0]}px`;
-  canvas.style.height = `${motion.size[1]}px`;
-  let started = performance.now();
-  let events: Event[] = [];
+  let origin = performance.now();
+  let frozen: number | undefined;
+  let events: ReadonlyArray<Event> = [];
   let frame = 0;
-  const now = () => (performance.now() - started) / 1000;
+  const now = () => frozen ?? (performance.now() - origin) / 1000;
   const trace = (): Trace => ({ time: now(), events });
+  const seek = (time: number) => {
+    origin = performance.now() - time * 1000;
+    if (frozen !== undefined) frozen = time;
+  };
   const tick = () => {
     const current = trace();
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -115,16 +123,32 @@ export function play(canvas: HTMLCanvasElement, motion: Checked, onFrame: (trace
   frame = requestAnimationFrame(tick);
   return {
     trace,
+    paused: () => frozen !== undefined,
     choose: (input, value) => {
-      events = [...events, { kind: "choose", at: now(), input, value }];
+      events = [...events.filter((event) => event.at <= now()), { kind: "choose", at: now(), input, value }];
     },
     set: (input, value) => {
-      events = [...events, { kind: "set", at: now(), input, value }];
+      events = [...events.filter((event) => event.at <= now()), { kind: "set", at: now(), input, value }];
     },
     hit: (point) => hitTest(motion, point, trace()),
+    seek,
+    pause: () => {
+      frozen = now();
+    },
+    resume: () => {
+      const time = now();
+      frozen = undefined;
+      seek(time);
+    },
+    replay: (replayed) => {
+      events = replayed.events;
+      frozen = replayed.time;
+      seek(replayed.time);
+    },
     restart: () => {
-      started = performance.now();
       events = [];
+      frozen = undefined;
+      seek(0);
     },
     stop: () => cancelAnimationFrame(frame),
   };
