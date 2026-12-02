@@ -26,7 +26,7 @@ const tree = rule("tree", {
   ]),
   *check({ motion }: Structure) {
     if (!has(motion.nodes, motion.root)) {
-      yield { at: { kind: "motion" }, related: [], data: { problem: "unknown-root", root: motion.root } as const, evidence: { kind: "static" } };
+      yield { at: { kind: "motion" }, related: [], data: { problem: "unknown-root", root: motion.root }, evidence: { kind: "static" } };
       return;
     }
     const seen = new Set<Id>([motion.root]);
@@ -36,9 +36,9 @@ const tree = rule("tree", {
       if (node?.kind !== "group") continue;
       for (const child of node.children) {
         if (!has(motion.nodes, child)) {
-          yield { at: { kind: "node", node: id }, related: [], data: { problem: "unknown-child", child } as const, evidence: { kind: "static" } };
+          yield { at: { kind: "node", node: id }, related: [], data: { problem: "unknown-child", child }, evidence: { kind: "static" } };
         } else if (seen.has(child)) {
-          yield { at: { kind: "node", node: child }, related: [], data: { problem: "second-parent", child } as const, evidence: { kind: "static" } };
+          yield { at: { kind: "node", node: child }, related: [], data: { problem: "second-parent", child }, evidence: { kind: "static" } };
         } else {
           seen.add(child);
           stack.push(child);
@@ -46,7 +46,7 @@ const tree = rule("tree", {
       }
     }
     for (const node of Object.keys(motion.nodes)) {
-      if (!seen.has(node)) yield { at: { kind: "node", node }, related: [], data: { problem: "unreachable" } as const, evidence: { kind: "static" } };
+      if (!seen.has(node)) yield { at: { kind: "node", node }, related: [], data: { problem: "unreachable" }, evidence: { kind: "static" } };
     }
   },
   describe: (data) =>
@@ -68,24 +68,24 @@ const clocks = rule("clocks", {
   *check({ motion }: Structure) {
     if (motion.kind === "still") return;
     if (has(motion.clocks, timeline)) {
-      yield { at: { kind: "clock", clock: timeline }, related: [], data: { problem: "reserved" } as const, evidence: { kind: "static" } };
+      yield { at: { kind: "clock", clock: timeline }, related: [], data: { problem: "reserved" }, evidence: { kind: "static" } };
     }
     for (const [clock, found] of Object.entries(motion.clocks)) {
       const at: Subject = { kind: "clock", clock };
       if (found.kind === "input") {
         const input = inputsOf(motion)[found.input];
         const related: Subject[] = [{ kind: "input", input: found.input }];
-        if (input === undefined) yield { at, related, data: { problem: "unknown-input", input: found.input } as const, evidence: { kind: "static" } };
+        if (input === undefined) yield { at, related, data: { problem: "unknown-input", input: found.input }, evidence: { kind: "static" } };
         else if (input.kind !== "range") {
-          yield { at, related, data: { problem: "not-a-range", input: found.input, found: input.kind } as const, evidence: { kind: "static" } };
+          yield { at, related, data: { problem: "not-a-range", input: found.input, found: input.kind }, evidence: { kind: "static" } };
         }
         continue;
       }
       if (!isClock(motion, found.parent)) {
-        yield { at, related: [], data: { problem: "unknown-parent", parent: found.parent } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "unknown-parent", parent: found.parent }, evidence: { kind: "static" } };
       }
       if (found.kind === "loop" && !(found.period > 0)) {
-        yield { at, related: [], data: { problem: "period", period: found.period } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "period", period: found.period }, evidence: { kind: "static" } };
       }
     }
   },
@@ -131,14 +131,14 @@ const inputs = rule("inputs", {
       const at: Subject = { kind: "input", input };
       if (found.kind === "range") {
         const { min, max, initial } = found;
-        if (!(min <= max)) yield { at, related: [], data: { problem: "range-order", min, max } as const, evidence: { kind: "static" } };
+        if (!(min <= max)) yield { at, related: [], data: { problem: "range-order", min, max }, evidence: { kind: "static" } };
         else if (!(initial >= min && initial <= max)) {
-          yield { at, related: [], data: { problem: "initial-outside", initial, min, max } as const, evidence: { kind: "static" } };
+          yield { at, related: [], data: { problem: "initial-outside", initial, min, max }, evidence: { kind: "static" } };
         }
         continue;
       }
       if (!has(found.values, found.initial)) {
-        yield { at, related: [], data: { problem: "initial-not-a-value", initial: found.initial } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "initial-not-a-value", initial: found.initial }, evidence: { kind: "static" } };
       }
       for (const [value, choice] of Object.entries(found.values)) {
         for (const node of Object.keys(choice.set)) {
@@ -146,7 +146,7 @@ const inputs = rule("inputs", {
             yield {
               at: { kind: "choice", input, value },
               related: [{ kind: "node", node }],
-              data: { problem: "unknown-node", node } as const,
+              data: { problem: "unknown-node", node },
               evidence: { kind: "static" },
             };
           }
@@ -172,16 +172,16 @@ const tracks = rule("tracks", {
   *check({ motion }: Structure) {
     for (const [node, properties] of Object.entries(tracksOf(motion))) {
       if (!has(motion.nodes, node)) {
-        yield { at: { kind: "node", node }, related: [], data: { problem: "not-a-node" } as const, evidence: { kind: "static" } };
+        yield { at: { kind: "node", node }, related: [], data: { problem: "not-a-node" }, evidence: { kind: "static" } };
       }
       for (const [property, track] of tracksIn(properties)) {
         const at: Subject = { kind: "property", node, property };
         if (!isClock(motion, track.clock)) {
-          yield { at, related: [], data: { problem: "unknown-clock", clock: track.clock } as const, evidence: { kind: "static" } };
+          yield { at, related: [], data: { problem: "unknown-clock", clock: track.clock }, evidence: { kind: "static" } };
         }
-        if (track.keys.length === 0) yield { at, related: [], data: { problem: "no-keys" } as const, evidence: { kind: "static" } };
+        if (track.keys.length === 0) yield { at, related: [], data: { problem: "no-keys" }, evidence: { kind: "static" } };
         if (track.keys.some((key, i) => i > 0 && !(key.at > track.keys[i - 1]!.at))) {
-          yield { at, related: [], data: { problem: "key-order" } as const, evidence: { kind: "static" } };
+          yield { at, related: [], data: { problem: "key-order" }, evidence: { kind: "static" } };
         }
       }
     }
@@ -237,21 +237,21 @@ const contents = rule("contents", {
     for (const [node, found] of Object.entries(motion.nodes)) {
       const at: Subject = { kind: "node", node };
       if (found.kind === "path" && found.points.length < 2) {
-        yield { at, related: [], data: { problem: "short-path", points: found.points.length } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "short-path", points: found.points.length }, evidence: { kind: "static" } };
       }
       if (found.kind === "rect" && !(found.radius >= 0)) {
-        yield { at, related: [], data: { problem: "negative-radius", radius: found.radius } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "negative-radius", radius: found.radius }, evidence: { kind: "static" } };
       }
       if (found.kind === "text" && !(found.fontSize > 0)) {
-        yield { at, related: [], data: { problem: "font-size", fontSize: found.fontSize } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "font-size", fontSize: found.fontSize }, evidence: { kind: "static" } };
       }
       if ("stroke" in found && found.stroke.kind === "solid" && !(found.stroke.width >= 0)) {
-        yield { at, related: [], data: { problem: "negative-stroke", width: found.stroke.width } as const, evidence: { kind: "static" } };
+        yield { at, related: [], data: { problem: "negative-stroke", width: found.stroke.width }, evidence: { kind: "static" } };
       }
     }
     for (const node of Object.keys(motion.rest)) {
       if (!has(motion.nodes, node)) {
-        yield { at: { kind: "node", node }, related: [], data: { problem: "rest-without-node" } as const, evidence: { kind: "static" } };
+        yield { at: { kind: "node", node }, related: [], data: { problem: "rest-without-node" }, evidence: { kind: "static" } };
       }
     }
   },

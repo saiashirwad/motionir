@@ -97,7 +97,7 @@ function use<C extends Structure>(rule: AnyRule<C>, options: unknown, settings: 
   };
 }
 
-export function rule<const Name extends string, Options extends Schema.Top, Data extends Schema.Top = Options, C extends Structure = Context>(
+export function rule<const Name extends string, Options extends Schema.Top, const Data extends Schema.Top = Options, C extends Structure = Context>(
   name: Name,
   definition: Definition<Options, Data, C>,
 ): Rule<Name, Options, Data, C> {
