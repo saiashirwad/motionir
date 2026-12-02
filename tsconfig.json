@@ -16,7 +16,9 @@
       "bun"
     ],
     "lib": [
-      "ESNext"
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
     ]
   },
   "include": [

@@ -23,7 +23,7 @@ const opacityInRange: Rule = {
 test("plugin rules check exact curves over a validated motion", () => {
   const result = validate({
     ...card,
-    tracks: { ...card.tracks, card: { opacity: { clock: "intro", keys: [{ at: 0, value: 0 }, { at: 1, value: 1.5 }] } } },
+    tracks: { ...card.tracks, card: { opacity: { clock: "intro", keys: [{ at: 0, value: 0, ease: { kind: "linear" } as const }, { at: 1, value: 1.5, ease: { kind: "linear" } as const }] } } },
   });
   if (result.kind === "invalid") throw new Error(JSON.stringify(result.diagnostics));
   expect(lint(result.motion, [opacityInRange])).toEqual([

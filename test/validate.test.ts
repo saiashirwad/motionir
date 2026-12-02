@@ -16,8 +16,8 @@ test("the example scene is valid", () => {
 });
 
 test("nodes form a tree from the root", () => {
-  const nodes = { a: { kind: "group", children: ["b", "b", "c"] }, b: { kind: "shape" }, lost: { kind: "text" } } as const;
-  expect(diagnostics({ kind: "still", root: "a", nodes })).toEqual([
+  const nodes = { a: { kind: "group", children: ["b", "b", "c"] }, b: { kind: "hole" }, lost: { kind: "hole" } } as const;
+  expect(diagnostics({ kind: "still", size: [10, 10], root: "a", nodes, rest: {} })).toEqual([
     { rule: "tree", at: { kind: "node", node: "b" }, related: [], message: "has more than one parent" },
     { rule: "tree", at: { kind: "node", node: "a" }, related: [], message: "unknown child c" },
     { rule: "tree", at: { kind: "node", node: "lost" }, related: [], message: "is not reachable from the root" },
@@ -76,9 +76,9 @@ test("tracks have ordered keys and each property has one owner", () => {
       tracks: {
         card: {
           opacity: { clock: "time", keys: [] },
-          offset: { clock: "intro", keys: [{ at: 0, value: [0, 0] }] },
+          offset: { clock: "intro", keys: [{ at: 0, value: [0, 0], ease: { kind: "linear" } as const }] },
         },
-        dot: { rotate: { clock: "time", keys: [{ at: 1, value: 0 }, { at: 1, value: 1 }] } },
+        dot: { rotate: { clock: "time", keys: [{ at: 1, value: 0, ease: { kind: "linear" } as const }, { at: 1, value: 1, ease: { kind: "linear" } as const }] } },
       },
     }),
   );
@@ -94,5 +94,28 @@ test("tracks have ordered keys and each property has one owner", () => {
       ],
       message: "has more than one owner",
     },
+  ]);
+});
+
+test("node contents and the stage are well formed", () => {
+  const found = diagnostics({
+    kind: "still",
+    size: [0, 10],
+    root: "a",
+    nodes: {
+      a: { kind: "group", children: ["p", "r", "t"] },
+      p: { kind: "path", points: [[0, 0]], closed: false, stroke: { kind: "none" } },
+      r: { kind: "rect", radius: -1, stroke: { kind: "solid", color: [0, 0, 0, 1], width: -2 } },
+      t: { kind: "text", content: "x", font: "serif", fontSize: 0, weight: 400 },
+    },
+    rest: { ghost: { opacity: 0 } },
+  });
+  expect(found.map((d) => d.message)).toEqual([
+    "a path needs at least two points",
+    "radius must not be negative",
+    "stroke width must not be negative",
+    "font size must be positive",
+    "has a rest pose but is not a node",
+    "stage size must be positive",
   ]);
 });

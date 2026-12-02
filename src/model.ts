@@ -3,12 +3,15 @@ export type ClockId = string;
 export type InputId = string;
 export type Seconds = number;
 export type Vec = readonly [x: number, y: number];
+export type Color = readonly [r: number, g: number, b: number, a: number];
 
 export const timeline = "time";
 
 interface Drawing {
+  readonly size: Vec;
   readonly root: Id;
   readonly nodes: Readonly<Record<Id, Node>>;
+  readonly rest: Readonly<Record<Id, Pose>>;
 }
 
 interface Timed extends Drawing {
@@ -32,11 +35,15 @@ export interface Interactive extends Timed {
 
 export type Motion = Still | Animation | Interactive;
 
+export type Stroke = { readonly kind: "none" } | { readonly kind: "solid"; readonly color: Color; readonly width: number };
+
 export type Node =
   | { readonly kind: "group"; readonly children: ReadonlyArray<Id> }
-  | { readonly kind: "shape" }
-  | { readonly kind: "text" }
-  | { readonly kind: "image" }
+  | { readonly kind: "rect"; readonly radius: number; readonly stroke: Stroke }
+  | { readonly kind: "ellipse"; readonly stroke: Stroke }
+  | { readonly kind: "path"; readonly points: ReadonlyArray<Vec>; readonly closed: boolean; readonly stroke: Stroke }
+  | { readonly kind: "text"; readonly content: string; readonly font: string; readonly fontSize: number; readonly weight: number }
+  | { readonly kind: "image"; readonly src: string }
   | { readonly kind: "hole" };
 
 export type Clock =
@@ -49,13 +56,21 @@ export interface Animatable {
   readonly rotate: number;
   readonly scale: Vec;
   readonly opacity: number;
+  readonly size: Vec;
+  readonly fill: Color;
 }
 
 export type Property = keyof Animatable;
 
+export type Ease =
+  | { readonly kind: "linear" }
+  | { readonly kind: "step" }
+  | { readonly kind: "cubic"; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
+
 export interface Key<T> {
   readonly at: number;
   readonly value: T;
+  readonly ease: Ease;
 }
 
 export interface Track<P extends Property> {

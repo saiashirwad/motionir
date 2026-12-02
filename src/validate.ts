@@ -1,17 +1,6 @@
 import type { Diagnostic, Finding } from "./lint.ts";
-import {
-  timeline,
-  type Clock,
-  type ClockId,
-  type Id,
-  type Input,
-  type InputId,
-  type Motion,
-  type Property,
-  type Subject,
-  type Track,
-  type Tracks,
-} from "./model.ts";
+import { timeline, type ClockId, type Id, type Motion, type Property, type Subject } from "./model.ts";
+import { clocksOf, inputsOf, tracksIn, tracksOf } from "./tables.ts";
 
 declare const checked: unique symbol;
 
@@ -32,13 +21,6 @@ export function validate<M extends Motion>(motion: M): Validation<M> {
     ? { kind: "valid", motion: motion as Checked<M> }
     : { kind: "invalid", diagnostics };
 }
-
-export const clocksOf = (motion: Motion): Readonly<Record<ClockId, Clock>> => (motion.kind === "still" ? {} : motion.clocks);
-export const inputsOf = (motion: Motion): Readonly<Record<InputId, Input>> => (motion.kind === "interactive" ? motion.inputs : {});
-export const tracksOf = (motion: Motion): Tracks => (motion.kind === "still" ? {} : motion.tracks);
-
-export const tracksIn = (tracks: Tracks[Id]) =>
-  Object.entries(tracks).flatMap(([property, track]) => (track === undefined ? [] : [[property as Property, track as Track<Property>] as const]));
 
 const has = (table: object, id: string) => Object.hasOwn(table, id);
 const isClock = (motion: Motion, id: ClockId) => id === timeline || has(clocksOf(motion), id);
@@ -181,4 +163,23 @@ const singleOwner: Structural = {
   },
 };
 
-const structure: ReadonlyArray<Structural> = [tree, clocks, clockCycles, inputs, tracks, singleOwner];
+const contents: Structural = {
+  name: "contents",
+  *check(motion) {
+    for (const [node, found] of Object.entries(motion.nodes)) {
+      const at: Subject = { kind: "node", node };
+      if (found.kind === "path" && found.points.length < 2) yield { at, related: [], message: "a path needs at least two points" };
+      if (found.kind === "rect" && !(found.radius >= 0)) yield { at, related: [], message: "radius must not be negative" };
+      if (found.kind === "text" && !(found.fontSize > 0)) yield { at, related: [], message: "font size must be positive" };
+      if ("stroke" in found && found.stroke.kind === "solid" && !(found.stroke.width >= 0)) {
+        yield { at, related: [], message: "stroke width must not be negative" };
+      }
+    }
+    for (const node of Object.keys(motion.rest)) {
+      if (!has(motion.nodes, node)) yield { at: { kind: "node", node }, related: [], message: "has a rest pose but is not a node" };
+    }
+    if (!(motion.size[0] > 0 && motion.size[1] > 0)) yield { at: { kind: "motion" }, related: [], message: "stage size must be positive" };
+  },
+};
+
+const structure: ReadonlyArray<Structural> = [tree, contents, clocks, clockCycles, inputs, tracks, singleOwner];

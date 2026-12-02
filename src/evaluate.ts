@@ -1,7 +1,10 @@
 import {
   timeline,
   type Animatable,
+  type Clock,
   type ClockId,
+  type Color,
+  type Ease,
   type Event,
   type Id,
   type InputId,
@@ -11,9 +14,19 @@ import {
   type Trace,
   type Vec,
 } from "./model.ts";
-import { clocksOf, inputsOf, tracksOf, type Checked } from "./validate.ts";
+import { clocksOf, inputsOf, ownerOf } from "./tables.ts";
+import type { Checked } from "./validate.ts";
 
-export const rest: Animatable = { offset: [0, 0], rotate: 0, scale: [1, 1], opacity: 1 };
+export const defaults: Animatable = {
+  offset: [0, 0],
+  rotate: 0,
+  scale: [1, 1],
+  opacity: 1,
+  size: [0, 0],
+  fill: [0, 0, 0, 0],
+};
+
+export const properties = Object.keys(defaults) as ReadonlyArray<Property>;
 
 export type Driver = { readonly kind: "time" } | { readonly kind: "range"; readonly input: InputId };
 
@@ -26,80 +39,119 @@ export interface Piece<T> {
 
 export type Curve<T> =
   | { readonly kind: "rest"; readonly value: T }
-  | { readonly kind: "track"; readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<T>> }
+  | { readonly kind: "track"; readonly driver: Driver; readonly exact: boolean; readonly pieces: ReadonlyArray<Piece<T>> }
   | { readonly kind: "choice"; readonly input: InputId; readonly values: Readonly<Record<string, T>> };
 
 type Mix<T> = (a: T, b: T, u: number) => T;
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const lerpVec = (a: Vec, b: Vec, u: number): Vec => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
-const mix: { readonly [P in Property]: Mix<Animatable[P]> } = { offset: lerpVec, rotate: lerp, scale: lerpVec, opacity: lerp };
+const lerpColor = (a: Color, b: Color, u: number): Color => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)];
 
-const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
+export const mix: { readonly [P in Property]: Mix<Animatable[P]> } = {
+  offset: lerpVec,
+  rotate: lerp,
+  scale: lerpVec,
+  opacity: lerp,
+  size: lerpVec,
+  fill: lerpColor,
+};
+
+export const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
+
+const flattening = 16;
+
+export function restOf<P extends Property>(motion: Checked, node: Id, property: P): Animatable[P] {
+  return motion.rest[node]?.[property] ?? defaults[property];
+}
 
 export function curve<P extends Property>(motion: Checked, node: Id, property: P): Curve<Animatable[P]> {
-  const track = tracksOf(motion)[node]?.[property];
-  if (track !== undefined) {
-    const { driver, pieces } = mapping(motion, track.clock);
-    const at = track.keys.map((key) => key.at);
-    return {
-      kind: "track",
-      driver,
-      pieces: pieces.flatMap((piece) =>
-        reshape(piece, at, () => (u) => u).map(({ from, to, start, end }) => ({
-          from,
-          to,
-          start: sample(track.keys, start, mix[property]),
-          end: sample(track.keys, end, mix[property]),
-        })),
-      ),
-    };
+  const owner = ownerOf(motion, node, property);
+  switch (owner.kind) {
+    case "rest":
+      return { kind: "rest", value: restOf(motion, node, property) };
+    case "choice":
+      return {
+        kind: "choice",
+        input: owner.input,
+        values: Object.fromEntries(
+          Object.entries(owner.values).map(([value, choice]) => [value, choice.set[node]?.[property] ?? restOf(motion, node, property)]),
+        ),
+      };
+    case "track": {
+      const { keys } = owner.track;
+      const { driver, pieces } = clockPieces(motion, owner.track.clock);
+      const cuts = keys.flatMap((key, i) => {
+        const next = keys[i + 1];
+        if (next === undefined || key.ease.kind !== "cubic") return [key.at];
+        return Array.from({ length: flattening }, (_, k) => key.at + ((next.at - key.at) * k) / flattening);
+      });
+      return {
+        kind: "track",
+        driver,
+        exact: keys.every((key, i) => key.ease.kind !== "cubic" || i === keys.length - 1),
+        pieces: pieces.flatMap((piece) =>
+          reshape(piece, cuts, () => (u) => u).map(({ from, to, start, end }) => {
+            const segment = segmentOf(keys, (start + end) / 2);
+            return { from, to, start: sampleIn(keys, segment, start, mix[property]), end: sampleIn(keys, segment, end, mix[property]) };
+          }),
+        ),
+      };
+    }
   }
-  const owner = choiceOwner(motion, node, property);
-  if (owner === undefined) return { kind: "rest", value: rest[property] };
-  const [input, values] = owner;
-  return {
-    kind: "choice",
-    input,
-    values: Object.fromEntries(Object.entries(values).map(([value, choice]) => [value, choice.set[node]?.[property] ?? rest[property]])),
-  };
 }
 
 export function valueAt<P extends Property>(motion: Checked, node: Id, property: P, trace: Trace): Animatable[P] {
-  const found = curve(motion, node, property);
-  switch (found.kind) {
+  const owner = ownerOf(motion, node, property);
+  switch (owner.kind) {
     case "rest":
-      return found.value;
-    case "track": {
-      const x = found.driver.kind === "time" ? trace.time : rangeValue(motion, found.driver.input, trace);
-      const first = found.pieces[0]!;
-      const last = found.pieces.at(-1)!;
-      const within = clamp(x, first.from, last.to);
-      const piece = found.pieces.findLast((p) => p.from <= within && within <= p.to) ?? last;
-      const u = piece.to === piece.from ? 0 : (within - piece.from) / (piece.to - piece.from);
-      return mix[property](piece.start, piece.end, u);
-    }
+      return restOf(motion, node, property);
+    case "track":
+      return sample(owner.track.keys, clockTime(motion, owner.track.clock, trace), mix[property]);
     case "choice": {
-      const input = inputsOf(motion)[found.input];
-      if (input?.kind !== "choice") throw new Error(`input ${found.input} is not a choice`);
-      const { from, to, since } = choiceState(found.input, input.initial, trace);
-      const transition = input.values[to]?.transition ?? 0;
+      const { from, to, since } = choiceState(owner.input, owner.initial, trace);
+      const transition = owner.values[to]?.transition ?? 0;
       const progress = transition === 0 ? 1 : clamp((trace.time - since) / transition, 0, 1);
-      return mix[property](found.values[from] ?? rest[property], found.values[to] ?? rest[property], progress);
+      const valueIn = (value: string) => owner.values[value]?.set[node]?.[property] ?? restOf(motion, node, property);
+      return mix[property](valueIn(from), valueIn(to), progress);
     }
   }
 }
 
-function choiceOwner(motion: Checked, node: Id, property: Property) {
-  for (const [input, found] of Object.entries(inputsOf(motion))) {
-    if (found.kind === "choice" && Object.values(found.values).some((choice) => choice.set[node]?.[property] !== undefined)) {
-      return [input, found.values] as const;
-    }
-  }
-  return undefined;
+export function poseAt(motion: Checked, node: Id, trace: Trace): Animatable {
+  const at = <P extends Property>(property: P) => valueAt(motion, node, property, trace);
+  return { offset: at("offset"), rotate: at("rotate"), scale: at("scale"), opacity: at("opacity"), size: at("size"), fill: at("fill") };
 }
 
-function mapping(motion: Checked, clock: ClockId): { readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<number>> } {
+interface Step {
+  readonly cuts: (low: number, high: number) => ReadonlyArray<number>;
+  readonly branch: (middle: number) => (u: number) => number;
+}
+
+function step(clock: Extract<Clock, { kind: "span" | "loop" }>): Step {
+  if (clock.kind === "span") {
+    return { cuts: () => [clock.start, clock.start + clock.duration], branch: () => (u) => clamp(u - clock.start, 0, clock.duration) };
+  }
+  const { period } = clock;
+  return {
+    cuts: (low, high) => {
+      const first = Math.ceil(low / period);
+      return Array.from({ length: Math.max(0, Math.floor(high / period) - first + 1) }, (_, i) => (first + i) * period);
+    },
+    branch: (middle) => (u) => u - Math.floor(middle / period) * period,
+  };
+}
+
+export function clockTime(motion: Checked, clock: ClockId, trace: Trace): Seconds {
+  if (clock === timeline) return Math.max(0, trace.time);
+  const found = clocksOf(motion)[clock];
+  if (found === undefined) throw new Error(`unknown clock ${clock}`);
+  if (found.kind === "input") return rangeValue(motion, found.input, trace);
+  const u = clockTime(motion, found.parent, trace);
+  return step(found).branch(u)(u);
+}
+
+export function clockPieces(motion: Checked, clock: ClockId): { readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<number>> } {
   if (clock === timeline) {
     const duration = motion.kind === "still" ? 0 : motion.duration;
     return { driver: { kind: "time" }, pieces: [{ from: 0, to: duration, start: 0, end: duration }] };
@@ -111,22 +163,34 @@ function mapping(motion: Checked, clock: ClockId): { readonly driver: Driver; re
     if (input?.kind !== "range") throw new Error(`input ${found.input} is not a range`);
     return { driver: { kind: "range", input: found.input }, pieces: [{ from: input.min, to: input.max, start: input.min, end: input.max }] };
   }
-  const parent = mapping(motion, found.parent);
-  if (found.kind === "span") {
-    const local = (u: number) => clamp(u - found.start, 0, found.duration);
-    const cuts = [found.start, found.start + found.duration];
-    return { driver: parent.driver, pieces: parent.pieces.flatMap((piece) => reshape(piece, cuts, () => local)) };
-  }
-  const { period } = found;
+  const parent = clockPieces(motion, found.parent);
+  const { cuts, branch } = step(found);
   return {
     driver: parent.driver,
-    pieces: parent.pieces.flatMap((piece) => {
-      const low = Math.min(piece.start, piece.end);
-      const high = Math.max(piece.start, piece.end);
-      const cuts = Array.from({ length: Math.max(0, Math.floor(high / period) - Math.ceil(low / period) + 1) }, (_, i) => (Math.ceil(low / period) + i) * period);
-      return reshape(piece, cuts, (middle) => (u) => u - Math.floor(middle / period) * period);
-    }),
+    pieces: parent.pieces.flatMap((piece) => reshape(piece, cuts(Math.min(piece.start, piece.end), Math.max(piece.start, piece.end)), branch)),
   };
+}
+
+export function ease(curve: Ease, p: number): number {
+  switch (curve.kind) {
+    case "linear":
+      return p;
+    case "step":
+      return 0;
+    case "cubic": {
+      if (p <= 0 || p >= 1) return p <= 0 ? 0 : 1;
+      const { x1, y1, x2, y2 } = curve;
+      const bezier = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
+      let low = 0;
+      let high = 1;
+      for (let i = 0; i < 40; i++) {
+        const middle = (low + high) / 2;
+        if (bezier(x1, x2, middle) < p) low = middle;
+        else high = middle;
+      }
+      return bezier(y1, y2, (low + high) / 2);
+    }
+  }
 }
 
 function reshape(
@@ -148,13 +212,20 @@ function reshape(
   });
 }
 
+function segmentOf<T>(keys: ReadonlyArray<Key<T>>, u: number): number {
+  return keys.findLastIndex((key) => key.at <= u);
+}
+
+function sampleIn<T>(keys: ReadonlyArray<Key<T>>, segment: number, u: number, between: Mix<T>): T {
+  if (segment < 0) return keys[0]!.value;
+  if (segment >= keys.length - 1) return keys.at(-1)!.value;
+  const a = keys[segment]!;
+  const b = keys[segment + 1]!;
+  return between(a.value, b.value, ease(a.ease, clamp((u - a.at) / (b.at - a.at), 0, 1)));
+}
+
 function sample<T>(keys: ReadonlyArray<Key<T>>, u: number, between: Mix<T>): T {
-  const next = keys.findIndex((key) => key.at > u);
-  if (next === 0) return keys[0]!.value;
-  if (next === -1) return keys.at(-1)!.value;
-  const a = keys[next - 1]!;
-  const b = keys[next]!;
-  return between(a.value, b.value, (u - a.at) / (b.at - a.at));
+  return sampleIn(keys, segmentOf(keys, u), u, between);
 }
 
 function eventsFor<K extends Event["kind"]>(input: InputId, kind: K, trace: Trace): ReadonlyArray<Extract<Event, { kind: K }>> {
@@ -169,6 +240,12 @@ function choiceState(input: InputId, initial: string, trace: Trace): { readonly 
   const last = changes.at(-1);
   if (last === undefined) return { from: initial, to: initial, since: -Infinity };
   return { from: changes.at(-2)?.value ?? initial, to: last.value, since: last.at };
+}
+
+export function inputValue(motion: Checked, input: InputId, trace: Trace): string | number {
+  const found = inputsOf(motion)[input];
+  if (found === undefined) throw new Error(`unknown input ${input}`);
+  return found.kind === "range" ? rangeValue(motion, input, trace) : choiceState(input, found.initial, trace).to;
 }
 
 function rangeValue(motion: Checked, input: InputId, trace: Trace): number {

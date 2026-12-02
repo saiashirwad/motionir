@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc && bun test"
+    "check": "tsc && bun test",
+    "playground": "bun --port 4321 examples/playground/index.html",
+    "tour": "bun examples/tour.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>motionir playground</title>
+    <style>
+      body { margin: 0; font: 13px/1.45 ui-monospace, monospace; background: #f6f7f9; color: #1d2128; display: grid; grid-template-columns: auto 1fr; gap: 24px; padding: 24px; }
+      section { grid-column: 1 / -1; }
+      #timeline { box-shadow: none; border-radius: 8px; background: #fff; cursor: default; }
+      .legend { color: #6b7480; margin: 0 0 6px; }
+      canvas { border-radius: 12px; box-shadow: 0 2px 12px #0002; cursor: pointer; display: block; }
+      aside { overflow: auto; max-height: 520px; }
+      h2 { font: 600 12px system-ui; text-transform: uppercase; letter-spacing: .06em; color: #6b7480; margin: 18px 0 6px; }
+      .controls { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+      .result { padding: 4px 0; border-bottom: 1px solid #e3e6ea; }
+      .holds { color: #1b7f4b; } .fails { color: #b4361e; }
+      button { font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid #c9ced6; background: #fff; cursor: pointer; }
+      pre { margin: 0; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="stage"></canvas>
+      <div class="controls">
+        <label>volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
+        <button id="restart">restart</button>
+        <span id="clock"></span>
+      </div>
+    </main>
+    <aside>
+      <h2>proofs</h2><div id="proofs"></div>
+      <h2>lint</h2><div id="lint"></div>
+      <h2>facts</h2><pre id="facts"></pre>
+      <h2>trace</h2><pre id="trace"></pre>
+    </aside>
+    <section>
+      <h2>timeline</h2>
+      <p class="legend">⏱ clocks · time-driven tracks show their exact authored curve over the first duration · choice-driven values show a live history · red bars mark failed proofs · blue/orange lines are x/y</p>
+      <canvas id="timeline"></canvas>
+    </section>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
