@@ -85,6 +85,12 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
             instance.pin(false);
             instance.draw(latest);
           };
+          const hover = (event: PointerEvent) => {
+            rows.style.cursor = instance.rowAt(event.offsetX, event.offsetY) === undefined ? "col-resize" : "pointer";
+          };
+          const leave = () => {
+            rows.style.cursor = "col-resize";
+          };
           const scroll = () => repaint();
           yield* Effect.acquireRelease(
             Effect.sync(() => {
@@ -94,12 +100,16 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
                 target.addEventListener("pointerup", release);
                 target.addEventListener("pointercancel", release);
               }
+              rows.addEventListener("pointermove", hover);
+              rows.addEventListener("pointerleave", leave);
               scroller.addEventListener("scroll", scroll);
               const observer = new ResizeObserver(scroll);
               observer.observe(scroller);
               return () => {
                 observer.disconnect();
                 scroller.removeEventListener("scroll", scroll);
+                rows.removeEventListener("pointermove", hover);
+                rows.removeEventListener("pointerleave", leave);
                 for (const target of [ruler, rows]) {
                   target.removeEventListener("pointerdown", press);
                   target.removeEventListener("pointermove", scrub);
