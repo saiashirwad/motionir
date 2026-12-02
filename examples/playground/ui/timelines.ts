@@ -66,5 +66,5 @@ export const timelinePanel = (h: Html.H<Message>, model: Model, context: Context
     .children(
       h.canvas.class("ruler"),
       h.div.class("scroller").children(h.div.class("spacer").children(h.canvas.class("rows"))),
-      model.tab === tab ? valueCard(h, model, context) : null,
+      model.tab === tab && model.target?.kind === (tab === "properties" ? "property" : "clock") ? valueCard(h, model, context) : null,
     );
