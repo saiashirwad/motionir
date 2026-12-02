@@ -1,6 +1,6 @@
 import type { Input, InputId } from "../../../src/model.ts";
 import { inputValue } from "../../../src/evaluate.ts";
-import { Select, Slider } from "effect/ui/kit";
+import { Combobox, Slider } from "effect/ui/kit";
 import type { Html } from "effect/ui/html";
 import { chevron } from "./icons.ts";
 import { Message } from "./message.ts";
@@ -11,27 +11,53 @@ type H = Html.H<Message>;
 
 const choice = (h: H, model: Model, context: Context, id: InputId, input: Extract<Input, { kind: "choice" }>) => {
   const items = Object.keys(input.values).map((value) => ({ value, label: value }));
+  const current = String(inputValue(context.scene, id, traceOf(model)));
+  const open = model.openSelect === id;
   return h.div.class("control").children(
     h.label.class("control-label").children(id),
-    Select(h, {
+    Combobox(h, {
       key: id,
-      props: { open: model.openSelect === id, value: String(inputValue(context.scene, id, traceOf(model))), items },
+      props: {
+        open,
+        value: current,
+        inputValue: open ? model.query : current,
+        items,
+        placeholder: "Search…",
+        openOnInputClick: true,
+        autoHighlight: true,
+        topLayer: false,
+      },
       onEmit: {
         RequestedOpen: () => Message.SelectOpened({ input: id }),
         RequestedClose: () => Message.SelectClosed(),
         Picked: ({ value }) => (typeof value === "string" ? Message.PickedChoice({ input: id, value }) : undefined),
+        RequestedInputValue: ({ inputValue }) => Message.QueriedChoice({ input: id, query: inputValue }),
+        Highlighted: () => undefined,
         Settled: () => undefined,
       },
-      view: (select) =>
+      view: (combobox) =>
         h.div.class("select-wrap").children(
-          select.trigger(h.button.class("choice").attr("aria-label", id).on("focus", Message.FocusedControl({ control: "field" })).on("blur", Message.BlurredControl())).children(
-            select.value(h.span.class("choice-value")),
-            select.icon(h.span.class("chevron").children(chevron(h))),
+          combobox.inputGroup(h.div.class("choice-input-group")).children(
+            combobox.input(
+              h.input
+                .class("choice-input")
+                .attr("aria-label", id)
+                .on("focus", Message.FocusedControl({ control: "field" }))
+                .on("blur", Message.BlurredControl()),
+            ),
+            combobox
+              .trigger(h.button.class("choice-trigger").attr("aria-label", `Toggle ${id}`))
+              .children(combobox.icon(h.span.class("chevron").children(chevron(h)))),
           ),
-          select.positioner(h.div.class("choice-positioner")).children(
-            select.popup(h.div.class("choice-popup")).children(
-              select.list(h.div.class("choice-list")).children(
-                items.map((item) => select.item({ element: h.div.class("choice-item"), value: item.value }).children(item.label)),
+          combobox.positioner(h.div.class("choice-positioner")).children(
+            combobox.popup(h.div.class("choice-popup")).children(
+              combobox.empty(h.div.class("choice-empty")).children("No matches"),
+              combobox.list(h.div.class("choice-list")).children(
+                combobox.items.map((item) =>
+                  combobox
+                    .item({ element: h.div.class("choice-item"), value: item.value })
+                    .children(item.label, combobox.itemIndicator({ element: h.span.class("choice-check"), value: item.value })?.children("✓")),
+                ),
               ),
             ),
           ),

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { Story } from "effect/ui/testing";
 import { load } from "../examples/playground/load.ts";
 import { liveProofs } from "../examples/playground/proofs.ts";
-import { Act } from "../examples/playground/transport.ts";
+import { sourceText } from "../examples/playground/ui/source.ts";
+import { Act, Copy } from "../examples/playground/transport.ts";
 import { playground } from "../examples/playground/ui/app.ts";
 import { Message } from "../examples/playground/ui/message.ts";
 
@@ -66,4 +67,32 @@ test("stepping walks the visible order and wraps", () => {
   expect(story.model.selected).toBe(last);
   story.send(Message.Stepped({ by: "next" }));
   expect(story.model.selected).toBe(0);
+});
+
+test("a searchable choice opens empty, keeps the query, and picks", () => {
+  const story = Story.start(playground(loaded), {});
+  story.send(Message.SelectOpened({ input: "screen" }));
+  expect(story.model.openSelect).toBe("screen");
+  expect(story.model.query).toBe("");
+  story.send(Message.QueriedChoice({ input: "screen", query: "pay" }));
+  expect(story.model.query).toBe("pay");
+  story.send(Message.PickedChoice({ input: "screen", value: "paying" }));
+  expect(story.model.openSelect).toBe(null);
+  expect(story.model.query).toBe("");
+  story.expectHas(Act.make({ action: { kind: "choose", input: "screen", value: "paying" } }));
+});
+
+test("a value card focuses its source and can copy the path", () => {
+  const story = Story.start(playground(loaded), {});
+  story.send(Message.FocusedValue({ target: { kind: "property", node: "phone", property: "opacity" } }));
+  expect(story.model.target).toEqual({ kind: "property", node: "phone", property: "opacity" });
+  expect(story.model.focused).toEqual(["phone"]);
+  story.send(Message.PressedCopyPath());
+  const source = sourceText(loaded.sources.phone);
+  if (source === null) throw new Error("phone has no source");
+  story.expectHas(Copy.make({ text: source }));
+  story.keepPending(Copy);
+  story.send(Message.ClosedValue());
+  expect(story.model.target).toBe(null);
+  expect(story.model.focused).toEqual([]);
 });

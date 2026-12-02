@@ -1,6 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { Event, Id } from "../../../src/model.ts";
+import { ClockId, Event, Id, Property } from "../../../src/model.ts";
 import { createTimeline, type TimelineMode } from "../../../src/timeline.ts";
 import type { Checked } from "../../../src/validate.ts";
 import { palette } from "./palette.ts";
@@ -14,6 +14,13 @@ export const TimelineArgs = Schema.Struct({
   reveal: Schema.Finite,
 });
 export type TimelineArgs = typeof TimelineArgs.Type;
+
+export const TimelinePick = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("scrub"), time: Schema.Finite }),
+  Schema.Struct({ kind: Schema.Literal("property"), node: Id, property: Property }),
+  Schema.Struct({ kind: Schema.Literal("clock"), clock: ClockId }),
+]);
+export type TimelinePick = typeof TimelinePick.Type;
 
 const elementsOf = (panel: HTMLElement) => {
   const ruler = panel.querySelector<HTMLCanvasElement>("canvas.ruler");
@@ -29,7 +36,7 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
     "Timeline",
     { args: TimelineArgs },
     (panel: HTMLElement, args, changes) =>
-      Stream.callback<number>((queue) =>
+      Stream.callback<TimelinePick>((queue) =>
         Effect.gen(function* () {
           const { ruler, rows, scroller, spacer } = elementsOf(panel);
           const instance = createTimeline(ruler, rows, scene, mode, palette(), scroller.clientWidth, scroller.clientHeight);
@@ -39,6 +46,7 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
           let height = scroller.clientHeight;
           let restarts = args.restarts;
           let revealed = args.reveal;
+          let dragging = false;
           const repaint = () => {
             const nextWidth = scroller.clientWidth;
             const nextHeight = scroller.clientHeight;
@@ -51,16 +59,29 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
             instance.draw(latest);
           };
           const scrub = (event: PointerEvent) => {
+            if (!dragging && event.type !== "pointerdown") return;
             if (event.buttons !== 1 && event.type !== "pointerdown") return;
             const at = instance.timeAt(event.offsetX);
-            if (at !== undefined) Queue.offerUnsafe(queue, at);
+            if (at !== undefined) Queue.offerUnsafe(queue, { kind: "scrub", time: at });
           };
           const press = (event: PointerEvent) => {
+            if (event.currentTarget === rows) {
+              const row = instance.rowAt(event.offsetX, event.offsetY);
+              if (row !== undefined) {
+                Queue.offerUnsafe(
+                  queue,
+                  row.kind === "property" ? { kind: "property", node: row.node, property: row.property } : { kind: "clock", clock: row.clock },
+                );
+                return;
+              }
+            }
+            dragging = true;
             instance.pin(true);
             (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
             scrub(event);
           };
           const release = () => {
+            dragging = false;
             instance.pin(false);
             instance.draw(latest);
           };

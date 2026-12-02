@@ -74,41 +74,43 @@ export const panelBar = (h: H, model: Model, context: Context) => {
           ),
         ),
     }),
-    h.div.class("proofs-controls").attr("hidden", model.tab === "proofs" ? undefined : "").children(
-      Filters(h, {
-        props: { value: [model.filter], items: filterItems.map(({ value }) => ({ value })) },
-        onEmit: ({ value }) => {
-          const picked = value[0];
-          return Schema.is(ProofFilter)(picked) ? Message.ToggledFilter({ filter: picked }) : undefined;
-        },
-        view: (group) =>
-          group.root(h.div.class("filter-pills").attr("aria-label", "Proof filter")).children(
-            filterItems.map(({ value, label }) =>
-              group
-                .item({
-                  element: h.button.class("pill").on("focus", Message.FocusedControl({ control: "button" })).on("blur", Message.BlurredControl()),
-                  value,
-                })
-                .children(label, h.span.class("count").children(String(filterCounts.find(([filter]) => filter === value)?.[1] ?? 0))),
-            ),
-          ),
-      }),
-      h.div.class("stepper").children(
-        h.span.class("position").children(position),
-        Toolbar(h, {
-          props: { items: [{ value: "previous" }, { value: "next" }] },
-          view: (toolbar) =>
-            toolbar.root(h.div.class("stepper-buttons")).children(
-              toolbar.button({ element: iconButton(h, "Previous proof", Message.Stepped({ by: "previous" })), value: "previous" }).children(up(h)),
-              toolbar.button({ element: iconButton(h, "Next proof", Message.Stepped({ by: "next" })), value: "next" }).children(down(h)),
+    h.div.class("panel-right").children(
+      h.div.class("proofs-controls").attr("hidden", model.tab === "proofs" ? undefined : "").children(
+        Filters(h, {
+          props: { value: [model.filter], items: filterItems.map(({ value }) => ({ value })) },
+          onEmit: ({ value }) => {
+            const picked = value[0];
+            return Schema.is(ProofFilter)(picked) ? Message.ToggledFilter({ filter: picked }) : undefined;
+          },
+          view: (group) =>
+            group.root(h.div.class("filter-pills").attr("aria-label", "Proof filter")).children(
+              filterItems.map(({ value, label }) =>
+                group
+                  .item({
+                    element: h.button.class("pill").on("focus", Message.FocusedControl({ control: "button" })).on("blur", Message.BlurredControl()),
+                    value,
+                  })
+                  .children(label, h.span.class("count").children(String(filterCounts.find(([filter]) => filter === value)?.[1] ?? 0))),
+              ),
             ),
         }),
+        h.div.class("stepper").children(
+          h.span.class("position").children(position),
+          Toolbar(h, {
+            props: { items: [{ value: "previous" }, { value: "next" }] },
+            view: (toolbar) =>
+              toolbar.root(h.div.class("stepper-buttons")).children(
+                toolbar.button({ element: iconButton(h, "Previous proof", Message.Stepped({ by: "previous" })), value: "previous" }).children(up(h)),
+                toolbar.button({ element: iconButton(h, "Next proof", Message.Stepped({ by: "next" })), value: "next" }).children(down(h)),
+              ),
+          }),
+        ),
       ),
-    ),
-    h.div.class("transport").children(
-      h.span.class("time").children(seconds(model.time)),
-      button(h, model.playing ? "Pause" : "Play", Message.PressedToggle()).children(model.playing ? pause(h) : play(h)),
-      button(h, "Restart", Message.PressedRestart()).children(restart(h)),
+      h.div.class("transport").children(
+        h.span.class("time").children(seconds(model.time)),
+        button(h, model.playing ? "Pause" : "Play", Message.PressedToggle()).children(model.playing ? pause(h) : play(h)),
+        button(h, "Restart", Message.PressedRestart()).children(restart(h)),
+      ),
     ),
   );
 };

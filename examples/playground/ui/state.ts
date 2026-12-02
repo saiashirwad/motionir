@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import type { Location } from "../../../src/build.ts";
 import { Event, Id, type Input } from "../../../src/model.ts";
 import { inputsOf } from "../../../src/tables.ts";
 import type { Checked } from "../../../src/validate.ts";
@@ -10,7 +11,7 @@ import { observeSize, resizeHandle, scrub } from "../mounts/observe.ts";
 import { overlay } from "../mounts/overlay.ts";
 import { stage } from "../mounts/stage.ts";
 import { timeline } from "../mounts/timeline.ts";
-import { Control } from "./message.ts";
+import { Control, ValueTarget } from "./message.ts";
 
 export const Model = Schema.Struct({
   time: Schema.Finite,
@@ -26,6 +27,8 @@ export const Model = Schema.Struct({
   live: Schema.Array(Schema.Finite),
   expanded: Schema.Boolean,
   openSelect: Schema.NullOr(Id),
+  query: Schema.String,
+  target: Schema.NullOr(ValueTarget),
   focus: Schema.NullOr(Control),
   main: Schema.NullOr(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
   panelHeight: Schema.NullOr(Schema.Finite),
@@ -50,6 +53,8 @@ export const initial: Model = {
   live: [],
   expanded: false,
   openSelect: null,
+  query: "",
+  target: null,
   focus: null,
   main: null,
   panelHeight: null,
@@ -66,6 +71,7 @@ export interface Context {
   readonly proofs: ReadonlyArray<ProofItem>;
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
   readonly ticks: ReadonlyArray<Tick>;
+  readonly sources: Readonly<Record<string, Location>>;
   readonly inputs: ReadonlyArray<readonly [Id, Input]>;
   readonly counts: Readonly<Record<Tab, number>>;
   readonly stage: ReturnType<typeof stage>;
@@ -78,7 +84,7 @@ export interface Context {
 }
 
 export const contextOf = (loaded: Extract<Loaded, { kind: "ready" }>): Context => {
-  const { scene, duration, proofs, facts, ticks, title } = loaded;
+  const { scene, duration, proofs, facts, ticks, sources, title } = loaded;
   return {
     title,
     scene,
@@ -86,6 +92,7 @@ export const contextOf = (loaded: Extract<Loaded, { kind: "ready" }>): Context =
     proofs,
     facts,
     ticks,
+    sources,
     inputs: Object.entries(inputsOf(scene)),
     counts: { proofs: proofs.length, clocks: rowCount(scene, "clocks"), properties: rowCount(scene, "properties") },
     stage: stage(scene),

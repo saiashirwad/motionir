@@ -11,6 +11,7 @@ import { asideView } from "./aside.ts";
 import { Message } from "./message.ts";
 import { panelBar } from "./panel.ts";
 import { invalidPanel, proofsPanel } from "./proofs.ts";
+import { sourceText } from "./source.ts";
 import { stageView } from "./stage.ts";
 import { contextOf, initial, Model, type Context } from "./state.ts";
 import { timelinePanel } from "./timelines.ts";
@@ -35,7 +36,7 @@ export const playground = (loaded: Extract<Loaded, { kind: "ready" }>) => {
   const liveOf = (trace: Trace) => liveProofs(scene, proofs, trace, duration);
   const choose = ($: Step, index: number | null): Component.Step<Model, Message, never, Act> => {
     const item = index === null ? undefined : proofs[index];
-    return withActions($, { selected: index ?? null, expanded: false, focused: item?.nodes ?? [] }, actionsOf(item));
+    return withActions($, { selected: index ?? null, expanded: false, focused: item?.nodes ?? [], target: null }, actionsOf(item));
   };
   const transportChanges = Stream.unwrap(
     Effect.map(Transport, (transport) => Stream.map(transport.changes, ({ trace, playing }) => Message.Moved({ time: trace.time, playing, events: trace.events }))),
@@ -52,7 +53,7 @@ export const playground = (loaded: Extract<Loaded, { kind: "ready" }>) => {
     Moved: ($, { time, playing, events }) => $.evolve({ time, playing, events, live: liveOf({ time, events }) }),
     PressedToggle: ($) => $.run(Act.make({ action: { kind: $.model.playing ? "pause" : "resume" } })),
     PressedRestart: ($) =>
-      $.run(Act.make({ action: { kind: "restart" } })).evolve({ selected: null, expanded: false, focused: [], restarts: $.model.restarts + 1 }),
+      $.run(Act.make({ action: { kind: "restart" } })).evolve({ selected: null, expanded: false, focused: [], target: null, restarts: $.model.restarts + 1 }),
     Scrubbed: ($, { time }) => $.run(Act.make({ action: { kind: "scrub", time } })),
     Replayed: ($, { trace }) => $.run(Act.make({ action: { kind: "replay", trace } })),
     DraggedResize: ($, { height }) => $.evolve({ resizing: true, panelHeight: height }),
@@ -71,14 +72,22 @@ export const playground = (loaded: Extract<Loaded, { kind: "ready" }>) => {
     SelectedProof: ($, { index }) => choose($, index),
     HoveredProof: ($, { index }) => $.evolve({ hovered: index }),
     PointedNode: ($, { node }) => $.evolve({ pointed: node }),
-    PickedChoice: ($, { input, value }) => $.run(Act.make({ action: { kind: "choose", input, value } })),
+    PickedChoice: ($, { input, value }) => $.run(Act.make({ action: { kind: "choose", input, value } })).evolve({ openSelect: null, query: "" }),
+    QueriedChoice: ($, { input, query }) => ($.model.openSelect === input ? $.evolve({ query }) : $.model),
     SetRange: ($, { input, value }) => $.run(Act.make({ action: { kind: "set", input, value } })),
-    SelectOpened: ($, { input }) => $.evolve({ openSelect: input }),
-    SelectClosed: ($) => $.evolve({ openSelect: null }),
-    SelectSettled: ($) => $.model,
+    SelectOpened: ($, { input }) => $.evolve({ openSelect: input, query: "" }),
+    SelectClosed: ($) => $.evolve({ openSelect: null, query: "" }),
+    FocusedValue: ($, { target }) => $.evolve({ target, focused: target.kind === "property" ? [target.node] : [] }),
+    ClosedValue: ($) => $.evolve({ target: null, focused: [] }),
+    PressedCopyPath: ($) => {
+      const target = $.model.target;
+      if (target === null) return $.model;
+      const text = sourceText(context.sources[target.kind === "property" ? target.node : target.clock]);
+      return text === null ? $.model : $.run(Copy.make({ text })).evolve({ copied: true, copies: $.model.copies + 1 });
+    },
     FocusedControl: ($, { control }) => $.evolve({ focus: control }),
     BlurredControl: ($) => $.evolve({ focus: null }),
-    FocusedNode: ($, { node }) => $.evolve({ tab: "properties", focused: subtree(scene, node), reveal: $.model.reveal + 1 }),
+    FocusedNode: ($, { node }) => $.evolve({ tab: "properties", focused: subtree(scene, node), target: null, reveal: $.model.reveal + 1 }),
     ExpandedNodes: ($) => $.evolve({ expanded: true }),
     PressedCopy: ($) => {
       const item = $.model.selected === null ? undefined : proofs[$.model.selected];

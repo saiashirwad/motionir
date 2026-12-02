@@ -22,7 +22,7 @@ interface Bounds {
   readonly high: number;
 }
 
-type Row =
+export type TimelineRow =
   | { readonly kind: "clock"; readonly clock: ClockId; readonly pieces: ReadonlyArray<Piece<number>>; readonly summary: string }
   | {
       readonly kind: "property";
@@ -31,6 +31,8 @@ type Row =
       readonly curve: Exclude<Curve<Animatable[Property]>, { kind: "rest" }>;
       readonly bounds: Bounds | undefined;
     };
+
+type Row = TimelineRow;
 
 interface Sample {
   readonly time: number;
@@ -46,6 +48,7 @@ export interface Timeline {
   readonly scroll: (top: number) => void;
   readonly pin: (locked: boolean) => void;
   readonly timeAt: (x: number) => number | undefined;
+  readonly rowAt: (x: number, y: number) => TimelineRow | undefined;
   readonly reset: () => void;
 }
 
@@ -412,6 +415,7 @@ export function createTimeline(
       return index < 0 ? undefined : index * rowHeight;
     },
     timeAt: (px) => (px < labels || px > labels + plot() ? undefined : duration <= 0 ? 0 : viewStart + ((px - labels) / plot()) * duration),
+    rowAt: (px, py) => (px < labels + plot() || py < 0 ? undefined : rows[Math.floor((py + scrollTop) / rowHeight)]),
     reset: () => {
       history = new Map();
       viewStart = 0;

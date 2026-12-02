@@ -1,10 +1,16 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Event, Id, InputId, Trace } from "../../../src/model.ts";
+import { ClockId, Event, Id, InputId, Property, Trace } from "../../../src/model.ts";
 import { ProofFilter, Tab } from "../proofs.ts";
 
 export const Control = Schema.Literals(["button", "field"]);
 export type Control = typeof Control.Type;
+
+export const ValueTarget = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("property"), node: Id, property: Property }),
+  Schema.Struct({ kind: Schema.Literal("clock"), clock: ClockId }),
+]);
+export type ValueTarget = typeof ValueTarget.Type;
 
 export const Message = UiSchema.TaggedEnum({
   Ticked: { time: Schema.Finite },
@@ -22,10 +28,13 @@ export const Message = UiSchema.TaggedEnum({
   HoveredProof: { index: Schema.NullOr(Schema.Finite) },
   PointedNode: { node: Schema.NullOr(Id) },
   PickedChoice: { input: InputId, value: Schema.String },
+  QueriedChoice: { input: InputId, query: Schema.String },
   SetRange: { input: InputId, value: Schema.Finite },
   SelectOpened: { input: InputId },
   SelectClosed: {},
-  SelectSettled: {},
+  FocusedValue: { target: ValueTarget },
+  ClosedValue: {},
+  PressedCopyPath: {},
   FocusedControl: { control: Control },
   BlurredControl: {},
   FocusedNode: { node: Id },
