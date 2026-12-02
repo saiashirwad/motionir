@@ -30,10 +30,12 @@ const loadImage = (src: string) =>
     return image;
   }).pipe(
     Effect.andThen((image) =>
-      Effect.callback<HTMLImageElement>((resume) => {
-        image.addEventListener("load", () => resume(Effect.succeed(image)));
-        image.addEventListener("error", () => resume(Effect.succeed(image)));
-      }),
+      image.complete
+        ? Effect.succeed(image)
+        : Effect.callback<HTMLImageElement>((resume) => {
+            image.addEventListener("load", () => resume(Effect.succeed(image)), { once: true });
+            image.addEventListener("error", () => resume(Effect.succeed(image)), { once: true });
+          }),
     ),
   );
 
