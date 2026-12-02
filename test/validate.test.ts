@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Diagnostic } from "../src/lint.ts";
 import type { Interactive, Motion } from "../src/model.ts";
-import { validate } from "../src/validate.ts";
+import { demos } from "../examples/demos.ts";
+import { structure, validate } from "../src/validate.ts";
 import { card } from "./scene.ts";
 
 const diagnostics = (motion: Motion): ReadonlyArray<Diagnostic> => {
@@ -9,7 +10,7 @@ const diagnostics = (motion: Motion): ReadonlyArray<Diagnostic> => {
   return result.kind === "invalid" ? result.diagnostics : [];
 };
 
-const base = { data: undefined, evidence: { kind: "static" }, severity: "error", options: undefined } as const;
+const base = { evidence: { kind: "static" }, severity: "error", options: {} } as const;
 
 const broken = (change: Partial<Interactive>): Interactive => ({ ...card, ...change });
 
@@ -20,9 +21,9 @@ test("the example scene is valid", () => {
 test("nodes form a tree from the root", () => {
   const nodes = { a: { kind: "group", children: ["b", "b", "c"] }, b: { kind: "hole" }, lost: { kind: "hole" } } as const;
   expect(diagnostics({ kind: "still", size: [10, 10], root: "a", nodes, rest: {} })).toEqual([
-    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "b" }, related: [], message: "has more than one parent" },
-    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "a" }, related: [], message: "unknown child c" },
-    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "lost" }, related: [], message: "is not reachable from the root" },
+    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "b" }, related: [], data: { problem: "second-parent", child: "b" }, message: "has more than one parent" },
+    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "a" }, related: [], data: { problem: "unknown-child", child: "c" }, message: "unknown child c" },
+    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "lost" }, related: [], data: { problem: "unreachable" }, message: "is not reachable from the root" },
   ]);
 });
 
@@ -54,23 +55,23 @@ test("inputs start at one of their values", () => {
   const found = diagnostics(
     broken({
       inputs: {
-        hover: { kind: "choice", initial: "maybe", values: { on: { transition: -1, set: { ghost: { opacity: 0 } } } } },
+        hover: { kind: "choice", initial: "maybe", values: { on: { transition: 0, set: { ghost: { opacity: 0 } } } } },
         progress: { kind: "range", initial: 2, min: 0, max: 1 },
       },
     }),
   );
   expect(found).toEqual([
-    { ...base, rule: "inputs", label: "inputs", at: { kind: "input", input: "hover" }, related: [], message: "initial maybe is not one of its values" },
-    { ...base, rule: "inputs", label: "inputs", at: { kind: "choice", input: "hover", value: "on" }, related: [], message: "transition must not be negative" },
+    { ...base, rule: "inputs", label: "inputs", at: { kind: "input", input: "hover" }, related: [], data: { problem: "initial-not-a-value", initial: "maybe" }, message: "initial maybe is not one of its values" },
     {
       ...base,
       rule: "inputs",
       label: "inputs",
       at: { kind: "choice", input: "hover", value: "on" },
       related: [{ kind: "node", node: "ghost" }],
+      data: { problem: "unknown-node", node: "ghost" },
       message: "unknown node ghost",
     },
-    { ...base, rule: "inputs", label: "inputs", at: { kind: "input", input: "progress" }, related: [], message: "initial is outside min and max" },
+    { ...base, rule: "inputs", label: "inputs", at: { kind: "input", input: "progress" }, related: [], data: { problem: "initial-outside", initial: 2, min: 0, max: 1 }, message: "initial is outside min and max" },
   ]);
 });
 
@@ -87,8 +88,8 @@ test("tracks have ordered keys and each property has one owner", () => {
     }),
   );
   expect(found).toEqual([
-    { ...base, rule: "tracks", label: "tracks", at: { kind: "property", node: "card", property: "opacity" }, related: [], message: "has no keys" },
-    { ...base, rule: "tracks", label: "tracks", at: { kind: "property", node: "dot", property: "rotate" }, related: [], message: "keys must be in increasing order" },
+    { ...base, rule: "tracks", label: "tracks", at: { kind: "property", node: "card", property: "opacity" }, related: [], data: { problem: "no-keys" }, message: "has no keys" },
+    { ...base, rule: "tracks", label: "tracks", at: { kind: "property", node: "dot", property: "rotate" }, related: [], data: { problem: "key-order" }, message: "keys must be in increasing order" },
     {
       ...base,
       rule: "single-owner",
@@ -98,6 +99,12 @@ test("tracks have ordered keys and each property has one owner", () => {
         { kind: "clock", clock: "intro" },
         { kind: "input", input: "hover" },
       ],
+      data: {
+        owners: [
+          { kind: "clock", clock: "intro" },
+          { kind: "input", input: "hover" },
+        ],
+      },
       message: "has more than one owner",
     },
   ]);
@@ -106,7 +113,7 @@ test("tracks have ordered keys and each property has one owner", () => {
 test("node contents and the stage are well formed", () => {
   const found = diagnostics({
     kind: "still",
-    size: [0, 10],
+    size: [10, 10],
     root: "a",
     nodes: {
       a: { kind: "group", children: ["p", "r", "t"] },
@@ -122,6 +129,32 @@ test("node contents and the stage are well formed", () => {
     "stroke width must not be negative",
     "font size must be positive",
     "has a rest pose but is not a node",
-    "stage size must be positive",
   ]);
 });
+
+test("a structural diagnostic carries typed data", () => {
+  const found = diagnostics({ kind: "still", size: [10, 10], root: "a", nodes: { a: { kind: "group", children: ["gone"] } }, rest: {} });
+  expect(found).toHaveLength(1);
+  expect(found[0]?.data).toEqual({ problem: "unknown-child", child: "gone" });
+});
+
+test("the structural pack is made of ordinary rules", () => {
+  expect(structure.map((use) => use.rule.name)).toEqual(["tree", "contents", "clocks", "clock-cycles", "inputs", "tracks", "single-owner"]);
+});
+
+test("validate decodes unknown input and reports schema issues with their path", () => {
+  expect(validate(JSON.parse(JSON.stringify(card)))).toEqual({ kind: "valid", motion: card });
+  const found = validate({ ...card, size: ["a", 1], duration: -1 });
+  expect(found.kind).toBe("invalid");
+  const messages = found.kind === "invalid" ? found.diagnostics.map((d) => d.message) : [];
+  expect(messages.some((message) => message.startsWith("size.0"))).toBe(true);
+  expect(messages.some((message) => message.startsWith("duration"))).toBe(true);
+  expect(found.kind === "invalid" && found.diagnostics.every((d) => d.rule === "schema" && d.at.kind === "motion")).toBe(true);
+  expect(validate({ ...card, size: [0, 10] }).kind).toBe("invalid");
+});
+
+for (const [name, demo] of Object.entries(demos)) {
+  test(`the ${name} demo survives a JSON round trip`, () => {
+    expect(validate(JSON.parse(JSON.stringify(demo.motion))).kind).toBe("valid");
+  });
+}

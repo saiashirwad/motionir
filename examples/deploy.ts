@@ -144,13 +144,13 @@ export const demo: Demo = {
   motion: built.motion,
   audit: (scene) =>
     audit(scene, [
-      [apart, { a: refs.install.step, b: refs.build.step }, { label: "Steps never overlap" }],
-      [within, { node: refs.test.spinner, property: "rotate", min: 0, max: 360 }, { label: "Spinner turns within 0–360°" }],
-      [onStage, { node: refs.toast }, { label: "Toast stays on stage" }],
-      [apart, { a: refs.banner, b: refs.bar }, { label: "Banner clears the progress bar" }],
-      [onStage, { node: refs.pipeline }, { label: "Pipeline fits at every zoom" }],
-      [within, { node: refs.badge, property: "opacity", min: 0, max: 1 }, { label: "Badge opacity stays in 0–1" }],
-      [legible, { background: refs.backdrop }, { label: "Text contrast" }],
+      apart({ a: refs.install.step, b: refs.build.step }).as("Steps never overlap"),
+      within({ node: refs.test.spinner, property: "rotate", min: 0, max: 360 }).as("Spinner turns within 0–360°"),
+      onStage({ node: refs.toast }).as("Toast stays on stage"),
+      apart({ a: refs.banner, b: refs.bar }).as("Banner clears the progress bar"),
+      onStage({ node: refs.pipeline }).as("Pipeline fits at every zoom"),
+      within({ node: refs.badge, property: "opacity", min: 0, max: 1 }).as("Badge opacity stays in 0–1"),
+      legible({ background: refs.backdrop }).as("Text contrast"),
     ]),
   facts: (scene) => [
     ["Toast visible", visible(scene, refs.toast).map(span_).join(", ") || "never"],

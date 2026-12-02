@@ -1,5 +1,7 @@
-import type { Color, Id } from "../src/model.ts";
-import type { Registry, Rule } from "../src/lint.ts";
+import { Effect, Schema } from "effect";
+import { config, rule, type Use } from "../src/lint.ts";
+import { NodeId, type Color } from "../src/model.ts";
+import { apart, inside, onStage, within } from "../src/prove.ts";
 
 const luminance = ([r, g, b]: Color) => {
   const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -11,13 +13,9 @@ const contrast = (a: Color, b: Color) => {
   return (high! + 0.05) / (low! + 0.05);
 };
 
-export const legible: Rule<
-  { readonly background: Id; readonly minimum: number },
-  { readonly ratio: number; readonly minimum: number; readonly background: Id },
-  { readonly minimum: 4.5 }
-> = {
-  name: "legible",
-  defaults: { minimum: 4.5 },
+export const legible = rule("legible", {
+  options: Schema.Struct({ background: NodeId, minimum: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(4.5))) }),
+  data: Schema.Struct({ ratio: Schema.Finite, minimum: Schema.Finite, background: NodeId }),
   *check({ motion, nodes, curve }, { background, minimum }) {
     const behind = curve(background, "fill");
     for (const node of nodes) {
@@ -42,15 +40,11 @@ export const legible: Rule<
     }
   },
   describe: ({ ratio, minimum, background }) => `contrast ${ratio.toFixed(2)} against ${background}, needs ${minimum}`,
-};
+});
 
-export const readableSize: Rule<
-  { readonly minimum: number },
-  { readonly size: number; readonly minimum: number },
-  { readonly minimum: 12 }
-> = {
-  name: "readable-size",
-  defaults: { minimum: 12 },
+export const readableSize = rule("readable-size", {
+  options: Schema.Struct({ minimum: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(12))) }),
+  data: Schema.Struct({ size: Schema.Finite, minimum: Schema.Finite }),
   *check({ motion, nodes }, { minimum }) {
     for (const node of nodes) {
       const found = motion.nodes[node];
@@ -60,15 +54,11 @@ export const readableSize: Rule<
     }
   },
   describe: ({ size, minimum }) => `${size}px text, needs ${minimum}px`,
-};
+});
 
-export const speedLimit: Rule<
-  { readonly maximum: number },
-  { readonly speed: number; readonly maximum: number },
-  { readonly maximum: 1200 }
-> = {
-  name: "speed-limit",
-  defaults: { maximum: 1200 },
+export const speedLimit = rule("speed-limit", {
+  options: Schema.Struct({ maximum: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1200))) }),
+  data: Schema.Struct({ speed: Schema.Finite, maximum: Schema.Finite }),
   *check({ nodes, curve }, { maximum }) {
     for (const node of nodes) {
       const found = curve(node, "offset");
@@ -85,8 +75,10 @@ export const speedLimit: Rule<
     }
   },
   describe: ({ speed, maximum }) => `moves ${Math.round(speed)} px/s, limit ${maximum}`,
-};
+});
 
-export const motionBasics = [[readableSize], [speedLimit]] as const;
+export const motionBasics: ReadonlyArray<Use> = [readableSize().warn(), speedLimit().warn()];
 
-export const registry: Registry = { legible, "readable-size": readableSize, "speed-limit": speedLimit };
+export const rules = [legible, readableSize, speedLimit, apart, inside, onStage, within] as const;
+
+export const motionConfig = config(rules);

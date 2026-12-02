@@ -1,71 +1,68 @@
-export type Id = string;
-export type ClockId = string;
-export type InputId = string;
-export type Seconds = number;
-export type Vec = readonly [x: number, y: number];
-export type Color = readonly [r: number, g: number, b: number, a: number];
+import { Schema, Struct } from "effect";
 
 export const timeline = "time";
 
-interface Drawing {
-  readonly size: Vec;
-  readonly root: Id;
-  readonly nodes: Readonly<Record<Id, Node>>;
-  readonly rest: Readonly<Record<Id, Pose>>;
-}
+export const Id = Schema.String;
+export const NodeId = Id.annotate({ reference: "node" });
+export const ClockId = Schema.String;
+export const InputId = Schema.String;
+export const Seconds = Schema.Finite;
+export const Vec = Schema.Tuple([Schema.Finite, Schema.Finite]);
+export const Color = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]);
 
-interface Timed extends Drawing {
-  readonly duration: Seconds;
-  readonly clocks: Readonly<Record<ClockId, Clock>>;
-  readonly tracks: Tracks;
-}
+export type Id = typeof Id.Type;
+export type ClockId = typeof ClockId.Type;
+export type InputId = typeof InputId.Type;
+export type Seconds = typeof Seconds.Type;
+export type Vec = readonly [x: number, y: number];
+export type Color = readonly [r: number, g: number, b: number, a: number];
 
-export interface Still extends Drawing {
-  readonly kind: "still";
-}
+const Duration = Seconds.check(Schema.isGreaterThanOrEqualTo(0));
+const Size = Schema.Tuple([Schema.Finite.check(Schema.isGreaterThan(0)), Schema.Finite.check(Schema.isGreaterThan(0))]);
 
-export interface Animation extends Timed {
-  readonly kind: "animation";
-}
+export const Stroke = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("none") }),
+  Schema.Struct({ kind: Schema.Literal("solid"), color: Color, width: Schema.Finite }),
+]);
+export type Stroke = typeof Stroke.Type;
 
-export interface Interactive extends Timed {
-  readonly kind: "interactive";
-  readonly inputs: Readonly<Record<InputId, Input>>;
-}
+export const Node = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("group"), children: Schema.Array(NodeId) }),
+  Schema.Struct({ kind: Schema.Literal("rect"), radius: Schema.Finite, stroke: Stroke }),
+  Schema.Struct({ kind: Schema.Literal("ellipse"), stroke: Stroke }),
+  Schema.Struct({ kind: Schema.Literal("path"), points: Schema.Array(Vec), closed: Schema.Boolean, stroke: Stroke }),
+  Schema.Struct({ kind: Schema.Literal("text"), content: Schema.String, font: Schema.String, fontSize: Schema.Finite, weight: Schema.Finite }),
+  Schema.Struct({ kind: Schema.Literal("image"), src: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("hole") }),
+]);
+export type Node = typeof Node.Type;
 
-export type Motion = Still | Animation | Interactive;
+export const Clock = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("span"), parent: ClockId, start: Seconds, duration: Duration }),
+  Schema.Struct({ kind: Schema.Literal("loop"), parent: ClockId, period: Seconds }),
+  Schema.Struct({ kind: Schema.Literal("input"), input: InputId }),
+]);
+export type Clock = typeof Clock.Type;
 
-export type Stroke = { readonly kind: "none" } | { readonly kind: "solid"; readonly color: Color; readonly width: number };
+export const Animatable = Schema.Struct({
+  offset: Vec,
+  rotate: Schema.Finite,
+  scale: Vec,
+  opacity: Schema.Finite,
+  size: Vec,
+  fill: Color,
+});
+export type Animatable = typeof Animatable.Type;
 
-export type Node =
-  | { readonly kind: "group"; readonly children: ReadonlyArray<Id> }
-  | { readonly kind: "rect"; readonly radius: number; readonly stroke: Stroke }
-  | { readonly kind: "ellipse"; readonly stroke: Stroke }
-  | { readonly kind: "path"; readonly points: ReadonlyArray<Vec>; readonly closed: boolean; readonly stroke: Stroke }
-  | { readonly kind: "text"; readonly content: string; readonly font: string; readonly fontSize: number; readonly weight: number }
-  | { readonly kind: "image"; readonly src: string }
-  | { readonly kind: "hole" };
+export const Property = Schema.Literals(["offset", "rotate", "scale", "opacity", "size", "fill"]);
+export type Property = typeof Property.Type;
 
-export type Clock =
-  | { readonly kind: "span"; readonly parent: ClockId; readonly start: Seconds; readonly duration: Seconds }
-  | { readonly kind: "loop"; readonly parent: ClockId; readonly period: Seconds }
-  | { readonly kind: "input"; readonly input: InputId };
-
-export interface Animatable {
-  readonly offset: Vec;
-  readonly rotate: number;
-  readonly scale: Vec;
-  readonly opacity: number;
-  readonly size: Vec;
-  readonly fill: Color;
-}
-
-export type Property = keyof Animatable;
-
-export type Ease =
-  | { readonly kind: "linear" }
-  | { readonly kind: "step" }
-  | { readonly kind: "cubic"; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
+export const Ease = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("linear") }),
+  Schema.Struct({ kind: Schema.Literal("step") }),
+  Schema.Struct({ kind: Schema.Literal("cubic"), x1: Schema.Finite, y1: Schema.Finite, x2: Schema.Finite, y2: Schema.Finite }),
+]);
+export type Ease = typeof Ease.Type;
 
 export interface Key<T> {
   readonly at: number;
@@ -78,32 +75,80 @@ export interface Track<P extends Property> {
   readonly keys: ReadonlyArray<Key<Animatable[P]>>;
 }
 
+export const Key = <S extends Schema.Top>(value: S) => Schema.Struct({ at: Schema.Finite, value, ease: Ease });
+
+export const Track = <S extends Schema.Top>(value: S) => Schema.Struct({ clock: ClockId, keys: Schema.Array(Key(value)) });
+
+export const Tracks: Schema.Codec<Tracks> = Schema.Record(
+  NodeId,
+  Schema.Struct({
+    offset: Schema.optionalKey(Track(Vec)),
+    rotate: Schema.optionalKey(Track(Schema.Finite)),
+    scale: Schema.optionalKey(Track(Vec)),
+    opacity: Schema.optionalKey(Track(Schema.Finite)),
+    size: Schema.optionalKey(Track(Vec)),
+    fill: Schema.optionalKey(Track(Color)),
+  }),
+);
 export type Tracks = Readonly<Record<Id, { readonly [P in Property]?: Track<P> }>>;
 
+export const Pose: Schema.Codec<Pose> = Animatable.mapFields(Struct.map(Schema.optionalKey));
 export type Pose = { readonly [P in Property]?: Animatable[P] };
 
-export interface Choice {
-  readonly transition: Seconds;
-  readonly set: Readonly<Record<Id, Pose>>;
-}
+export const Choice = Schema.Struct({ transition: Duration, set: Schema.Record(NodeId, Pose) });
+export type Choice = typeof Choice.Type;
 
-export type Input =
-  | { readonly kind: "choice"; readonly initial: string; readonly values: Readonly<Record<string, Choice>> }
-  | { readonly kind: "range"; readonly initial: number; readonly min: number; readonly max: number };
+export const Input = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("choice"), initial: Schema.String, values: Schema.Record(Schema.String, Choice) }),
+  Schema.Struct({ kind: Schema.Literal("range"), initial: Schema.Finite, min: Schema.Finite, max: Schema.Finite }),
+]);
+export type Input = typeof Input.Type;
 
-export type Event =
-  | { readonly kind: "choose"; readonly at: Seconds; readonly input: InputId; readonly value: string }
-  | { readonly kind: "set"; readonly at: Seconds; readonly input: InputId; readonly value: number };
+export const Event = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("choose"), at: Seconds, input: InputId, value: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("set"), at: Seconds, input: InputId, value: Schema.Finite }),
+]);
+export type Event = typeof Event.Type;
 
-export interface Trace {
-  readonly time: Seconds;
-  readonly events: ReadonlyArray<Event>;
-}
+export const Trace = Schema.Struct({ time: Seconds, events: Schema.Array(Event) });
+export type Trace = typeof Trace.Type;
 
-export type Subject =
-  | { readonly kind: "motion" }
-  | { readonly kind: "node"; readonly node: Id }
-  | { readonly kind: "property"; readonly node: Id; readonly property: Property }
-  | { readonly kind: "clock"; readonly clock: ClockId }
-  | { readonly kind: "input"; readonly input: InputId }
-  | { readonly kind: "choice"; readonly input: InputId; readonly value: string };
+export const Subject = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("motion") }),
+  Schema.Struct({ kind: Schema.Literal("node"), node: NodeId }),
+  Schema.Struct({ kind: Schema.Literal("property"), node: NodeId, property: Property }),
+  Schema.Struct({ kind: Schema.Literal("clock"), clock: ClockId }),
+  Schema.Struct({ kind: Schema.Literal("input"), input: InputId }),
+  Schema.Struct({ kind: Schema.Literal("choice"), input: InputId, value: Schema.String }),
+]);
+export type Subject = typeof Subject.Type;
+
+const drawing = {
+  size: Size,
+  root: NodeId,
+  nodes: Schema.Record(NodeId, Node),
+  rest: Schema.Record(NodeId, Pose),
+};
+
+const timed = {
+  ...drawing,
+  duration: Duration,
+  clocks: Schema.Record(ClockId, Clock),
+  tracks: Tracks,
+};
+
+export const Still = Schema.Struct({ kind: Schema.Literal("still"), ...drawing });
+export type Still = typeof Still.Type;
+
+export const Animation = Schema.Struct({ kind: Schema.Literal("animation"), ...timed });
+export type Animation = typeof Animation.Type;
+
+export const Interactive = Schema.Struct({
+  kind: Schema.Literal("interactive"),
+  ...timed,
+  inputs: Schema.Record(InputId, Input),
+});
+export type Interactive = typeof Interactive.Type;
+
+export const Motion = Schema.Union([Still, Animation, Interactive]);
+export type Motion = typeof Motion.Type;

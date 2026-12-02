@@ -199,14 +199,14 @@ export const demo: Demo = {
   motion: built.motion,
   audit: (scene) =>
     audit(scene, [
-      [apart, { a: refs.shoes.item, b: refs.cap.item }, { label: "Bag items never overlap" }],
-      [within, { node: refs["pay-spinner"], property: "rotate", min: 0, max: 360 }, { label: "Pay spinner turns within 0–360°" }],
-      [onStage, { node: refs.insights }, { label: "Insights fit on stage" }],
-      [apart, { a: refs.declined, b: refs["pay-bg"] }, { label: "Declined banner clears Pay" }],
-      [apart, { a: refs["promo-bg"], b: refs["total-label"] }, { label: "Promo row clears the total" }],
-      [onStage, { node: refs.confetti }, { label: "Confetti stays on stage" }],
-      [onStage, { node: refs.tooltip }, { label: "Tooltip stays on stage" }],
-      [legible, { background: refs.display }, { label: "Text contrast", within: refs.phone }],
+      apart({ a: refs.shoes.item, b: refs.cap.item }).as("Bag items never overlap"),
+      within({ node: refs["pay-spinner"], property: "rotate", min: 0, max: 360 }).as("Pay spinner turns within 0–360°"),
+      onStage({ node: refs.insights }).as("Insights fit on stage"),
+      apart({ a: refs.declined, b: refs["pay-bg"] }).as("Declined banner clears Pay"),
+      apart({ a: refs["promo-bg"], b: refs["total-label"] }).as("Promo row clears the total"),
+      onStage({ node: refs.confetti }).as("Confetti stays on stage"),
+      onStage({ node: refs.tooltip }).as("Tooltip stays on stage"),
+      legible({ background: refs.display }).in(refs.phone).as("Text contrast"),
     ]),
   facts: (scene) => [
     ["Bag visible", visible(scene, refs.bag).map(span_).join(", ") || "never"],

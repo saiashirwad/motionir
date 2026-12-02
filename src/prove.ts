@@ -1,55 +1,15 @@
-import { clockPieces, curve, properties } from "./evaluate.ts";
-import type { Context, Finding, Rule } from "./lint.ts";
-import type { Event, Id, InputId, Subject, Trace } from "./model.ts";
-import { ancestors, boundsAt, intersects, opacityAt, type Box } from "./space.ts";
-import { inputsOf, ownerOf } from "./tables.ts";
+import { curve, properties } from "./evaluate.ts";
+import { Schema } from "effect";
+import { Interval, rule, type Context, type Finding } from "./lint.ts";
+import { NodeId, Property, type Event, type Id, type Subject, type Trace } from "./model.ts";
+import { boundsAt, intersects, opacityAt, type Box } from "./space.ts";
+import { inputsOf } from "./tables.ts";
 import type { Checked } from "./validate.ts";
 
-export interface Interval {
-  readonly from: number;
-  readonly to: number;
-}
+export { Interval };
 
 const subdivisions = 8;
 const precision = 1e-3;
-
-export function influences(motion: Checked, nodes: ReadonlyArray<Id>): ReadonlySet<InputId> {
-  const family = new Set<Id>();
-  const down = (id: Id) => {
-    family.add(id);
-    const node = motion.nodes[id];
-    if (node?.kind === "group") node.children.forEach(down);
-  };
-  for (const node of nodes) {
-    down(node);
-    for (const above of ancestors(motion, node)) family.add(above);
-  }
-  const inputs = new Set<InputId>();
-  for (const id of family) {
-    for (const property of properties) {
-      const owner = ownerOf(motion, id, property);
-      if (owner.kind === "choice") inputs.add(owner.input);
-      if (owner.kind === "track") {
-        const { driver } = clockPieces(motion, owner.track.clock);
-        if (driver.kind === "range") inputs.add(driver.input);
-      }
-    }
-  }
-  return inputs;
-}
-
-export function scenarios(motion: Checked, relevant: ReadonlySet<InputId> = new Set(Object.keys(inputsOf(motion)))): ReadonlyArray<ReadonlyArray<Event>> {
-  return Object.entries(inputsOf(motion)).filter(([input]) => relevant.has(input)).reduce<ReadonlyArray<ReadonlyArray<Event>>>(
-    (all, [input, found]) => {
-      const options: ReadonlyArray<ReadonlyArray<Event>> =
-        found.kind === "choice"
-          ? [[], ...Object.keys(found.values).filter((v) => v !== found.initial).map((value): Event[] => [{ kind: "choose", at: 0, input, value }])]
-          : [[], ...[found.min, found.max].map((value): Event[] => [{ kind: "set", at: 0, input, value }])];
-      return all.flatMap((events) => options.map((more) => [...events, ...more]));
-    },
-    [[]],
-  );
-}
 
 export function moments(motion: Checked): ReadonlyArray<number> {
   const end = motion.kind === "still" ? 0 : motion.duration;
@@ -141,17 +101,15 @@ function everywhere<Data>(
   return [];
 }
 
-export const apart: Rule<{ readonly a: Id; readonly b: Id }, { readonly a: Id; readonly b: Id }> = {
-  name: "apart",
-  defaults: {},
+export const apart = rule("apart", {
+  options: Schema.Struct({ a: NodeId, b: NodeId }),
   check: (context, { a, b }) =>
     everywhere(context, [a, b], (events) => overlaps(context.motion, a, b, events), { at: { kind: "node", node: a }, related: [{ kind: "node", node: b }], data: { a, b } }),
   describe: ({ a, b }) => `${a} overlaps ${b}`,
-};
+});
 
-export const inside: Rule<{ readonly node: Id; readonly container: Id }, { readonly node: Id; readonly container: Id }> = {
-  name: "inside",
-  defaults: {},
+export const inside = rule("inside", {
+  options: Schema.Struct({ node: NodeId, container: NodeId }),
   check: (context, { node, container }) =>
     everywhere(
       context,
@@ -169,11 +127,10 @@ export const inside: Rule<{ readonly node: Id; readonly container: Id }, { reado
       { at: { kind: "node", node }, related: [{ kind: "node", node: container }], data: { node, container } },
     ),
   describe: ({ node, container }) => `${node} spills out of ${container}`,
-};
+});
 
-export const onStage: Rule<{ readonly node: Id }, { readonly node: Id }> = {
-  name: "on-stage",
-  defaults: {},
+export const onStage = rule("on-stage", {
+  options: Schema.Struct({ node: NodeId }),
   check: (context, { node }) =>
     everywhere(
       context,
@@ -190,26 +147,18 @@ export const onStage: Rule<{ readonly node: Id }, { readonly node: Id }> = {
       { at: { kind: "node", node }, related: [], data: { node } },
     ),
   describe: ({ node }) => `${node} is cut off by the stage edge`,
-};
+});
 
-interface WithinOptions {
-  readonly node: Id;
-  readonly property: "opacity" | "rotate";
-  readonly min: number;
-  readonly max: number;
-}
+const limits = Schema.Struct({ node: NodeId, property: Property.pick(["opacity", "rotate"]), min: Schema.Finite, max: Schema.Finite });
+const reached = Schema.Struct({ ...limits.fields, value: Schema.Finite });
 
-interface WithinData extends WithinOptions {
-  readonly value: number;
-}
-
-export const within: Rule<WithinOptions, WithinData> = {
-  name: "within",
-  defaults: {},
+export const within = rule("within", {
+  options: limits,
+  data: reached,
   check: (context, options) => {
     const { node, property, min, max } = options;
     const found = context.curve(node, property);
-    const fail = (trace: Trace, value: number, during: ReadonlyArray<Interval>): ReadonlyArray<Finding<WithinData>> => [
+    const fail = (trace: Trace, value: number, during: ReadonlyArray<Interval>): ReadonlyArray<Finding<typeof reached.Type>> => [
       { at: { kind: "property", node, property }, related: [], data: { ...options, value }, evidence: { kind: "counterexample", trace, during } },
     ];
     const outside = (value: number) => value < min || value > max;
@@ -239,4 +188,4 @@ export const within: Rule<WithinOptions, WithinData> = {
     }
   },
   describe: ({ node, property, value, min, max }) => `${node}.${property} reaches ${Number(value.toFixed(3))}, outside ${min}–${max}`,
-};
+});

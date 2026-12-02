@@ -45,10 +45,10 @@ test("overlaps and visibility come back as intervals", () => {
 });
 
 test("a failed proof carries a replayable counterexample", () => {
-  const [found] = lint(scene, [[apart, { a: left, b: right }]]);
+  const [found] = lint(scene, [apart({ a: left, b: right })]);
   expect(found?.message).toBe(`${left} overlaps ${right}`);
   if (found?.evidence.kind !== "counterexample") throw new Error("expected a counterexample");
   expect(boundsAt(scene, left, found.evidence.trace)!.max[0]).toBeGreaterThan(boundsAt(scene, right, found.evidence.trace)!.min[0]);
-  expect(audit(scene, [[onStage, { node: left }]]).map((outcome) => outcome.diagnostics)).toEqual([[]]);
-  expect(lint(scene, [[within, { node: left, property: "opacity", min: 0, max: 0.4 }]])).toMatchObject([{ evidence: { kind: "counterexample", trace: { time: 0 } } }]);
+  expect(audit(scene, [onStage({ node: left })]).map((outcome) => outcome.diagnostics)).toEqual([[]]);
+  expect(lint(scene, [within({ node: left, property: "opacity", min: 0, max: 0.4 })])).toMatchObject([{ evidence: { kind: "counterexample", trace: { time: 0 } } }]);
 });
