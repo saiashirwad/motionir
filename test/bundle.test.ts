@@ -5,7 +5,8 @@ test("the playground bundles for the browser", async () => {
   const result = await Bun.build({
     entrypoints: [join(import.meta.dir, "../examples/playground/main.ts")],
     target: "browser",
-    production: true,
+    conditions: ["production"],
+    minify: true,
   });
   const errors = result.logs.filter((log) => log.level === "error").map((log) => log.message);
   expect(errors).toEqual([]);
