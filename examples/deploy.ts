@@ -142,6 +142,7 @@ const span_ = ({ from, to }: Interval) => `${from.toFixed(2)}–${to.toFixed(2)}
 export const demo: Demo = {
   title: "Deploy",
   motion: built.motion,
+  sources: built.sources,
   audit: (scene) =>
     audit(scene, [
       apart({ a: refs.install.step, b: refs.build.step }).as("Steps never overlap"),

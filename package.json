@@ -5,6 +5,7 @@
   "scripts": {
     "check": "tsc && bun test",
     "playground": "bun --port 4321 examples/playground/index.html",
+    "sources": "bun scripts/build-sources.ts",
     "tour": "bun examples/tour.ts"
   },
   "devDependencies": {

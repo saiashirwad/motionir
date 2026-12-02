@@ -174,6 +174,7 @@ const cards = [refs.f0, refs.f1, refs.f2, refs.f3];
 export const demo: Demo = {
   title: "Launch",
   motion: built.motion,
+  sources: built.sources,
   audit: (scene) =>
     audit(scene, [
       inside({ node: refs.headline.text, container: refs["hero-card"] }).as("Headline fits the hero card"),

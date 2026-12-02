@@ -197,6 +197,7 @@ const on = (input: string, value: string): Event[] => [{ kind: "choose", at: 0, 
 export const demo: Demo = {
   title: "Checkout",
   motion: built.motion,
+  sources: built.sources,
   audit: (scene) =>
     audit(scene, [
       apart({ a: refs.shoes.item, b: refs.cap.item }).as("Bag items never overlap"),
