@@ -4,6 +4,7 @@ import type { Interactive } from "../src/model.ts";
 export const card = {
   kind: "interactive",
   root: "stage",
+  duration: 4,
   nodes: {
     stage: { kind: "group", children: ["card", "dot", "dial"] },
     card: { kind: "shape" },
@@ -11,27 +12,23 @@ export const card = {
     dial: { kind: "shape" },
   },
   clocks: {
-    time: { kind: "root", duration: 4 },
     intro: { kind: "span", parent: "time", start: 1, duration: 1 },
     pulse: { kind: "loop", parent: "time", period: 2 },
     progress: { kind: "input", input: "progress" },
-    hover: { kind: "change", input: "hover", duration: 0.5 },
   },
-  lanes: [
-    { kind: "opacity", node: "card", clock: "intro", keys: [{ t: 0, value: 0 }, { t: 1, value: 1 }] },
-    {
-      kind: "scale",
-      node: "dot",
-      clock: "pulse",
-      keys: [{ t: 0, value: [1, 1] }, { t: 1, value: [2, 2] }, { t: 2, value: [1, 1] }],
-    },
-    { kind: "rotate", node: "dial", clock: "progress", keys: [{ t: 0, value: 0 }, { t: 1, value: 360 }] },
-  ],
+  tracks: {
+    card: { opacity: { clock: "intro", keys: [{ at: 0, value: 0 }, { at: 1, value: 1 }] } },
+    dot: { scale: { clock: "pulse", keys: [{ at: 0, value: [1, 1] }, { at: 1, value: [2, 2] }, { at: 2, value: [1, 1] }] } },
+    dial: { rotate: { clock: "progress", keys: [{ at: 0, value: 0 }, { at: 1, value: 360 }] } },
+  },
   inputs: {
-    hover: { kind: "choice", values: ["off", "on"] },
-    progress: { kind: "range", min: 0, max: 1 },
+    hover: {
+      kind: "choice",
+      initial: "off",
+      values: { off: { transition: 0.5, set: {} }, on: { transition: 0.5, set: { card: { offset: [0, -10] } } } },
+    },
+    progress: { kind: "range", initial: 0, min: 0, max: 1 },
   },
-  variants: [{ input: "hover", value: "on", set: [{ kind: "offset", node: "card", value: [0, -10] }] }],
 } as const satisfies Interactive;
 
 export const built = motion("stage", { duration: 4 }, function* () {

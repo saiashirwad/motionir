@@ -4,28 +4,30 @@ export type InputId = string;
 export type Seconds = number;
 export type Vec = readonly [x: number, y: number];
 
+export const timeline = "time";
+
 interface Drawing {
   readonly root: Id;
   readonly nodes: Readonly<Record<Id, Node>>;
 }
 
-interface Timeline extends Drawing {
+interface Timed extends Drawing {
+  readonly duration: Seconds;
   readonly clocks: Readonly<Record<ClockId, Clock>>;
-  readonly lanes: ReadonlyArray<Lane>;
+  readonly tracks: Tracks;
 }
 
 export interface Still extends Drawing {
   readonly kind: "still";
 }
 
-export interface Animation extends Timeline {
+export interface Animation extends Timed {
   readonly kind: "animation";
 }
 
-export interface Interactive extends Timeline {
+export interface Interactive extends Timed {
   readonly kind: "interactive";
   readonly inputs: Readonly<Record<InputId, Input>>;
-  readonly variants: ReadonlyArray<Variant>;
 }
 
 export type Motion = Still | Animation | Interactive;
@@ -38,11 +40,9 @@ export type Node =
   | { readonly kind: "hole" };
 
 export type Clock =
-  | { readonly kind: "root"; readonly duration: Seconds }
   | { readonly kind: "span"; readonly parent: ClockId; readonly start: Seconds; readonly duration: Seconds }
   | { readonly kind: "loop"; readonly parent: ClockId; readonly period: Seconds }
-  | { readonly kind: "input"; readonly input: InputId }
-  | { readonly kind: "change"; readonly input: InputId; readonly duration: Seconds };
+  | { readonly kind: "input"; readonly input: InputId };
 
 export interface Animatable {
   readonly offset: Vec;
@@ -54,33 +54,41 @@ export interface Animatable {
 export type Property = keyof Animatable;
 
 export interface Key<T> {
-  readonly t: Seconds;
+  readonly at: number;
   readonly value: T;
 }
 
-export interface LaneOf<P extends Property> {
-  readonly kind: P;
-  readonly node: Id;
+export interface Track<P extends Property> {
   readonly clock: ClockId;
   readonly keys: ReadonlyArray<Key<Animatable[P]>>;
 }
 
-export type Lane = { [P in Property]: LaneOf<P> }[Property];
+export type Tracks = Readonly<Record<Id, { readonly [P in Property]?: Track<P> }>>;
 
-export interface OverrideOf<P extends Property> {
-  readonly kind: P;
-  readonly node: Id;
-  readonly value: Animatable[P];
+export type Pose = { readonly [P in Property]?: Animatable[P] };
+
+export interface Choice {
+  readonly transition: Seconds;
+  readonly set: Readonly<Record<Id, Pose>>;
 }
-
-export type Override = { [P in Property]: OverrideOf<P> }[Property];
 
 export type Input =
-  | { readonly kind: "choice"; readonly values: ReadonlyArray<string> }
-  | { readonly kind: "range"; readonly min: number; readonly max: number };
+  | { readonly kind: "choice"; readonly initial: string; readonly values: Readonly<Record<string, Choice>> }
+  | { readonly kind: "range"; readonly initial: number; readonly min: number; readonly max: number };
 
-export interface Variant {
-  readonly input: InputId;
-  readonly value: string;
-  readonly set: ReadonlyArray<Override>;
+export type Event =
+  | { readonly kind: "choose"; readonly at: Seconds; readonly input: InputId; readonly value: string }
+  | { readonly kind: "set"; readonly at: Seconds; readonly input: InputId; readonly value: number };
+
+export interface Trace {
+  readonly time: Seconds;
+  readonly events: ReadonlyArray<Event>;
 }
+
+export type Subject =
+  | { readonly kind: "motion" }
+  | { readonly kind: "node"; readonly node: Id }
+  | { readonly kind: "property"; readonly node: Id; readonly property: Property }
+  | { readonly kind: "clock"; readonly clock: ClockId }
+  | { readonly kind: "input"; readonly input: InputId }
+  | { readonly kind: "choice"; readonly input: InputId; readonly value: string };

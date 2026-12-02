@@ -1,17 +1,19 @@
-import type {
-  Animatable,
-  Clock,
-  ClockId,
-  Id,
-  Input,
-  InputId,
-  Key,
-  Lane,
-  Motion,
-  Node,
-  Override,
-  Property,
-  Seconds,
+import {
+  timeline,
+  type Animatable,
+  type Choice,
+  type Clock,
+  type ClockId,
+  type Id,
+  type Input,
+  type InputId,
+  type Key,
+  type Motion,
+  type Node,
+  type Pose,
+  type Property,
+  type Seconds,
+  type Tracks,
 } from "./model.ts";
 
 declare const brand: unique symbol;
@@ -20,7 +22,7 @@ export type NodeRef<K extends Node["kind"] = Node["kind"]> = Id & { readonly [br
 export type ClockRef = ClockId & { readonly [brand]: "clock" };
 export type ChoiceRef<V extends string = string> = InputId & { readonly [brand]: { readonly choice: V } };
 
-export const time = "time" as ClockRef;
+export const time = timeline as string as ClockRef;
 
 export type Source<T> =
   | { readonly kind: "keys"; readonly clock: ClockId; readonly keys: ReadonlyArray<Key<T>> }
@@ -55,8 +57,8 @@ function* declare<I extends string, R>(id: I, ref: R, entries: ReadonlyArray<Ent
   return ref;
 }
 
-export function keys<const T>(clock: ClockRef, ...pairs: ReadonlyArray<readonly [at: Seconds, value: T]>): Source<T> {
-  return { kind: "keys", clock, keys: pairs.map(([t, value]) => ({ t, value })) };
+export function keys<const T>(clock: ClockRef, ...pairs: ReadonlyArray<readonly [at: number, value: T]>): Source<T> {
+  return { kind: "keys", clock, keys: pairs.map(([at, value]) => ({ at, value })) };
 }
 
 export function when<V extends string, const T>(input: ChoiceRef<V>, values: { readonly [K in V]?: T }): Source<T> {
@@ -76,15 +78,13 @@ export function choice<const I extends string, const V extends string>(
   values: readonly [V, ...V[]],
   transition: Seconds = 0,
 ): Builder<I, ChoiceRef<V>> {
-  return declare(id, id as string as ChoiceRef<V>, [
-    { kind: "input", id, input: { kind: "choice", values } },
-    { kind: "clock", id, clock: { kind: "change", input: id, duration: transition } },
-  ]);
+  const choices = Object.fromEntries(values.map((value): [string, Choice] => [value, { transition, set: {} }]));
+  return declare(id, id as string as ChoiceRef<V>, [{ kind: "input", id, input: { kind: "choice", initial: values[0], values: choices } }]);
 }
 
-export function range<const I extends string>(id: I, min: number, max: number): Builder<I, ClockRef> {
+export function range<const I extends string>(id: I, min: number, max: number, initial = min): Builder<I, ClockRef> {
   return declare(id, id as string as ClockRef, [
-    { kind: "input", id, input: { kind: "range", min, max } },
+    { kind: "input", id, input: { kind: "range", initial, min, max } },
     { kind: "clock", id, clock: { kind: "input", input: id } },
   ]);
 }
@@ -124,45 +124,59 @@ export function motion<const Root extends string, Y extends Declaration>(
   body: () => Generator<Y, void>,
 ): Built<Y | Declared<Root, NodeRef<"group">>> {
   const declarations = [...group(root, body)];
+  const entries = declarations.flatMap((declared) => declared.entries);
   const nodes: Record<Id, Node> = {};
-  const clocks: Record<ClockId, Clock> = { [time]: { kind: "root", duration: options.duration } };
+  const clocks: Record<ClockId, Clock> = {};
   const inputs: Record<InputId, Input> = {};
-  const lanes: Lane[] = [];
-  const variants = new Map<string, { readonly input: InputId; readonly value: string; readonly set: Override[] }>();
+  const tracks: Record<Id, Record<string, unknown>> = {};
+  const poses = new Map<string, Record<Id, Record<string, unknown>>>();
 
   const insert = <T>(table: Record<string, T>, id: string, value: T) => {
     if (Object.hasOwn(table, id)) throw new Error(`${id} is declared twice`);
     table[id] = value;
   };
 
-  for (const entry of declarations.flatMap((declared) => declared.entries)) {
+  for (const entry of entries) {
+    if (entry.kind === "node") insert(nodes, entry.id, entry.node);
     if (entry.kind === "clock") insert(clocks, entry.id, entry.clock);
     if (entry.kind === "input") insert(inputs, entry.id, entry.input);
+  }
+
+  for (const entry of entries) {
     if (entry.kind !== "node") continue;
-    insert(nodes, entry.id, entry.node);
-    for (const [property, source] of Object.entries(entry.animations) as [Property, Source<Animatable[Property]>][]) {
+    for (const [property, source] of Object.entries(entry.animations) as [Property, Source<unknown>][]) {
       if (source.kind === "keys") {
-        lanes.push({ kind: property, node: entry.id, clock: source.clock, keys: source.keys } as Lane);
+        (tracks[entry.id] ??= {})[property] = { clock: source.clock, keys: source.keys };
         continue;
       }
+      if (inputs[source.input]?.kind !== "choice") throw new Error(`${source.input} is not a declared choice`);
       for (const [value, set] of Object.entries(source.values)) {
         const key = JSON.stringify([source.input, value]);
-        const variant = variants.get(key) ?? { input: source.input, value, set: [] };
-        variant.set.push({ kind: property, node: entry.id, value: set } as Override);
-        variants.set(key, variant);
+        const pose = poses.get(key) ?? {};
+        (pose[entry.id] ??= {})[property] = set;
+        poses.set(key, pose);
       }
     }
+  }
+
+  for (const [id, input] of Object.entries(inputs)) {
+    if (input.kind !== "choice") continue;
+    const values = Object.entries(input.values).map(([value, found]): [string, Choice] => [
+      value,
+      { ...found, set: (poses.get(JSON.stringify([id, value])) ?? {}) as Record<Id, Pose> },
+    ]);
+    inputs[id] = { ...input, values: Object.fromEntries(values) };
   }
 
   const refs = Object.fromEntries(declarations.map((declared) => [declared.id, declared.ref])) as Refs<
     Y | Declared<Root, NodeRef<"group">>
   >;
-  const drawing = { root, nodes };
+  const timed = { root, nodes, duration: options.duration, clocks, tracks: tracks as Tracks };
   const built: Motion =
     Object.keys(inputs).length > 0
-      ? { kind: "interactive", ...drawing, clocks, lanes, inputs, variants: [...variants.values()] }
-      : lanes.length > 0
-        ? { kind: "animation", ...drawing, clocks, lanes }
-        : { kind: "still", ...drawing };
+      ? { kind: "interactive", ...timed, inputs }
+      : Object.keys(tracks).length > 0 || Object.keys(clocks).length > 0
+        ? { kind: "animation", ...timed }
+        : { kind: "still", root, nodes };
   return { motion: built, refs };
 }

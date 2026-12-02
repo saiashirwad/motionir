@@ -18,69 +18,81 @@ test("the example scene is valid", () => {
 test("nodes form a tree from the root", () => {
   const nodes = { a: { kind: "group", children: ["b", "b", "c"] }, b: { kind: "shape" }, lost: { kind: "text" } } as const;
   expect(diagnostics({ kind: "still", root: "a", nodes })).toEqual([
-    { rule: "tree", at: { kind: "node", id: "b" }, message: "has more than one parent" },
-    { rule: "tree", at: { kind: "node", id: "a" }, message: "unknown child c" },
-    { rule: "tree", at: { kind: "node", id: "lost" }, message: "is not reachable from the root" },
+    { rule: "tree", at: { kind: "node", node: "b" }, related: [], message: "has more than one parent" },
+    { rule: "tree", at: { kind: "node", node: "a" }, related: [], message: "unknown child c" },
+    { rule: "tree", at: { kind: "node", node: "lost" }, related: [], message: "is not reachable from the root" },
   ]);
 });
 
-test("clocks reference real parents and inputs of the right kind, without cycles", () => {
+test("clocks have real parents, range inputs and no cycles", () => {
   const found = diagnostics(
     broken({
       clocks: {
-        time: { kind: "root", duration: 4 },
+        time: { kind: "loop", parent: "time", period: 1 },
         a: { kind: "span", parent: "b", start: 0, duration: 1 },
         b: { kind: "loop", parent: "a", period: 0 },
         c: { kind: "span", parent: "nowhere", start: 0, duration: 1 },
         d: { kind: "input", input: "hover" },
-        e: { kind: "change", input: "progress", duration: 1 },
-        f: { kind: "change", input: "hover", duration: 1 },
-        g: { kind: "change", input: "hover", duration: 1 },
       },
-      lanes: [],
+      tracks: {},
     }),
   );
   expect(found.map((d) => [d.rule, d.at])).toEqual([
-    ["clock-references", { kind: "clock", id: "c" }],
-    ["clock-references", { kind: "clock", id: "d" }],
-    ["clock-references", { kind: "clock", id: "e" }],
-    ["clock-cycles", { kind: "clock", id: "a" }],
-    ["clock-cycles", { kind: "clock", id: "b" }],
-    ["clock-lengths", { kind: "clock", id: "b" }],
-    ["transitions", { kind: "clock", id: "g" }],
+    ["clocks", { kind: "clock", clock: "time" }],
+    ["clocks", { kind: "clock", clock: "b" }],
+    ["clocks", { kind: "clock", clock: "c" }],
+    ["clocks", { kind: "clock", clock: "d" }],
+    ["clock-cycles", { kind: "clock", clock: "time" }],
+    ["clock-cycles", { kind: "clock", clock: "a" }],
+    ["clock-cycles", { kind: "clock", clock: "b" }],
   ]);
 });
 
-test("lanes have ordered keys and one owner per property", () => {
+test("inputs start at one of their values", () => {
   const found = diagnostics(
     broken({
-      lanes: [
-        { kind: "opacity", node: "card", clock: "time", keys: [] },
-        { kind: "rotate", node: "dot", clock: "time", keys: [{ t: 1, value: 0 }, { t: 1, value: 1 }] },
-        { kind: "offset", node: "card", clock: "time", keys: [{ t: 0, value: [0, 0] }] },
-      ],
+      inputs: {
+        hover: { kind: "choice", initial: "maybe", values: { on: { transition: -1, set: { ghost: { opacity: 0 } } } } },
+        progress: { kind: "range", initial: 2, min: 0, max: 1 },
+      },
     }),
   );
   expect(found).toEqual([
-    { rule: "lanes", at: { kind: "lane", index: 0 }, message: "has no keys" },
-    { rule: "lanes", at: { kind: "lane", index: 1 }, message: "keys must be in increasing time" },
-    { rule: "single-owner", at: { kind: "motion" }, message: "card.offset is set by lane 2, input hover" },
+    { rule: "inputs", at: { kind: "input", input: "hover" }, related: [], message: "initial maybe is not one of its values" },
+    { rule: "inputs", at: { kind: "choice", input: "hover", value: "on" }, related: [], message: "transition must not be negative" },
+    {
+      rule: "inputs",
+      at: { kind: "choice", input: "hover", value: "on" },
+      related: [{ kind: "node", node: "ghost" }],
+      message: "unknown node ghost",
+    },
+    { rule: "inputs", at: { kind: "input", input: "progress" }, related: [], message: "initial is outside min and max" },
   ]);
 });
 
-test("variants name a real choice value once", () => {
+test("tracks have ordered keys and each property has one owner", () => {
   const found = diagnostics(
     broken({
-      variants: [
-        { input: "hover", value: "maybe", set: [] },
-        { input: "hover", value: "on", set: [] },
-        { input: "hover", value: "on", set: [{ kind: "opacity", node: "ghost", value: 0 }] },
-      ],
+      tracks: {
+        card: {
+          opacity: { clock: "time", keys: [] },
+          offset: { clock: "intro", keys: [{ at: 0, value: [0, 0] }] },
+        },
+        dot: { rotate: { clock: "time", keys: [{ at: 1, value: 0 }, { at: 1, value: 1 }] } },
+      },
     }),
   );
-  expect(found.map((d) => d.message)).toEqual([
-    "maybe is not a value of hover",
-    "hover = on is already defined",
-    "unknown node ghost",
+  expect(found).toEqual([
+    { rule: "tracks", at: { kind: "property", node: "card", property: "opacity" }, related: [], message: "has no keys" },
+    { rule: "tracks", at: { kind: "property", node: "dot", property: "rotate" }, related: [], message: "keys must be in increasing order" },
+    {
+      rule: "single-owner",
+      at: { kind: "property", node: "card", property: "offset" },
+      related: [
+        { kind: "clock", clock: "intro" },
+        { kind: "input", input: "hover" },
+      ],
+      message: "has more than one owner",
+    },
   ]);
 });

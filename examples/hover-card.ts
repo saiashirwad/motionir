@@ -1,6 +1,7 @@
 import { choice, group, keys, loop, motion, range, shape, span, text, when } from "../src/build.ts";
-import { valueAt, type Moment } from "../src/evaluate.ts";
+import { curve, valueAt } from "../src/evaluate.ts";
 import { lint, type Rule } from "../src/lint.ts";
+import type { Event, Trace } from "../src/model.ts";
 import { validate } from "../src/validate.ts";
 
 const built = motion("stage", { duration: 4 }, function* () {
@@ -32,19 +33,31 @@ const { card, badge, knob, hover, volume } = built.refs;
 const badgeStaysSmall: Rule = {
   name: "badge-stays-small",
   *check(motion) {
-    for (const t of [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]) {
-      const [x] = valueAt(motion, badge, "scale", { time: t, inputs: {} });
-      if (x > 1.1) yield { at: { kind: "node", id: badge }, message: `scale ${x} at ${t}s is above 1.1` };
+    const found = curve(motion, badge, "scale");
+    if (found.kind !== "track") return;
+    for (const piece of found.pieces) {
+      const largest = Math.max(piece.start[0], piece.end[0]);
+      if (largest > 1.1) {
+        yield {
+          at: { kind: "property", node: badge, property: "scale" },
+          related: [],
+          message: `reaches ${largest} between ${piece.from}s and ${piece.to}s`,
+        };
+      }
     }
   },
 };
 
-const at = (time: number, inputs: Moment["inputs"] = {}): Moment => ({ time, inputs });
-const pressedAt = (since: number) => ({ [hover]: { kind: "choice", value: "pressed", from: "hovered", since } }) as const;
+const at = (time: number, ...events: Event[]): Trace => ({ time, events });
+const press: Event[] = [
+  { kind: "choose", at: 0.5, input: hover, value: "hovered" },
+  { kind: "choose", at: 1, input: hover, value: "pressed" },
+];
 
 console.log("kind:", scene.kind);
 console.log("card opacity at 0s, 1s, 2s:", [0, 1, 2].map((t) => valueAt(scene, card, "opacity", at(t))));
-console.log("card offset while pressing:", [1, 1.125, 1.25].map((t) => valueAt(scene, card, "offset", at(t, pressedAt(1)))));
-console.log("knob rotation at volume 0.5:", valueAt(scene, knob, "rotate", at(0, { [volume]: { kind: "range", value: 0.5 } })));
+console.log("card offset while pressing:", [1, 1.125, 1.25].map((t) => valueAt(scene, card, "offset", at(t, ...press))));
+console.log("knob rotation at volume 0.5:", valueAt(scene, knob, "rotate", at(0, { kind: "set", at: 0, input: volume, value: 0.5 })));
+console.log("card opacity curve:", curve(scene, card, "opacity"));
 console.log("lint:", lint(scene, [badgeStaysSmall]));
 console.log("ir:", JSON.stringify(scene, null, 2));

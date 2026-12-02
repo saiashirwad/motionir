@@ -1,111 +1,178 @@
-import { inputsOf, type Checked } from "./validate.ts";
-import type {
-  Animatable,
-  Clock,
-  ClockId,
-  Id,
-  InputId,
-  Key,
-  Lane,
-  LaneOf,
-  Override,
-  OverrideOf,
-  Property,
-  Seconds,
-  Vec,
+import {
+  timeline,
+  type Animatable,
+  type ClockId,
+  type Event,
+  type Id,
+  type InputId,
+  type Key,
+  type Property,
+  type Seconds,
+  type Trace,
+  type Vec,
 } from "./model.ts";
-
-export type InputState =
-  | { readonly kind: "choice"; readonly value: string; readonly from: string; readonly since: Seconds }
-  | { readonly kind: "range"; readonly value: number };
-
-export interface Moment {
-  readonly time: Seconds;
-  readonly inputs: Readonly<Record<InputId, InputState>>;
-}
+import { clocksOf, inputsOf, tracksOf, type Checked } from "./validate.ts";
 
 export const rest: Animatable = { offset: [0, 0], rotate: 0, scale: [1, 1], opacity: 1 };
 
-const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
-const lerpVec = (a: Vec, b: Vec, u: number): Vec => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+export type Driver = { readonly kind: "time" } | { readonly kind: "range"; readonly input: InputId };
 
-const mix: { readonly [P in Property]: (a: Animatable[P], b: Animatable[P], u: number) => Animatable[P] } = {
-  offset: lerpVec,
-  rotate: lerp,
-  scale: lerpVec,
-  opacity: lerp,
-};
-
-export function valueAt<P extends Property>(motion: Checked, node: Id, property: P, moment: Moment): Animatable[P] {
-  if (motion.kind === "still") return rest[property];
-  const lane = motion.lanes.find((l: Lane): l is LaneOf<P> & Lane => l.node === node && l.kind === property);
-  if (lane !== undefined) return sample(lane.keys, clockTime(motion, lane.clock, moment), mix[property]);
-  if (motion.kind === "animation") return rest[property];
-
-  const input = motion.variants.find((v) => v.set.some((o) => o.node === node && o.kind === property))?.input;
-  if (input === undefined) return rest[property];
-  const state = choice(motion, input, moment);
-  const valueIn = (value: string) =>
-    motion.variants
-      .find((v) => v.input === input && v.value === value)
-      ?.set.find((o: Override): o is OverrideOf<P> & Override => o.node === node && o.kind === property)?.value ??
-    rest[property];
-  const change = Object.values(motion.clocks).find(
-    (c): c is Extract<Clock, { kind: "change" }> => c.kind === "change" && c.input === input,
-  );
-  const progress =
-    change === undefined || change.duration === 0 ? 1 : clamp((moment.time - state.since) / change.duration, 0, 1);
-  return mix[property](valueIn(state.from), valueIn(state.value), progress);
+export interface Piece<T> {
+  readonly from: number;
+  readonly to: number;
+  readonly start: T;
+  readonly end: T;
 }
 
-export function clockTime(motion: Checked, id: ClockId, moment: Moment): Seconds {
-  const clock = lookup(motion.kind === "still" ? {} : motion.clocks, id);
-  switch (clock.kind) {
-    case "root":
-      return clamp(moment.time, 0, clock.duration);
-    case "span":
-      return clamp(clockTime(motion, clock.parent, moment) - clock.start, 0, clock.duration);
-    case "loop": {
-      const t = clockTime(motion, clock.parent, moment);
-      return ((t % clock.period) + clock.period) % clock.period;
+export type Curve<T> =
+  | { readonly kind: "rest"; readonly value: T }
+  | { readonly kind: "track"; readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<T>> }
+  | { readonly kind: "choice"; readonly input: InputId; readonly values: Readonly<Record<string, T>> };
+
+type Mix<T> = (a: T, b: T, u: number) => T;
+
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+const lerpVec = (a: Vec, b: Vec, u: number): Vec => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
+const mix: { readonly [P in Property]: Mix<Animatable[P]> } = { offset: lerpVec, rotate: lerp, scale: lerpVec, opacity: lerp };
+
+const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
+
+export function curve<P extends Property>(motion: Checked, node: Id, property: P): Curve<Animatable[P]> {
+  const track = tracksOf(motion)[node]?.[property];
+  if (track !== undefined) {
+    const { driver, pieces } = mapping(motion, track.clock);
+    const at = track.keys.map((key) => key.at);
+    return {
+      kind: "track",
+      driver,
+      pieces: pieces.flatMap((piece) =>
+        reshape(piece, at, () => (u) => u).map(({ from, to, start, end }) => ({
+          from,
+          to,
+          start: sample(track.keys, start, mix[property]),
+          end: sample(track.keys, end, mix[property]),
+        })),
+      ),
+    };
+  }
+  const owner = choiceOwner(motion, node, property);
+  if (owner === undefined) return { kind: "rest", value: rest[property] };
+  const [input, values] = owner;
+  return {
+    kind: "choice",
+    input,
+    values: Object.fromEntries(Object.entries(values).map(([value, choice]) => [value, choice.set[node]?.[property] ?? rest[property]])),
+  };
+}
+
+export function valueAt<P extends Property>(motion: Checked, node: Id, property: P, trace: Trace): Animatable[P] {
+  const found = curve(motion, node, property);
+  switch (found.kind) {
+    case "rest":
+      return found.value;
+    case "track": {
+      const x = found.driver.kind === "time" ? trace.time : rangeValue(motion, found.driver.input, trace);
+      const first = found.pieces[0]!;
+      const last = found.pieces.at(-1)!;
+      const within = clamp(x, first.from, last.to);
+      const piece = found.pieces.findLast((p) => p.from <= within && within <= p.to) ?? last;
+      const u = piece.to === piece.from ? 0 : (within - piece.from) / (piece.to - piece.from);
+      return mix[property](piece.start, piece.end, u);
     }
-    case "input":
-      return range(motion, clock.input, moment);
-    case "change":
-      return clamp(moment.time - choice(motion, clock.input, moment).since, 0, clock.duration);
+    case "choice": {
+      const input = inputsOf(motion)[found.input];
+      if (input?.kind !== "choice") throw new Error(`input ${found.input} is not a choice`);
+      const { from, to, since } = choiceState(found.input, input.initial, trace);
+      const transition = input.values[to]?.transition ?? 0;
+      const progress = transition === 0 ? 1 : clamp((trace.time - since) / transition, 0, 1);
+      return mix[property](found.values[from] ?? rest[property], found.values[to] ?? rest[property], progress);
+    }
   }
 }
 
-function sample<T>(keys: ReadonlyArray<Key<T>>, t: Seconds, between: (a: T, b: T, u: number) => T): T {
-  const next = keys.findIndex((key) => key.t > t);
+function choiceOwner(motion: Checked, node: Id, property: Property) {
+  for (const [input, found] of Object.entries(inputsOf(motion))) {
+    if (found.kind === "choice" && Object.values(found.values).some((choice) => choice.set[node]?.[property] !== undefined)) {
+      return [input, found.values] as const;
+    }
+  }
+  return undefined;
+}
+
+function mapping(motion: Checked, clock: ClockId): { readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<number>> } {
+  if (clock === timeline) {
+    const duration = motion.kind === "still" ? 0 : motion.duration;
+    return { driver: { kind: "time" }, pieces: [{ from: 0, to: duration, start: 0, end: duration }] };
+  }
+  const found = clocksOf(motion)[clock];
+  if (found === undefined) throw new Error(`unknown clock ${clock}`);
+  if (found.kind === "input") {
+    const input = inputsOf(motion)[found.input];
+    if (input?.kind !== "range") throw new Error(`input ${found.input} is not a range`);
+    return { driver: { kind: "range", input: found.input }, pieces: [{ from: input.min, to: input.max, start: input.min, end: input.max }] };
+  }
+  const parent = mapping(motion, found.parent);
+  if (found.kind === "span") {
+    const local = (u: number) => clamp(u - found.start, 0, found.duration);
+    const cuts = [found.start, found.start + found.duration];
+    return { driver: parent.driver, pieces: parent.pieces.flatMap((piece) => reshape(piece, cuts, () => local)) };
+  }
+  const { period } = found;
+  return {
+    driver: parent.driver,
+    pieces: parent.pieces.flatMap((piece) => {
+      const low = Math.min(piece.start, piece.end);
+      const high = Math.max(piece.start, piece.end);
+      const cuts = Array.from({ length: Math.max(0, Math.floor(high / period) - Math.ceil(low / period) + 1) }, (_, i) => (Math.ceil(low / period) + i) * period);
+      return reshape(piece, cuts, (middle) => (u) => u - Math.floor(middle / period) * period);
+    }),
+  };
+}
+
+function reshape(
+  piece: Piece<number>,
+  cuts: ReadonlyArray<number>,
+  branch: (middle: number) => (u: number) => number,
+): ReadonlyArray<Piece<number>> {
+  const { from, to, start, end } = piece;
+  const u = (x: number) => (to === from ? start : start + ((x - from) / (to - from)) * (end - start));
+  const inside = cuts
+    .filter((cut) => cut > Math.min(start, end) && cut < Math.max(start, end))
+    .map((cut) => from + ((cut - start) / (end - start)) * (to - from))
+    .sort((a, b) => a - b);
+  const bounds = [from, ...inside, to];
+  return bounds.slice(1).map((x1, i) => {
+    const x0 = bounds[i]!;
+    const f = branch(u((x0 + x1) / 2));
+    return { from: x0, to: x1, start: f(u(x0)), end: f(u(x1)) };
+  });
+}
+
+function sample<T>(keys: ReadonlyArray<Key<T>>, u: number, between: Mix<T>): T {
+  const next = keys.findIndex((key) => key.at > u);
   if (next === 0) return keys[0]!.value;
   if (next === -1) return keys.at(-1)!.value;
   const a = keys[next - 1]!;
   const b = keys[next]!;
-  return between(a.value, b.value, (t - a.t) / (b.t - a.t));
+  return between(a.value, b.value, (u - a.at) / (b.at - a.at));
 }
 
-function choice(motion: Checked, id: InputId, moment: Moment) {
-  const state = moment.inputs[id];
-  if (state?.kind === "choice") return state;
-  const input = lookup(inputsOf(motion), id);
-  if (state !== undefined || input.kind !== "choice") throw new Error(`input ${id} is not a choice`);
-  const first = input.values[0] ?? "";
-  return { kind: "choice", value: first, from: first, since: -Infinity } as const;
+function eventsFor<K extends Event["kind"]>(input: InputId, kind: K, trace: Trace): ReadonlyArray<Extract<Event, { kind: K }>> {
+  const events = trace.events.filter((event) => event.input === input && event.at <= trace.time);
+  const wrong = events.find((event) => event.kind !== kind);
+  if (wrong !== undefined) throw new Error(`a ${wrong.kind} event cannot target input ${input}`);
+  return events.filter((event): event is Extract<Event, { kind: K }> => event.kind === kind).toSorted((a, b) => a.at - b.at);
 }
 
-function range(motion: Checked, id: InputId, moment: Moment): number {
-  const state = moment.inputs[id];
-  if (state?.kind === "range") return state.value;
-  const input = lookup(inputsOf(motion), id);
-  if (state !== undefined || input.kind !== "range") throw new Error(`input ${id} is not a range`);
-  return input.min;
+function choiceState(input: InputId, initial: string, trace: Trace): { readonly from: string; readonly to: string; readonly since: Seconds } {
+  const changes = eventsFor(input, "choose", trace);
+  const last = changes.at(-1);
+  if (last === undefined) return { from: initial, to: initial, since: -Infinity };
+  return { from: changes.at(-2)?.value ?? initial, to: last.value, since: last.at };
 }
 
-const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
-
-function lookup<T>(table: Readonly<Record<string, T>>, id: string): T {
-  const found = table[id];
-  if (found === undefined) throw new Error(`unknown id ${id}`);
-  return found;
+function rangeValue(motion: Checked, input: InputId, trace: Trace): number {
+  const found = inputsOf(motion)[input];
+  if (found?.kind !== "range") throw new Error(`input ${input} is not a range`);
+  return clamp(eventsFor(input, "set", trace).at(-1)?.value ?? found.initial, found.min, found.max);
 }

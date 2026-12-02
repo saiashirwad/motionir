@@ -1,5 +1,17 @@
-import { lint, type Diagnostic, type Finding, type Rule } from "./lint.ts";
-import type { Clock, ClockId, Id, Input, InputId, Motion } from "./model.ts";
+import type { Diagnostic, Finding } from "./lint.ts";
+import {
+  timeline,
+  type Clock,
+  type ClockId,
+  type Id,
+  type Input,
+  type InputId,
+  type Motion,
+  type Property,
+  type Subject,
+  type Track,
+  type Tracks,
+} from "./model.ts";
 
 declare const checked: unique symbol;
 
@@ -9,31 +21,33 @@ export type Validation<M extends Motion> =
   | { readonly kind: "valid"; readonly motion: Checked<M> }
   | { readonly kind: "invalid"; readonly diagnostics: ReadonlyArray<Diagnostic> };
 
+interface Structural {
+  readonly name: string;
+  check(motion: Motion): Iterable<Finding>;
+}
+
 export function validate<M extends Motion>(motion: M): Validation<M> {
-  const diagnostics = lint<Motion>(motion, structure);
+  const diagnostics = structure.flatMap((rule) => Array.from(rule.check(motion), (finding) => ({ rule: rule.name, ...finding })));
   return diagnostics.length === 0
     ? { kind: "valid", motion: motion as Checked<M> }
     : { kind: "invalid", diagnostics };
 }
 
-export const inputsOf = (motion: Motion): Readonly<Record<InputId, Input>> =>
-  motion.kind === "interactive" ? motion.inputs : {};
+export const clocksOf = (motion: Motion): Readonly<Record<ClockId, Clock>> => (motion.kind === "still" ? {} : motion.clocks);
+export const inputsOf = (motion: Motion): Readonly<Record<InputId, Input>> => (motion.kind === "interactive" ? motion.inputs : {});
+export const tracksOf = (motion: Motion): Tracks => (motion.kind === "still" ? {} : motion.tracks);
 
-const clocksOf = (motion: Motion): Readonly<Record<ClockId, Clock>> => (motion.kind === "still" ? {} : motion.clocks);
+export const tracksIn = (tracks: Tracks[Id]) =>
+  Object.entries(tracks).flatMap(([property, track]) => (track === undefined ? [] : [[property as Property, track as Track<Property>] as const]));
 
 const has = (table: object, id: string) => Object.hasOwn(table, id);
+const isClock = (motion: Motion, id: ClockId) => id === timeline || has(clocksOf(motion), id);
 
-function* input(motion: Motion, at: Finding["at"], id: InputId, expected: Input["kind"]): Generator<Finding> {
-  const found = inputsOf(motion)[id];
-  if (found === undefined) yield { at, message: `unknown input ${id}` };
-  else if (found.kind !== expected) yield { at, message: `input ${id} is a ${found.kind}, expected a ${expected}` };
-}
-
-export const tree: Rule<Motion> = {
+const tree: Structural = {
   name: "tree",
   *check(motion) {
     if (!has(motion.nodes, motion.root)) {
-      yield { at: { kind: "motion" }, message: `unknown root ${motion.root}` };
+      yield { at: { kind: "motion" }, related: [], message: `unknown root ${motion.root}` };
       return;
     }
     const seen = new Set<Id>([motion.root]);
@@ -42,151 +56,129 @@ export const tree: Rule<Motion> = {
       const node = motion.nodes[id];
       if (node?.kind !== "group") continue;
       for (const child of node.children) {
-        if (!has(motion.nodes, child)) yield { at: { kind: "node", id }, message: `unknown child ${child}` };
-        else if (seen.has(child)) yield { at: { kind: "node", id: child }, message: "has more than one parent" };
+        if (!has(motion.nodes, child)) yield { at: { kind: "node", node: id }, related: [], message: `unknown child ${child}` };
+        else if (seen.has(child)) yield { at: { kind: "node", node: child }, related: [], message: "has more than one parent" };
         else {
           seen.add(child);
           stack.push(child);
         }
       }
     }
-    for (const id of Object.keys(motion.nodes)) {
-      if (!seen.has(id)) yield { at: { kind: "node", id }, message: "is not reachable from the root" };
+    for (const node of Object.keys(motion.nodes)) {
+      if (!seen.has(node)) yield { at: { kind: "node", node }, related: [], message: "is not reachable from the root" };
     }
   },
 };
 
-export const clockReferences: Rule<Motion> = {
-  name: "clock-references",
+const clocks: Structural = {
+  name: "clocks",
   *check(motion) {
-    const clocks = clocksOf(motion);
-    for (const [id, clock] of Object.entries(clocks)) {
-      const at = { kind: "clock", id } as const;
-      if ("parent" in clock && !has(clocks, clock.parent)) yield { at, message: `unknown parent ${clock.parent}` };
-      if (clock.kind === "input") yield* input(motion, at, clock.input, "range");
-      if (clock.kind === "change") yield* input(motion, at, clock.input, "choice");
+    if (motion.kind === "still") return;
+    if (!(motion.duration >= 0)) yield { at: { kind: "motion" }, related: [], message: "duration must not be negative" };
+    if (has(motion.clocks, timeline)) {
+      yield { at: { kind: "clock", clock: timeline }, related: [], message: `${timeline} is reserved for the motion's timeline` };
+    }
+    for (const [clock, found] of Object.entries(motion.clocks)) {
+      const at: Subject = { kind: "clock", clock };
+      if (found.kind === "input") {
+        const input = inputsOf(motion)[found.input];
+        const related: Subject[] = [{ kind: "input", input: found.input }];
+        if (input === undefined) yield { at, related, message: `unknown input ${found.input}` };
+        else if (input.kind !== "range") yield { at, related, message: `input ${found.input} is a ${input.kind}, expected a range` };
+        continue;
+      }
+      if (!isClock(motion, found.parent)) yield { at, related: [], message: `unknown parent ${found.parent}` };
+      if (found.kind === "span" && !(found.duration >= 0)) yield { at, related: [], message: "duration must not be negative" };
+      if (found.kind === "loop" && !(found.period > 0)) yield { at, related: [], message: "period must be positive" };
     }
   },
 };
 
-export const clockCycles: Rule<Motion> = {
+const clockCycles: Structural = {
   name: "clock-cycles",
   *check(motion) {
-    const clocks = clocksOf(motion);
-    for (const id of Object.keys(clocks)) {
+    const table = clocksOf(motion);
+    for (const clock of Object.keys(table)) {
       const seen = new Set<ClockId>();
-      let clock = clocks[id];
-      while (clock !== undefined && "parent" in clock && !seen.has(clock.parent)) {
-        if (clock.parent === id) {
-          yield { at: { kind: "clock", id }, message: "is its own ancestor" };
+      let found = table[clock];
+      while (found !== undefined && found.kind !== "input" && !seen.has(found.parent)) {
+        if (found.parent === clock) {
+          yield { at: { kind: "clock", clock }, related: [], message: "is its own ancestor" };
           break;
         }
-        seen.add(clock.parent);
-        clock = clocks[clock.parent];
+        seen.add(found.parent);
+        found = table[found.parent];
       }
     }
   },
 };
 
-export const clockLengths: Rule<Motion> = {
-  name: "clock-lengths",
+const inputs: Structural = {
+  name: "inputs",
   *check(motion) {
-    for (const [id, clock] of Object.entries(clocksOf(motion))) {
-      const at = { kind: "clock", id } as const;
-      if (clock.kind === "loop" && !(clock.period > 0)) yield { at, message: "period must be positive" };
-      if ("duration" in clock && !(clock.duration >= 0)) yield { at, message: "duration must not be negative" };
-    }
-  },
-};
-
-export const transitions: Rule<Motion> = {
-  name: "transitions",
-  *check(motion) {
-    const seen = new Set<InputId>();
-    for (const [id, clock] of Object.entries(clocksOf(motion))) {
-      if (clock.kind !== "change") continue;
-      if (seen.has(clock.input)) yield { at: { kind: "clock", id }, message: `input ${clock.input} already has a transition` };
-      seen.add(clock.input);
-    }
-  },
-};
-
-export const inputRanges: Rule<Motion> = {
-  name: "input-ranges",
-  *check(motion) {
-    for (const [id, found] of Object.entries(inputsOf(motion))) {
-      if (found.kind === "range" && !(found.min <= found.max)) yield { at: { kind: "input", id }, message: "min is above max" };
-    }
-  },
-};
-
-export const lanes: Rule<Motion> = {
-  name: "lanes",
-  *check(motion) {
-    if (motion.kind === "still") return;
-    for (const [index, lane] of motion.lanes.entries()) {
-      const at = { kind: "lane", index } as const;
-      if (!has(motion.nodes, lane.node)) yield { at, message: `unknown node ${lane.node}` };
-      if (!has(motion.clocks, lane.clock)) yield { at, message: `unknown clock ${lane.clock}` };
-      if (lane.keys.length === 0) yield { at, message: "has no keys" };
-      if (lane.keys.some((key, i) => i > 0 && !(key.t > lane.keys[i - 1]!.t))) {
-        yield { at, message: "keys must be in increasing time" };
+    for (const [input, found] of Object.entries(inputsOf(motion))) {
+      const at: Subject = { kind: "input", input };
+      if (found.kind === "range") {
+        if (!(found.min <= found.max)) yield { at, related: [], message: "min is above max" };
+        else if (!(found.initial >= found.min && found.initial <= found.max)) yield { at, related: [], message: "initial is outside min and max" };
+        continue;
+      }
+      if (!has(found.values, found.initial)) yield { at, related: [], message: `initial ${found.initial} is not one of its values` };
+      for (const [value, choice] of Object.entries(found.values)) {
+        const at: Subject = { kind: "choice", input, value };
+        if (!(choice.transition >= 0)) yield { at, related: [], message: "transition must not be negative" };
+        for (const node of Object.keys(choice.set)) {
+          if (!has(motion.nodes, node)) yield { at, related: [{ kind: "node", node }], message: `unknown node ${node}` };
+        }
       }
     }
   },
 };
 
-export const variants: Rule<Motion> = {
-  name: "variants",
+const tracks: Structural = {
+  name: "tracks",
   *check(motion) {
-    if (motion.kind !== "interactive") return;
-    const seen = new Set<string>();
-    for (const [index, variant] of motion.variants.entries()) {
-      const at = { kind: "variant", index } as const;
-      yield* input(motion, at, variant.input, "choice");
-      const found = motion.inputs[variant.input];
-      if (found?.kind === "choice" && !found.values.includes(variant.value)) {
-        yield { at, message: `${variant.value} is not a value of ${variant.input}` };
-      }
-      const key = JSON.stringify([variant.input, variant.value]);
-      if (seen.has(key)) yield { at, message: `${variant.input} = ${variant.value} is already defined` };
-      seen.add(key);
-      for (const override of variant.set) {
-        if (!has(motion.nodes, override.node)) yield { at, message: `unknown node ${override.node}` };
+    for (const [node, properties] of Object.entries(tracksOf(motion))) {
+      if (!has(motion.nodes, node)) yield { at: { kind: "node", node }, related: [], message: "has tracks but is not a node" };
+      for (const [property, track] of tracksIn(properties)) {
+        const at: Subject = { kind: "property", node, property };
+        if (!isClock(motion, track.clock)) yield { at, related: [], message: `unknown clock ${track.clock}` };
+        if (track.keys.length === 0) yield { at, related: [], message: "has no keys" };
+        if (track.keys.some((key, i) => i > 0 && !(key.at > track.keys[i - 1]!.at))) {
+          yield { at, related: [], message: "keys must be in increasing order" };
+        }
       }
     }
   },
 };
 
-export const singleOwner: Rule<Motion> = {
+const singleOwner: Structural = {
   name: "single-owner",
   *check(motion) {
-    if (motion.kind === "still") return;
-    const owners = new Map<string, Set<string>>();
-    const own = (node: Id, property: string, owner: string) => {
-      const key = `${node}.${property}`;
-      owners.set(key, (owners.get(key) ?? new Set()).add(owner));
+    const owners = new Map<string, { readonly node: Id; readonly property: Property; readonly by: Map<string, Subject> }>();
+    const own = (node: Id, property: Property, owner: Subject) => {
+      const key = JSON.stringify([node, property]);
+      const entry = owners.get(key) ?? { node, property, by: new Map() };
+      entry.by.set(JSON.stringify(owner), owner);
+      owners.set(key, entry);
     };
-    for (const [index, lane] of motion.lanes.entries()) own(lane.node, lane.kind, `lane ${index}`);
-    if (motion.kind === "interactive") {
-      for (const variant of motion.variants) {
-        for (const override of variant.set) own(override.node, override.kind, `input ${variant.input}`);
+    for (const [node, properties] of Object.entries(tracksOf(motion))) {
+      for (const [property, track] of tracksIn(properties)) own(node, property, { kind: "clock", clock: track.clock });
+    }
+    for (const [input, found] of Object.entries(inputsOf(motion))) {
+      if (found.kind !== "choice") continue;
+      for (const choice of Object.values(found.values)) {
+        for (const [node, pose] of Object.entries(choice.set)) {
+          for (const property of Object.keys(pose) as Property[]) own(node, property, { kind: "input", input });
+        }
       }
     }
-    for (const [key, set] of owners) {
-      if (set.size > 1) yield { at: { kind: "motion" }, message: `${key} is set by ${[...set].join(", ")}` };
+    for (const { node, property, by } of owners.values()) {
+      if (by.size > 1) {
+        yield { at: { kind: "property", node, property }, related: [...by.values()], message: "has more than one owner" };
+      }
     }
   },
 };
 
-export const structure: ReadonlyArray<Rule<Motion>> = [
-  tree,
-  clockReferences,
-  clockCycles,
-  clockLengths,
-  transitions,
-  inputRanges,
-  lanes,
-  variants,
-  singleOwner,
-];
+const structure: ReadonlyArray<Structural> = [tree, clocks, clockCycles, inputs, tracks, singleOwner];
