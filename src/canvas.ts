@@ -1,6 +1,7 @@
 import { poseAt } from "./evaluate.ts";
 import type { Color, Event, Id, InputId, Stroke, Trace, Vec } from "./model.ts";
 import { hitTest, local } from "./space.ts";
+import { inputsOf } from "./tables.ts";
 import type { Checked } from "./validate.ts";
 
 const css = ([r, g, b, a]: Color) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
@@ -106,50 +107,90 @@ export function play(canvas: HTMLCanvasElement, motion: Checked, onFrame: (trace
   let frozen: number | undefined;
   let events: ReadonlyArray<Event> = [];
   let frame = 0;
+  let stopped = false;
   const now = () => frozen ?? (performance.now() - origin) / 1000;
   const trace = (): Trace => ({ time: now(), events });
-  const seek = (time: number) => {
-    origin = performance.now() - time * 1000;
-    if (frozen !== undefined) frozen = time;
-  };
-  const tick = () => {
+  const render = () => {
+    if (stopped) return;
     const current = trace();
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, motion.size[0], motion.size[1]);
     draw(context, motion, current, images);
     onFrame(current);
-    frame = requestAnimationFrame(tick);
   };
-  frame = requestAnimationFrame(tick);
+  const tick = () => {
+    frame = 0;
+    render();
+    start();
+  };
+  const start = () => {
+    if (!stopped && frame === 0 && frozen === undefined) frame = requestAnimationFrame(tick);
+  };
+  const halt = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  };
+  const seek = (time: number) => {
+    origin = performance.now() - time * 1000;
+    if (frozen !== undefined) frozen = time;
+    render();
+  };
+  for (const image of images.values()) image.addEventListener("load", render);
+  render();
+  start();
   return {
     trace,
     paused: () => frozen !== undefined,
     choose: (input, value) => {
-      events = [...events.filter((event) => event.at <= now()), { kind: "choose", at: now(), input, value }];
+      const at = now();
+      const found = inputsOf(motion)[input];
+      const transition = found?.kind === "choice" ? (found.values[value]?.transition ?? 0) : 0;
+      const stamped = frozen === undefined ? at : at - transition;
+      events = [
+        ...events.filter((event) => event.at <= at && !(frozen !== undefined && event.input === input && event.at >= stamped)),
+        { kind: "choose", at: stamped, input, value },
+      ];
+      render();
     },
     set: (input, value) => {
-      events = [...events.filter((event) => event.at <= now()), { kind: "set", at: now(), input, value }];
+      const at = now();
+      events = [
+        ...events.filter((event) => event.at <= at && !(frozen !== undefined && event.input === input && event.at === at)),
+        { kind: "set", at, input, value },
+      ];
+      render();
     },
     hit: (point) => hitTest(motion, point, trace()),
     seek,
     pause: () => {
+      if (frozen !== undefined) return;
       frozen = now();
+      halt();
+      render();
     },
     resume: () => {
+      if (frozen === undefined) return;
       const time = now();
       frozen = undefined;
-      seek(time);
+      origin = performance.now() - time * 1000;
+      render();
+      start();
     },
     replay: (replayed) => {
       events = replayed.events;
       frozen = replayed.time;
+      halt();
       seek(replayed.time);
     },
     restart: () => {
       events = [];
       frozen = undefined;
       seek(0);
+      start();
     },
-    stop: () => cancelAnimationFrame(frame),
+    stop: () => {
+      stopped = true;
+      halt();
+    },
   };
 }
