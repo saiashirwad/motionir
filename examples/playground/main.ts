@@ -138,6 +138,7 @@ const propertiesSpacer = byId("properties-spacer");
 const pauseIcon = `<svg class="solid" viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>`;
 const playIcon = `<svg class="solid" viewBox="0 0 16 16"><path d="M5 3.5v9a.5.5 0 0 0 .77.42l7-4.5a.5.5 0 0 0 0-.84l-7-4.5A.5.5 0 0 0 5 3.5z"/></svg>`;
 const closeIcon = `<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
+const chevronIcon = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>`;
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const palette: Palette = {
@@ -326,23 +327,31 @@ const inputsContainer = byId("inputs");
 const inputEntries = Object.entries(inputsOf(scene));
 byId("inputs-section").hidden = inputEntries.length === 0;
 for (const [id, input] of inputEntries) {
-  const row = element("div", "control", element("label", "", id));
+  const controlId = `input-${id}`;
+  const label = element("label", "", id);
+  label.htmlFor = controlId;
+  const row = element("div", "control", label);
   if (input.kind === "choice") {
-    const buttons = Object.keys(input.values).map((value) => {
-      const button = element("button", "", value);
-      button.addEventListener("click", () => player.choose(id, value));
-      return button;
-    });
-    row.append(element("div", "segmented", ...buttons));
+    const selectInput = element(
+      "select",
+      "choice",
+      ...Object.keys(input.values).map((value) => {
+        const option = element("option", "", value);
+        option.value = value;
+        return option;
+      }),
+    );
+    selectInput.id = controlId;
+    selectInput.addEventListener("change", () => player.choose(id, selectInput.value));
+    const wrap = element("div", "select-wrap", selectInput);
+    wrap.insertAdjacentHTML("beforeend", chevronIcon);
+    row.append(wrap);
     sync.push((trace) => {
-      const current = inputValue(scene, id, trace);
-      for (const button of buttons) {
-        const pressed = String(button.textContent === current);
-        if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
-      }
+      const current = String(inputValue(scene, id, trace));
+      if (selectInput.value !== current) selectInput.value = current;
     });
   } else {
-    const slider = Object.assign(document.createElement("input"), { type: "range", min: String(input.min), max: String(input.max), step: "0.01" });
+    const slider = Object.assign(document.createElement("input"), { id: controlId, type: "range", min: String(input.min), max: String(input.max), step: "0.01" });
     const output = element("output", "");
     slider.addEventListener("input", () => player.set(id, Number(slider.value)));
     row.append(element("div", "slider", slider, output));
@@ -630,7 +639,7 @@ for (const pill of document.querySelectorAll<HTMLButtonElement>("#proof-filters 
 }
 
 document.addEventListener("keydown", (event) => {
-  if (event.target instanceof HTMLInputElement) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.key === " " && event.target instanceof HTMLButtonElement) return;
   if (event.key === "ArrowDown" || event.key === "j") step(1);
   else if (event.key === "ArrowUp" || event.key === "k") step(-1);
