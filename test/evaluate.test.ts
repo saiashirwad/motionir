@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { easing } from "../src/build.ts";
-import { curve, defaults, ease, valueAt } from "../src/evaluate.ts";
+import { clockPieces, curve, defaults, ease, valueAt } from "../src/evaluate.ts";
 import type { Event, Motion, Trace } from "../src/model.ts";
 import { validate, type Checked } from "../src/validate.ts";
 import { built, card as fixture } from "./scene.ts";
@@ -144,4 +144,15 @@ test("playback and curves agree on every linear track", () => {
       expect(valueAt(scene, node, "scale", at(time))[0]).toBeCloseTo(piece.start[0] + (piece.end[0] - piece.start[0]) * u, 9);
     }
   }
+});
+
+test("clockPieces and curve extend looping pieces up to a given time horizon", () => {
+  expect(clockPieces(scene, "pulse").pieces).toHaveLength(2);
+  expect(clockPieces(scene, "pulse", 6).pieces).toEqual([
+    { from: 0, to: 2, start: 0, end: 2 },
+    { from: 2, to: 4, start: 0, end: 2 },
+    { from: 4, to: 6, start: 0, end: 2 },
+  ]);
+  expect(curve(scene, dot, "scale")).toMatchObject({ pieces: { length: 4 } });
+  expect(curve(scene, dot, "scale", 6)).toMatchObject({ pieces: { length: 6 } });
 });

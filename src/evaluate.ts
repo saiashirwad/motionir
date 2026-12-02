@@ -65,7 +65,7 @@ export function restOf<P extends Property>(motion: Checked, node: Id, property: 
   return motion.rest[node]?.[property] ?? defaults[property];
 }
 
-export function curve<P extends Property>(motion: Checked, node: Id, property: P): Curve<Animatable[P]> {
+export function curve<P extends Property>(motion: Checked, node: Id, property: P, until?: Seconds): Curve<Animatable[P]> {
   const owner = ownerOf(motion, node, property);
   switch (owner.kind) {
     case "rest":
@@ -80,7 +80,7 @@ export function curve<P extends Property>(motion: Checked, node: Id, property: P
       };
     case "track": {
       const { keys } = owner.track;
-      const { driver, pieces } = clockPieces(motion, owner.track.clock);
+      const { driver, pieces } = clockPieces(motion, owner.track.clock, until);
       const cuts = keys.flatMap((key, i) => {
         const next = keys[i + 1];
         if (next === undefined || key.ease.kind !== "cubic") return [key.at];
@@ -161,10 +161,10 @@ export function clockTime(motion: Checked, clock: ClockId, trace: Trace): Second
   return step(found).branch(u)(u);
 }
 
-export function clockPieces(motion: Checked, clock: ClockId): { readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<number>> } {
+export function clockPieces(motion: Checked, clock: ClockId, until?: Seconds): { readonly driver: Driver; readonly pieces: ReadonlyArray<Piece<number>> } {
   if (clock === timeline) {
-    const duration = motion.kind === "still" ? 0 : motion.duration;
-    return { driver: { kind: "time" }, pieces: [{ from: 0, to: duration, start: 0, end: duration }] };
+    const end = until ?? (motion.kind === "still" ? 0 : motion.duration);
+    return { driver: { kind: "time" }, pieces: [{ from: 0, to: end, start: 0, end }] };
   }
   const found = clocksOf(motion)[clock];
   if (found === undefined) throw new Error(`unknown clock ${clock}`);
@@ -173,7 +173,7 @@ export function clockPieces(motion: Checked, clock: ClockId): { readonly driver:
     if (input?.kind !== "range") throw new Error(`input ${found.input} is not a range`);
     return { driver: { kind: "range", input: found.input }, pieces: [{ from: input.min, to: input.max, start: input.min, end: input.max }] };
   }
-  const parent = clockPieces(motion, found.parent);
+  const parent = clockPieces(motion, found.parent, until);
   const { cuts, branch } = step(found);
   return {
     driver: parent.driver,
