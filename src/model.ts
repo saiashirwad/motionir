@@ -9,20 +9,21 @@ interface Drawing {
   readonly nodes: Readonly<Record<Id, Node>>;
 }
 
+interface Timeline extends Drawing {
+  readonly clocks: Readonly<Record<ClockId, Clock>>;
+  readonly lanes: ReadonlyArray<Lane>;
+}
+
 export interface Still extends Drawing {
   readonly kind: "still";
 }
 
-export interface Animation extends Drawing {
+export interface Animation extends Timeline {
   readonly kind: "animation";
-  readonly clocks: Readonly<Record<ClockId, Clock>>;
-  readonly lanes: ReadonlyArray<Lane>;
 }
 
-export interface Interactive extends Drawing {
+export interface Interactive extends Timeline {
   readonly kind: "interactive";
-  readonly clocks: Readonly<Record<ClockId, Clock>>;
-  readonly lanes: ReadonlyArray<Lane>;
   readonly inputs: Readonly<Record<InputId, Input>>;
   readonly variants: ReadonlyArray<Variant>;
 }
@@ -43,30 +44,36 @@ export type Clock =
   | { readonly kind: "input"; readonly input: InputId }
   | { readonly kind: "change"; readonly input: InputId; readonly duration: Seconds };
 
-export interface Key<T> {
-  readonly t: Seconds;
-  readonly value: T;
-}
-
-interface Animatable {
+export interface Animatable {
   readonly offset: Vec;
   readonly rotate: number;
   readonly scale: Vec;
   readonly opacity: number;
 }
 
-export type Lane = {
-  [P in keyof Animatable]: {
-    readonly kind: P;
-    readonly node: Id;
-    readonly clock: ClockId;
-    readonly keys: ReadonlyArray<Key<Animatable[P]>>;
-  };
-}[keyof Animatable];
+export type Property = keyof Animatable;
 
-export type Override = {
-  [P in keyof Animatable]: { readonly kind: P; readonly node: Id; readonly value: Animatable[P] };
-}[keyof Animatable];
+export interface Key<T> {
+  readonly t: Seconds;
+  readonly value: T;
+}
+
+export interface LaneOf<P extends Property> {
+  readonly kind: P;
+  readonly node: Id;
+  readonly clock: ClockId;
+  readonly keys: ReadonlyArray<Key<Animatable[P]>>;
+}
+
+export type Lane = { [P in Property]: LaneOf<P> }[Property];
+
+export interface OverrideOf<P extends Property> {
+  readonly kind: P;
+  readonly node: Id;
+  readonly value: Animatable[P];
+}
+
+export type Override = { [P in Property]: OverrideOf<P> }[Property];
 
 export type Input =
   | { readonly kind: "choice"; readonly values: ReadonlyArray<string> }
