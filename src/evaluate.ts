@@ -118,9 +118,19 @@ export function valueAt<P extends Property>(motion: Checked, node: Id, property:
   }
 }
 
+const poses = new WeakMap<Trace, WeakMap<Checked, Map<Id, Animatable>>>();
+
 export function poseAt(motion: Checked, node: Id, trace: Trace): Animatable {
+  const byMotion = poses.get(trace) ?? new WeakMap<Checked, Map<Id, Animatable>>();
+  poses.set(trace, byMotion);
+  const byNode = byMotion.get(motion) ?? new Map<Id, Animatable>();
+  byMotion.set(motion, byNode);
+  const cached = byNode.get(node);
+  if (cached !== undefined) return cached;
   const at = <P extends Property>(property: P) => valueAt(motion, node, property, trace);
-  return { offset: at("offset"), rotate: at("rotate"), scale: at("scale"), opacity: at("opacity"), size: at("size"), fill: at("fill") };
+  const pose = { offset: at("offset"), rotate: at("rotate"), scale: at("scale"), opacity: at("opacity"), size: at("size"), fill: at("fill") };
+  byNode.set(node, pose);
+  return pose;
 }
 
 interface Step {

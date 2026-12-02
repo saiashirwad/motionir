@@ -1,38 +1,83 @@
 import { expect, test } from "bun:test";
-import { curve } from "../src/evaluate.ts";
-import { lint, type Rule } from "../src/lint.ts";
-import { validate } from "../src/validate.ts";
+import { audit, auditConfig, lint, type Rule } from "../src/lint.ts";
+import { validate, type Checked } from "../src/validate.ts";
 import { card } from "./scene.ts";
 
-const opacityInRange: Rule = {
-  name: "opacity-in-range",
-  *check(motion) {
-    for (const node of Object.keys(motion.nodes)) {
-      const found = curve(motion, node, "opacity");
-      const values =
-        found.kind === "track" ? found.pieces.flatMap((piece) => [piece.start, piece.end])
-        : found.kind === "choice" ? Object.values(found.values)
-        : [found.value];
-      if (values.some((value) => value < 0 || value > 1)) {
-        yield { at: { kind: "property", node, property: "opacity" }, related: [], message: "opacity leaves 0 to 1" };
+const checked = (): Checked => {
+  const result = validate(card);
+  if (result.kind === "invalid") throw new Error(JSON.stringify(result.diagnostics));
+  return result.motion;
+};
+
+const perNode: Rule<void, { readonly node: string }> = {
+  name: "per-node",
+  defaults: {},
+  *check({ nodes }) {
+    for (const node of nodes) yield { at: { kind: "node", node }, related: [], data: { node }, evidence: { kind: "static" } };
+  },
+  describe: ({ node }) => `saw ${node}`,
+};
+
+const above: Rule<{ readonly maximum: number }, { readonly maximum: number }, { readonly maximum: 0.5 }> = {
+  name: "above",
+  defaults: { maximum: 0.5 },
+  *check({ nodes, curve }, { maximum }) {
+    for (const node of nodes) {
+      const found = curve(node, "opacity");
+      if (found.kind === "track" && found.pieces.some((piece) => piece.end > maximum)) {
+        yield { at: { kind: "property", node, property: "opacity" }, related: [], data: { maximum }, evidence: { kind: "static" } };
       }
     }
   },
+  describe: ({ maximum }) => `above ${maximum}`,
 };
 
-test("plugin rules check exact curves over a validated motion", () => {
-  const result = validate({
-    ...card,
-    tracks: { ...card.tracks, card: { opacity: { clock: "intro", keys: [{ at: 0, value: 0, ease: { kind: "linear" } as const }, { at: 1, value: 1.5, ease: { kind: "linear" } as const }] } } },
-  });
-  if (result.kind === "invalid") throw new Error(JSON.stringify(result.diagnostics));
-  expect(lint(result.motion, [opacityInRange])).toEqual([
-    { rule: "opacity-in-range", at: { kind: "property", node: "card", property: "opacity" }, related: [], message: "opacity leaves 0 to 1" },
+const never: Rule<void> = { name: "never", defaults: {}, check: () => [], describe: () => "" };
+
+test("a void-options rule is used bare", () => {
+  const found = lint(checked(), [[perNode]]);
+  expect(found.map((diagnostic) => diagnostic.message)).toEqual(["saw stage", "saw card", "saw dot", "saw dial"]);
+  expect(found[0]).toMatchObject({ rule: "per-node", label: "per-node", severity: "error", options: undefined, related: [], evidence: { kind: "static" } });
+});
+
+test("options merge over defaults and travel with diagnostics", () => {
+  const motion = checked();
+  expect(lint(motion, [[above]]).map((diagnostic) => [diagnostic.options, diagnostic.message])).toEqual([[{ maximum: 0.5 }, "above 0.5"]]);
+  expect(lint(motion, [[above, { maximum: 0.9 }]]).map((diagnostic) => [diagnostic.options, diagnostic.message])).toEqual([[{ maximum: 0.9 }, "above 0.9"]]);
+  expect(lint(motion, [[above, { maximum: 1 }]])).toEqual([]);
+});
+
+test("settings carry label and severity", () => {
+  const [found] = lint(checked(), [[above, {}, { label: "fade", severity: "warning" }]]);
+  expect(found).toMatchObject({ rule: "above", label: "fade", severity: "warning" });
+});
+
+test("within narrows the nodes in context", () => {
+  const motion = checked();
+  expect(lint(motion, [[perNode, undefined, { within: "dot" }]]).map((diagnostic) => diagnostic.message)).toEqual(["saw dot"]);
+  expect(lint(motion, [[perNode, undefined, { within: ["dial", "card"] }]]).map((diagnostic) => diagnostic.message)).toEqual(["saw dial", "saw card"]);
+});
+
+test("audit returns one outcome per use, including passing ones", () => {
+  const outcomes = audit(checked(), [[never], [perNode, undefined, { within: "dot", label: "dots" }]]);
+  expect(outcomes.map((outcome) => [outcome.rule, outcome.label, outcome.diagnostics.length])).toEqual([
+    ["never", "never", 0],
+    ["per-node", "dots", 1],
   ]);
 });
 
-test("a clean motion has no findings", () => {
-  const result = validate(card);
-  if (result.kind === "invalid") throw new Error(JSON.stringify(result.diagnostics));
-  expect(lint(result.motion, [opacityInRange])).toEqual([]);
+test("auditConfig runs rules by name and rejects unknown ones", () => {
+  const registry = { above, "per-node": perNode };
+  const outcomes = auditConfig(checked(), registry, [["above", { maximum: 0.2 }], ["per-node", {}, { within: "dot" }]]);
+  expect(outcomes.map((outcome) => [outcome.rule, outcome.options, outcome.diagnostics.length])).toEqual([
+    ["above", { maximum: 0.2 }, 1],
+    ["per-node", {}, 1],
+  ]);
+  expect(() => auditConfig(checked(), registry, [["missing"]])).toThrow("unknown rule missing");
+});
+
+test("an as-const pack spreads into lint", () => {
+  const pack = [[perNode], [above, { maximum: 0.2 }]] as const;
+  const found = lint(checked(), [...pack, [never]]);
+  expect(found.map((diagnostic) => diagnostic.rule)).toEqual(["per-node", "per-node", "per-node", "per-node", "above"]);
 });

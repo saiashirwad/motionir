@@ -34,6 +34,7 @@ interface Sample {
 
 export interface Timeline {
   readonly height: number;
+  readonly focus: (nodes: ReadonlySet<Id>, band: string | undefined) => number | undefined;
   readonly draw: (trace: Trace) => void;
   readonly resize: (width: number) => void;
   readonly timeAt: (x: number) => number | undefined;
@@ -108,6 +109,11 @@ export function createTimeline(
   let top = surface(ruler, width, rulerHeight);
   let rowsContext = surface(body, width, height);
   let history = new Map<string, Sample[]>();
+  let focused: ReadonlySet<Id> = new Set();
+  let focusedBand: string | undefined;
+  const isFocused = (row: Row) =>
+    row.kind === "property" ? focused.has(row.node) : row.kind === "band" ? row.band.label === focusedBand : false;
+  const dimming = () => focused.size > 0 || focusedBand !== undefined;
   const plot = () => width - labels - values;
   const x = (t: number) => labels + (Math.min(Math.max(t, 0), duration) / duration) * plot();
 
@@ -237,6 +243,12 @@ export function createTimeline(
       }
       context.fillStyle = palette.grid;
       context.fillRect(0, y + rowHeight - 1, width, 1);
+      const lit = isFocused(row);
+      if (lit) {
+        context.fillStyle = palette.faint;
+        context.fillRect(0, y, width, rowHeight - 1);
+      }
+      context.globalAlpha = dimming() && !lit ? 0.55 : 1;
       const label = row.kind === "clock" ? row.clock : row.kind === "band" ? row.band.label : `${row.node}.${row.property}`;
       context.fillStyle = row.kind === "band" ? palette.danger : palette.text;
       context.fillText(clip(context, label, labels - 24, row.kind === "property"), 12, middle);
@@ -281,6 +293,7 @@ export function createTimeline(
           break;
         }
       }
+      context.globalAlpha = 1;
     });
     context.fillStyle = trace.time > duration ? palette.muted : palette.accent;
     context.fillRect(x(trace.time) - 0.5, 0, 1, height);
@@ -296,6 +309,12 @@ export function createTimeline(
       width = next;
       top = surface(ruler, width, rulerHeight);
       rowsContext = surface(body, width, height);
+    },
+    focus: (nodes, band) => {
+      focused = nodes;
+      focusedBand = band;
+      const index = rows.findIndex(isFocused);
+      return index < 0 ? undefined : index * rowHeight;
     },
     timeAt: (px) => (px < labels || px > labels + plot() ? undefined : ((px - labels) / plot()) * duration),
     reset: () => {

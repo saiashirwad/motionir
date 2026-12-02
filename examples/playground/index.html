@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Night Drive · motionir</title>
+    <title>motionir</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <header>
-      <div class="title"><span class="brand">motionir</span><span class="slash">/</span><span id="scene"></span></div>
+      <div class="title"><span class="brand">motionir</span><span class="slash">/</span><nav id="demos"></nav></div>
       <div class="transport">
         <span class="time" id="time">0.00s</span>
         <button class="icon" id="toggle" aria-label="Pause"></button>
@@ -19,11 +19,29 @@
         </button>
       </div>
     </header>
-    <main><canvas id="stage"></canvas></main>
+    <main>
+      <div class="viewport"><canvas id="stage"></canvas><canvas id="overlay"></canvas></div>
+    </main>
     <aside>
+      <section class="issues">
+        <div class="heading">
+          <h2>Issues <span class="count" id="issue-count">…</span></h2>
+          <div class="stepper">
+            <span id="position"></span>
+            <button class="icon small" id="previous" aria-label="Previous issue"><svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" /></svg></button>
+            <button class="icon small" id="next" aria-label="Next issue"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" /></svg></button>
+          </div>
+        </div>
+        <ul id="issues"><li class="empty">Checking…</li></ul>
+      </section>
+      <section id="detail" hidden></section>
       <section><h2>Inputs</h2><div id="inputs"></div></section>
-      <section><h2>Proofs</h2><ul id="proofs"><li class="pending">Checking…</li></ul></section>
-      <section><h2>Lint</h2><ul id="lint"></ul></section>
+      <section>
+        <details>
+          <summary><h2>Passing <span class="count" id="passing-count">…</span></h2></summary>
+          <ul id="passing"></ul>
+        </details>
+      </section>
       <section><h2>Facts</h2><dl id="facts"></dl></section>
       <section><h2>Events</h2><ul id="events"><li class="empty">None yet</li></ul></section>
     </aside>

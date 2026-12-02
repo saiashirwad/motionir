@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { group, hex, keys, motion, rect, span } from "../src/build.ts";
-import { overlaps, prove, visible } from "../src/prove.ts";
+import { audit, lint } from "../src/lint.ts";
+import { apart, onStage, overlaps, visible, within } from "../src/prove.ts";
 import { boundsAt, hitTest, opacityAt } from "../src/space.ts";
 import { validate } from "../src/validate.ts";
 
@@ -44,10 +45,10 @@ test("overlaps and visibility come back as intervals", () => {
 });
 
 test("a failed proof carries a replayable counterexample", () => {
-  const proof = prove(scene, { kind: "apart", a: left, b: right });
-  expect(proof.kind).toBe("fails");
-  if (proof.kind !== "fails") return;
-  expect(boundsAt(scene, left, proof.trace)!.max[0]).toBeGreaterThan(boundsAt(scene, right, proof.trace)!.min[0]);
-  expect(prove(scene, { kind: "on-stage", node: left })).toEqual({ kind: "holds", exact: false });
-  expect(prove(scene, { kind: "within", node: left, property: "opacity", min: 0, max: 0.4 })).toMatchObject({ kind: "fails", trace: { time: 0 } });
+  const [found] = lint(scene, [[apart, { a: left, b: right }]]);
+  expect(found?.message).toBe(`${left} overlaps ${right}`);
+  if (found?.evidence.kind !== "counterexample") throw new Error("expected a counterexample");
+  expect(boundsAt(scene, left, found.evidence.trace)!.max[0]).toBeGreaterThan(boundsAt(scene, right, found.evidence.trace)!.min[0]);
+  expect(audit(scene, [[onStage, { node: left }]]).map((outcome) => outcome.diagnostics)).toEqual([[]]);
+  expect(lint(scene, [[within, { node: left, property: "opacity", min: 0, max: 0.4 }]])).toMatchObject([{ evidence: { kind: "counterexample", trace: { time: 0 } } }]);
 });

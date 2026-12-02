@@ -62,8 +62,9 @@ export function contentBox(motion: Checked, node: Id, trace: Trace): Box | undef
     case "group":
       return union(
         found.children.flatMap((child) => {
-          const box = contentBox(motion, child, trace);
-          return box === undefined ? [] : [transform(local(poseAt(motion, child, trace)), box)];
+          const pose = poseAt(motion, child, trace);
+          const box = pose.opacity <= 0 ? undefined : contentBox(motion, child, trace);
+          return box === undefined ? [] : [transform(local(pose), box)];
         }),
       );
     case "path":

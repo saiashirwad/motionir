@@ -9,6 +9,8 @@ const diagnostics = (motion: Motion): ReadonlyArray<Diagnostic> => {
   return result.kind === "invalid" ? result.diagnostics : [];
 };
 
+const base = { data: undefined, evidence: { kind: "static" }, severity: "error", options: undefined } as const;
+
 const broken = (change: Partial<Interactive>): Interactive => ({ ...card, ...change });
 
 test("the example scene is valid", () => {
@@ -18,9 +20,9 @@ test("the example scene is valid", () => {
 test("nodes form a tree from the root", () => {
   const nodes = { a: { kind: "group", children: ["b", "b", "c"] }, b: { kind: "hole" }, lost: { kind: "hole" } } as const;
   expect(diagnostics({ kind: "still", size: [10, 10], root: "a", nodes, rest: {} })).toEqual([
-    { rule: "tree", at: { kind: "node", node: "b" }, related: [], message: "has more than one parent" },
-    { rule: "tree", at: { kind: "node", node: "a" }, related: [], message: "unknown child c" },
-    { rule: "tree", at: { kind: "node", node: "lost" }, related: [], message: "is not reachable from the root" },
+    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "b" }, related: [], message: "has more than one parent" },
+    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "a" }, related: [], message: "unknown child c" },
+    { ...base, rule: "tree", label: "tree", at: { kind: "node", node: "lost" }, related: [], message: "is not reachable from the root" },
   ]);
 });
 
@@ -58,15 +60,17 @@ test("inputs start at one of their values", () => {
     }),
   );
   expect(found).toEqual([
-    { rule: "inputs", at: { kind: "input", input: "hover" }, related: [], message: "initial maybe is not one of its values" },
-    { rule: "inputs", at: { kind: "choice", input: "hover", value: "on" }, related: [], message: "transition must not be negative" },
+    { ...base, rule: "inputs", label: "inputs", at: { kind: "input", input: "hover" }, related: [], message: "initial maybe is not one of its values" },
+    { ...base, rule: "inputs", label: "inputs", at: { kind: "choice", input: "hover", value: "on" }, related: [], message: "transition must not be negative" },
     {
+      ...base,
       rule: "inputs",
+      label: "inputs",
       at: { kind: "choice", input: "hover", value: "on" },
       related: [{ kind: "node", node: "ghost" }],
       message: "unknown node ghost",
     },
-    { rule: "inputs", at: { kind: "input", input: "progress" }, related: [], message: "initial is outside min and max" },
+    { ...base, rule: "inputs", label: "inputs", at: { kind: "input", input: "progress" }, related: [], message: "initial is outside min and max" },
   ]);
 });
 
@@ -83,10 +87,12 @@ test("tracks have ordered keys and each property has one owner", () => {
     }),
   );
   expect(found).toEqual([
-    { rule: "tracks", at: { kind: "property", node: "card", property: "opacity" }, related: [], message: "has no keys" },
-    { rule: "tracks", at: { kind: "property", node: "dot", property: "rotate" }, related: [], message: "keys must be in increasing order" },
+    { ...base, rule: "tracks", label: "tracks", at: { kind: "property", node: "card", property: "opacity" }, related: [], message: "has no keys" },
+    { ...base, rule: "tracks", label: "tracks", at: { kind: "property", node: "dot", property: "rotate" }, related: [], message: "keys must be in increasing order" },
     {
+      ...base,
       rule: "single-owner",
+      label: "single-owner",
       at: { kind: "property", node: "card", property: "offset" },
       related: [
         { kind: "clock", clock: "intro" },

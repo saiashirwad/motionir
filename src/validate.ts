@@ -1,4 +1,4 @@
-import type { Diagnostic, Finding } from "./lint.ts";
+import type { Diagnostic } from "./lint.ts";
 import { timeline, type ClockId, type Id, type Motion, type Property, type Subject } from "./model.ts";
 import { clocksOf, inputsOf, tracksIn, tracksOf } from "./tables.ts";
 
@@ -10,13 +10,31 @@ export type Validation<M extends Motion> =
   | { readonly kind: "valid"; readonly motion: Checked<M> }
   | { readonly kind: "invalid"; readonly diagnostics: ReadonlyArray<Diagnostic> };
 
+interface Problem {
+  readonly at: Subject;
+  readonly related: ReadonlyArray<Subject>;
+  readonly message: string;
+}
+
 interface Structural {
   readonly name: string;
-  check(motion: Motion): Iterable<Finding>;
+  check(motion: Motion): Iterable<Problem>;
 }
 
 export function validate<M extends Motion>(motion: M): Validation<M> {
-  const diagnostics = structure.flatMap((rule) => Array.from(rule.check(motion), (finding) => ({ rule: rule.name, ...finding })));
+  const diagnostics = structure.flatMap((rule) =>
+    Array.from(rule.check(motion), ({ at, related, message }): Diagnostic => ({
+      at,
+      related,
+      message,
+      data: undefined,
+      evidence: { kind: "static" },
+      rule: rule.name,
+      label: rule.name,
+      severity: "error",
+      options: undefined,
+    })),
+  );
   return diagnostics.length === 0
     ? { kind: "valid", motion: motion as Checked<M> }
     : { kind: "invalid", diagnostics };

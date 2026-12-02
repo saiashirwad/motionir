@@ -22,8 +22,9 @@ import {
   type ChoiceRef,
   type ClockRef,
 } from "../src/build.ts";
+import { audit } from "../src/lint.ts";
 import type { Vec } from "../src/model.ts";
-import { overlaps, visible, type Interval } from "../src/prove.ts";
+import { apart, onStage, overlaps, visible, within, type Interval } from "../src/prove.ts";
 import type { Demo } from "./demo.ts";
 import { legible } from "./rules.ts";
 
@@ -141,15 +142,16 @@ const span_ = ({ from, to }: Interval) => `${from.toFixed(2)}–${to.toFixed(2)}
 export const demo: Demo = {
   title: "Deploy",
   motion: built.motion,
-  claims: [
-    ["Steps never overlap", { kind: "apart", a: refs.install.step, b: refs.build.step }],
-    ["Spinner turns within 0–360°", { kind: "within", node: refs.test.spinner, property: "rotate", min: 0, max: 360 }],
-    ["Toast stays on stage", { kind: "on-stage", node: refs.toast }],
-    ["Banner clears the progress bar", { kind: "apart", a: refs.banner, b: refs.bar }],
-    ["Pipeline fits at every zoom", { kind: "on-stage", node: refs.pipeline }],
-    ["Badge opacity stays in 0–1", { kind: "within", node: refs.badge, property: "opacity", min: 0, max: 1 }],
-  ],
-  rules: [legible([refs.title, refs.install.label, refs.build.label, refs.test.label, refs.deploy.label], refs.backdrop, 4.5)],
+  audit: (scene) =>
+    audit(scene, [
+      [apart, { a: refs.install.step, b: refs.build.step }, { label: "Steps never overlap" }],
+      [within, { node: refs.test.spinner, property: "rotate", min: 0, max: 360 }, { label: "Spinner turns within 0–360°" }],
+      [onStage, { node: refs.toast }, { label: "Toast stays on stage" }],
+      [apart, { a: refs.banner, b: refs.bar }, { label: "Banner clears the progress bar" }],
+      [onStage, { node: refs.pipeline }, { label: "Pipeline fits at every zoom" }],
+      [within, { node: refs.badge, property: "opacity", min: 0, max: 1 }, { label: "Badge opacity stays in 0–1" }],
+      [legible, { background: refs.backdrop }, { label: "Text contrast" }],
+    ]),
   facts: (scene) => [
     ["Toast visible", visible(scene, refs.toast).map(span_).join(", ") || "never"],
     ["Banner × bar on failure", overlaps(scene, refs.banner, refs.bar, [{ kind: "choose", at: 0, input: "outcome", value: "failure" }]).map(span_).join(", ") || "apart"],
