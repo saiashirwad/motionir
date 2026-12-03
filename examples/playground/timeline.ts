@@ -1,7 +1,5 @@
-import { clockPieces, clockTime, curve, inputValue, properties, valueAt, type Curve, type Piece } from "./evaluate.ts";
-import type { Animatable, ClockId, Color, Id, Property, Trace } from "./model.ts";
-import { clocksOf } from "./tables.ts";
-import type { Checked } from "./validate.ts";
+import type { Binding, Color, Key, Property, Scene, Trace, Values } from "motionir";
+import { at, clockPieces, curve, type Frame, type Piece } from "motionir/query";
 
 export type TimelineMode = "clocks" | "properties";
 
@@ -22,27 +20,38 @@ interface Bounds {
   readonly high: number;
 }
 
+type Value = Values[Property];
+
+interface Ranged {
+  readonly input: string;
+  readonly min: number;
+  readonly max: number;
+  readonly pieces: ReadonlyArray<Piece<Value>>;
+}
+
 export type TimelineRow =
-  | { readonly kind: "clock"; readonly clock: ClockId; readonly pieces: ReadonlyArray<Piece<number>>; readonly summary: string }
+  | { readonly kind: "clock"; readonly clock: string; readonly summary: string }
   | {
       readonly kind: "property";
-      readonly node: Id;
+      readonly node: string;
       readonly property: Property;
-      readonly curve: Exclude<Curve<Animatable[Property]>, { kind: "rest" }>;
-      readonly bounds: Bounds | undefined;
+      readonly match: string | undefined;
+      readonly ranged: Ranged | undefined;
     };
 
 type Row = TimelineRow;
+type PropertyRow = Extract<Row, { kind: "property" }>;
+type ClockRow = Extract<Row, { kind: "clock" }>;
 
-interface Sample {
-  readonly time: number;
-  readonly value: Animatable[Property];
+interface Drawn {
+  readonly pieces: ReadonlyArray<Piece<Value>>;
+  readonly bounds: Bounds | undefined;
 }
 
 export interface Timeline {
   readonly count: number;
   readonly height: number;
-  readonly focus: (nodes: ReadonlySet<Id>) => number | undefined;
+  readonly focus: (nodes: ReadonlySet<string>) => number | undefined;
   readonly draw: (trace: Trace) => void;
   readonly resize: (width: number, viewportHeight: number) => void;
   readonly scroll: (top: number) => void;
@@ -57,52 +66,71 @@ const rulerHeight = 28;
 const labels = 200;
 const values = 168;
 
+const order: ReadonlyArray<Property> = ["offset", "rotate", "scale", "opacity", "size", "fill", "radius", "strokeWidth", "strokeColor", "visible", "content"];
+
 const css = ([r, g, b, a]: Color) => `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
-const isColor = (value: Animatable[Property]): value is Color => Array.isArray(value) && value.length === 4;
-const numbers = (value: Animatable[Property]): ReadonlyArray<number> => (typeof value === "number" ? [value] : value);
+const isColor = (value: Value): value is Color => Array.isArray(value) && value.length === 4;
+const numbers = (value: Value): ReadonlyArray<number> => (typeof value === "number" ? [value] : Array.isArray(value) ? value : []);
 const trim = (n: number) => Number(n.toFixed(2));
 
-const format = (value: Animatable[Property]) =>
+export const format = (value: Value): string =>
   typeof value === "number" ? value.toFixed(2)
+  : typeof value === "boolean" ? String(value)
+  : typeof value === "string" ? JSON.stringify(value)
   : isColor(value) ? `#${value.slice(0, 3).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`
   : `${value[0].toFixed(1)}, ${value[1].toFixed(1)}`;
 
-const boundsOf = (samples: ReadonlyArray<Animatable[Property]>): Bounds | undefined => {
-  const all = samples.flatMap(numbers);
+const boundsOf = (pieces: ReadonlyArray<Piece<Value>>): Bounds | undefined => {
+  const all = pieces.flatMap((piece) => [...numbers(piece.start), ...numbers(piece.end)]);
   if (all.length === 0) return undefined;
   return { low: Math.min(...all), high: Math.max(...all) };
 };
 
-function rowsOf(motion: Checked, mode: TimelineMode, until: number): ReadonlyArray<Row> {
+const timed = (scene: Scene, id: string): boolean => {
+  let current = id;
+  for (;;) {
+    const found = scene.ir.clocks[current];
+    if (found === undefined) return current === "time";
+    current = found.parent;
+  }
+};
+
+const rangedOf = (scene: Scene, clock: string, keys: ReadonlyArray<Key<Value>>): Ranged | undefined => {
+  const input = scene.ir.inputs[clock];
+  if (input?.kind !== "range") return undefined;
+  const pieces = keys.slice(1).map((key, i): Piece<Value> => ({ from: keys[i]!.at, to: key.at, start: keys[i]!.value, end: key.value }));
+  return { input: clock, min: input.min, max: input.max, pieces };
+};
+
+function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
+  const { ir } = scene;
   if (mode === "clocks") {
-    const table = clocksOf(motion);
-    return Object.keys(table).flatMap((clock): Row[] => {
-      const { driver, pieces } = clockPieces(motion, clock, until);
-      if (driver.kind !== "time") return [];
-      const found = table[clock];
-      const summary =
-        found?.kind === "loop" ? `loop ${trim(found.period)}s`
-        : found?.kind === "span" ? `${trim(found.start)}–${trim(found.start + found.duration)}s`
-        : "";
-      return [{ kind: "clock", clock, pieces, summary }];
+    return Object.entries(ir.clocks).flatMap(([clock, found]): Row[] => {
+      if (!timed(scene, clock)) return [];
+      const summary = found.kind === "loop" ? `loop ${trim(found.period)}s` : `${trim(found.start)}–${trim(found.start + found.duration)}s`;
+      return [{ kind: "clock", clock, summary }];
     });
   }
-  const order: Id[] = [];
-  const visit = (id: Id) => {
-    order.push(id);
-    const node = motion.nodes[id];
+  const nodes: string[] = [];
+  const visit = (id: string) => {
+    nodes.push(id);
+    const node = ir.nodes[id];
     if (node?.kind === "group") node.children.forEach(visit);
   };
-  visit(motion.root);
-  return order.flatMap((node) =>
-    properties.flatMap((property): Row[] => {
-      const found = curve(motion, node, property, until);
-      if (found.kind === "rest") return [];
-      const bounds =
-        found.kind === "track" && found.pieces.length > 0 && !isColor(found.pieces[0]!.start)
-          ? boundsOf(found.pieces.flatMap((piece) => [piece.start, piece.end]))
-          : undefined;
-      return [{ kind: "property", node, property, curve: found, bounds }];
+  visit(ir.root);
+  return nodes.flatMap((node) =>
+    order.flatMap((property): Row[] => {
+      const binding: Binding<Value> | undefined = ir.bindings[node]?.[property];
+      if (binding === undefined || binding.kind === "const") return [];
+      return [
+        {
+          kind: "property",
+          node,
+          property,
+          match: binding.kind === "match" ? binding.input : undefined,
+          ranged: binding.kind === "keys" ? rangedOf(scene, binding.clock, binding.keys) : undefined,
+        },
+      ];
     }),
   );
 }
@@ -121,23 +149,21 @@ function surface(canvas: HTMLCanvasElement, width: number, height: number): Canv
   return context;
 }
 
-const durationOf = (motion: Checked) => (motion.kind === "still" ? 0 : motion.duration);
-
-export const rowCount = (motion: Checked, mode: TimelineMode): number => rowsOf(motion, mode, durationOf(motion)).length;
+export const rowCount = (scene: Scene, mode: TimelineMode): number => rowsOf(scene, mode).length;
 
 export function createTimeline(
   ruler: HTMLCanvasElement,
   body: HTMLCanvasElement,
-  motion: Checked,
+  scene: Scene,
   mode: TimelineMode,
   palette: Palette,
   initialWidth: number,
   initialViewportHeight: number,
 ): Timeline {
-  const duration = durationOf(motion);
-  let horizon = duration;
-  let rows = rowsOf(motion, mode, horizon);
+  const duration = scene.ir.duration;
+  const rows = rowsOf(scene, mode);
   const height = rows.length * rowHeight;
+  let horizon = duration;
   let width = Math.max(1, initialWidth);
   let viewportHeight = Math.max(rowHeight, initialViewportHeight);
   let scrollTop = 0;
@@ -145,21 +171,44 @@ export function createTimeline(
   let pinned = false;
   let top = surface(ruler, width, rulerHeight);
   let rowsContext = surface(body, width, viewportHeight);
-  let history = new Map<string, Sample[]>();
+  let cacheKey = "";
+  let curves = new Map<number, Drawn>();
+  let clocks = new Map<number, ReadonlyArray<Piece<number>>>();
   const clipped = new Map<string, string>();
-  let focused: ReadonlySet<Id> = new Set();
-
-  const ensureHorizon = (end: number) => {
-    if (duration > 0 && end > horizon) {
-      horizon = Math.ceil(end / duration) * duration;
-      rows = rowsOf(motion, mode, horizon);
-    }
-  };
+  let focused: ReadonlySet<string> = new Set();
 
   const isFocused = (row: Row) => row.kind === "property" && focused.has(row.node);
   const dimming = () => focused.size > 0;
   const plot = () => Math.max(0, width - labels - values);
   const x = (t: number) => (duration <= 0 ? labels : labels + ((t - viewStart) / duration) * plot());
+
+  const sync = (trace: Trace) => {
+    const end = viewStart + duration;
+    if (duration > 0 && end > horizon) horizon = Math.ceil((end - 1e-9) / duration) * duration;
+    const key = `${horizon}|${JSON.stringify(trace.inputs)}|${JSON.stringify(trace.events)}`;
+    if (key !== cacheKey) {
+      cacheKey = key;
+      curves = new Map();
+      clocks = new Map();
+    }
+  };
+
+  const drawnOf = (index: number, row: PropertyRow, trace: Trace): Drawn => {
+    const cached = curves.get(index);
+    if (cached !== undefined) return cached;
+    const pieces = row.ranged?.pieces ?? curve(scene, row.node, row.property, { inputs: trace.inputs, events: trace.events, until: horizon }).pieces;
+    const drawn: Drawn = { pieces, bounds: boundsOf(pieces) };
+    curves.set(index, drawn);
+    return drawn;
+  };
+
+  const piecesOf = (index: number, row: ClockRow, trace: Trace): ReadonlyArray<Piece<number>> => {
+    const cached = clocks.get(index);
+    if (cached !== undefined) return cached;
+    const pieces = clockPieces(scene, row.clock, { inputs: trace.inputs, events: trace.events, until: horizon });
+    clocks.set(index, pieces);
+    return pieces;
+  };
 
   const line = (context: CanvasRenderingContext2D, points: ReadonlyArray<readonly [number, number]>, color: string) => {
     context.beginPath();
@@ -175,33 +224,32 @@ export function createTimeline(
   };
 
   const clip = (context: CanvasRenderingContext2D, text: string, room: number, keepEnd: boolean) => {
-    const cacheKey = `${keepEnd ? 1 : 0}:${room}:${text}`;
-    const cached = clipped.get(cacheKey);
+    const key = `${keepEnd ? 1 : 0}:${room}:${text}`;
+    const cached = clipped.get(key);
     if (cached !== undefined) return cached;
     if (context.measureText(text).width <= room) {
-      clipped.set(cacheKey, text);
+      clipped.set(key, text);
       return text;
     }
     let cut = text;
     const shown = () => (keepEnd ? `…${cut}` : `${cut}…`);
     while (cut.length > 1 && context.measureText(shown()).width > room) cut = keepEnd ? cut.slice(1) : cut.slice(0, -1);
     const result = shown();
-    clipped.set(cacheKey, result);
+    clipped.set(key, result);
     return result;
   };
 
-  const drawCurve = (context: CanvasRenderingContext2D, row: Extract<Row, { kind: "property" }>, y: number, trace: Trace) => {
-    const found = row.curve;
+  const drawCurve = (context: CanvasRenderingContext2D, row: PropertyRow, drawn: Drawn, y: number, frame: Frame) => {
+    const base = context.globalAlpha;
     const channel = [palette.accent, palette.second, palette.muted, palette.muted];
-    if (found.kind === "track") {
-      const ranged = found.driver.kind === "range";
-      const low = ranged ? (found.pieces[0]?.from ?? 0) : 0;
-      const high = ranged ? (found.pieces.at(-1)?.to ?? 1) : duration;
-      const px = ranged ? (d: number) => labels + ((d - low) / (high - low || 1)) * plot() : x;
-      const viewEnd = viewStart + duration;
-      const pieces = ranged ? found.pieces : found.pieces.filter((p) => p.to >= viewStart && p.from <= viewEnd);
-      const firstPiece = pieces[0];
-      if (firstPiece !== undefined && isColor(firstPiece.start)) {
+    const ranged = row.ranged;
+    const px = ranged === undefined ? x : (d: number) => labels + ((d - ranged.min) / (ranged.max - ranged.min || 1)) * plot();
+    const viewEnd = viewStart + duration;
+    const pieces = ranged === undefined ? drawn.pieces.filter((p) => p.to >= viewStart && p.from <= viewEnd) : drawn.pieces;
+    const first = pieces[0];
+    if (first !== undefined) {
+      const sample = first.start;
+      if (isColor(sample)) {
         for (const p of pieces) {
           const gradient = context.createLinearGradient(px(p.from), 0, px(p.to), 0);
           gradient.addColorStop(0, css(p.start as Color));
@@ -209,44 +257,42 @@ export function createTimeline(
           context.fillStyle = gradient;
           context.fillRect(px(p.from), y + 7, Math.max(1, px(p.to) - px(p.from)), rowHeight - 14);
         }
-      } else if (firstPiece !== undefined && row.bounds !== undefined) {
-        const v = scale(row.bounds, y);
-        numbers(firstPiece.start).forEach((_, c) =>
+      } else if (typeof sample === "boolean") {
+        context.fillStyle = palette.accent;
+        context.globalAlpha = base * 0.55;
+        for (const p of pieces) {
+          if (p.start !== true) continue;
+          context.beginPath();
+          context.roundRect(px(p.from), y + 8, Math.max(2, px(p.to) - px(p.from) - 1), rowHeight - 16, 2);
+          context.fill();
+        }
+      } else if (typeof sample === "string") {
+        context.font = `11px ${palette.font}`;
+        pieces.forEach((p, k) => {
+          const left = px(p.from);
+          const room = px(p.to) - left - 1;
+          context.globalAlpha = base * (k % 2 === 0 ? 0.55 : 0.35);
+          context.fillStyle = palette.accent;
+          context.beginPath();
+          context.roundRect(left, y + 5, Math.max(2, room), rowHeight - 10, 2);
+          context.fill();
+          context.globalAlpha = base;
+          context.fillStyle = palette.text;
+          context.textAlign = "left";
+          if (room > 24) context.fillText(clip(context, String(p.start), room - 8, false), left + 4, y + rowHeight / 2);
+        });
+      } else if (drawn.bounds !== undefined) {
+        const v = scale(drawn.bounds, y);
+        numbers(sample).forEach((_, c) =>
           line(context, pieces.flatMap((p) => [[px(p.from), v(numbers(p.start)[c]!)], [px(p.to), v(numbers(p.end)[c]!)]] as const), channel[c]!),
         );
       }
-      if (ranged) {
-        const at = px(Number(inputValue(motion, found.driver.input, trace)));
-        context.fillStyle = palette.text;
-        context.beginPath();
-        context.arc(at, y + rowHeight / 2, 3, 0, Math.PI * 2);
-        context.fill();
-      }
-      return;
     }
-    const key = `${row.node}.${row.property}`;
-    const samples = history.get(key) ?? [];
-    const last = samples.at(-1);
-    if (last !== undefined && last.time > trace.time) samples.length = 0;
-    const nextSample = { time: trace.time, value: valueAt(motion, row.node, row.property, trace) };
-    if (samples.at(-1)?.time === trace.time) samples[samples.length - 1] = nextSample;
-    else samples.push(nextSample);
-    const keepFrom = Math.min(viewStart, trace.time - duration);
-    while (samples.length > 0 && samples[0]!.time < keepFrom) samples.shift();
-    history.set(key, samples);
-    const first = samples[0]?.value;
-    if (first === undefined) return;
-    if (isColor(first)) {
-      samples.forEach((s, i) => {
-        const next = samples[i + 1];
-        context.fillStyle = css(s.value as Color);
-        context.fillRect(x(s.time), y + 7, Math.max(1, (next === undefined ? x(trace.time) : x(next.time)) - x(s.time) + 1), rowHeight - 14);
-      });
-    } else {
-      const bounds = boundsOf([...Object.values(found.values), ...samples.map((s) => s.value)]);
-      if (bounds === undefined) return;
-      const v = scale(bounds, y);
-      numbers(first).forEach((_, c) => line(context, samples.map((s) => [x(s.time), v(numbers(s.value)[c]!)] as const), channel[c]!));
+    if (ranged !== undefined) {
+      context.fillStyle = palette.text;
+      context.beginPath();
+      context.arc(px(Number(frame.input(ranged.input))), y + rowHeight / 2, 3, 0, Math.PI * 2);
+      context.fill();
     }
   };
 
@@ -290,6 +336,7 @@ export function createTimeline(
 
   const drawRows = (trace: Trace) => {
     const context = rowsContext;
+    const frame = at(scene, trace);
     context.clearRect(0, 0, width, viewportHeight);
     const spanHeight = Math.max(0, Math.min(viewportHeight, height - scrollTop));
     context.save();
@@ -331,7 +378,7 @@ export function createTimeline(
           context.beginPath();
           context.rect(labels, y, plot(), rowHeight);
           context.clip();
-          row.pieces.forEach((p, k) => {
+          piecesOf(i, row, trace).forEach((p, k) => {
             if (p.to < viewStart || p.from > viewEnd || Math.abs(p.start - p.end) < 1e-9) return;
             const active = trace.time >= p.from && trace.time <= p.to;
             context.globalAlpha = rowAlpha * (active ? 0.95 : k % 2 === 0 ? 0.55 : 0.35);
@@ -342,9 +389,8 @@ export function createTimeline(
           });
           context.restore();
           context.globalAlpha = rowAlpha;
-          const at = labels + plot() + 12;
           context.fillStyle = palette.text;
-          context.fillText(`${clockTime(motion, row.clock, trace).toFixed(2)}s`, at, middle);
+          context.fillText(`${frame.clock(row.clock).toFixed(2)}s`, labels + plot() + 12, middle);
           if (row.summary !== "") {
             context.fillStyle = palette.muted;
             context.textAlign = "right";
@@ -357,23 +403,28 @@ export function createTimeline(
           context.beginPath();
           context.rect(labels, y, plot(), rowHeight);
           context.clip();
-          drawCurve(context, row, y, trace);
+          drawCurve(context, row, drawnOf(i, row, trace), y, frame);
           context.restore();
-          const now = valueAt(motion, row.node, row.property, trace);
-          let at = labels + plot() + 12;
+          context.globalAlpha = rowAlpha;
+          const now = frame.value(row.node, row.property);
+          const tag = row.match === undefined ? undefined : String(frame.input(row.match));
+          const tagWidth = tag === undefined ? 0 : context.measureText(tag).width + 12;
+          let left = labels + plot() + 12;
           if (isColor(now)) {
             context.fillStyle = css(now);
-            context.fillRect(at, middle - 5, 10, 10);
+            context.fillRect(left, middle - 5, 10, 10);
             context.strokeStyle = palette.grid;
-            context.strokeRect(at + 0.5, middle - 4.5, 9, 9);
-            at += 16;
+            context.strokeRect(left + 0.5, middle - 4.5, 9, 9);
+            left += 16;
           }
           context.fillStyle = palette.text;
-          context.fillText(format(now), at, middle);
-          if (row.curve.kind === "choice") {
+          const shown = format(now);
+          const room = Math.max(24, values - 24 - tagWidth - (left - labels - plot() - 12));
+          context.fillText(typeof now === "string" ? clip(context, shown, room, false) : shown, left, middle);
+          if (tag !== undefined) {
             context.fillStyle = palette.muted;
             context.textAlign = "right";
-            context.fillText(String(inputValue(motion, row.curve.input, trace)), width - 12, middle);
+            context.fillText(tag, width - 12, middle);
           }
           break;
         }
@@ -392,7 +443,7 @@ export function createTimeline(
     height,
     draw: (trace) => {
       if (!pinned) viewStart = duration <= 0 ? 0 : Math.max(0, trace.time - duration);
-      ensureHorizon(viewStart + duration);
+      sync(trace);
       drawRuler(trace);
       drawRows(trace);
     },
@@ -417,13 +468,9 @@ export function createTimeline(
     timeAt: (px) => (px < labels || px > labels + plot() ? undefined : duration <= 0 ? 0 : viewStart + ((px - labels) / plot()) * duration),
     rowAt: (px, py) => (px < labels + plot() || py < 0 ? undefined : rows[Math.floor((py + scrollTop) / rowHeight)]),
     reset: () => {
-      history = new Map();
       viewStart = 0;
       pinned = false;
-      if (horizon !== duration) {
-        horizon = duration;
-        rows = rowsOf(motion, mode, horizon);
-      }
+      horizon = duration;
     },
   };
 }

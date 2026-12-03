@@ -1,8 +1,7 @@
-import { Effect, Schema, Stream } from "effect";
-import { Component, Head, Mount, Subscription, UiSchema } from "effect/ui";
+import { Effect, Stream } from "effect";
+import { Component, Head, Mount, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
-import type { Diagnostic } from "../../../src/lint.ts";
-import type { Trace } from "../../../src/model.ts";
+import type { Trace } from "motionir";
 import { type Action, Act, Copy, Transport } from "../transport.ts";
 import { Frames } from "../frames.ts";
 import type { Loaded } from "../load.ts";
@@ -10,7 +9,7 @@ import { failed, liveProofs, stepIndex, subtree, visibleProofs, type ProofItem }
 import { asideView } from "./aside.ts";
 import { Message } from "./message.ts";
 import { panelBar } from "./panel.ts";
-import { invalidPanel, proofsPanel } from "./proofs.ts";
+import { proofsPanel } from "./proofs.ts";
 import { sourceText } from "./source.ts";
 import { stageView } from "./stage.ts";
 import { contextOf, initial, Model, type Context } from "./state.ts";
@@ -20,26 +19,23 @@ type Step = Component.Step<Model, Message, never>;
 type Fields = Partial<Model>;
 
 const actionsOf = (item: ProofItem | undefined): ReadonlyArray<Action> =>
-  item === undefined ? []
-  : item.kind === "counterexample" ? [{ kind: "replay", trace: item.evidence.trace }]
-  : item.kind === "static" ? item.related.flatMap((subject) => (subject.kind === "choice" ? [{ kind: "choose", input: subject.input, value: subject.value }] : []))
-  : [];
+  item?.status === "fail" && item.counterexample !== undefined ? [{ kind: "replay", trace: item.counterexample.trace }] : [];
 
 const withActions = ($: Step, fields: Fields, actions: ReadonlyArray<Action>) => {
   const next = $.evolve(fields);
   return actions.length === 0 ? next : next.run(...actions.map((action) => Act.make({ action })));
 };
 
-export const playground = (loaded: Extract<Loaded, { kind: "ready" }>) => {
+export const playground = (loaded: Loaded) => {
   const context = contextOf(loaded);
-  const { scene, duration, proofs } = context;
-  const liveOf = (trace: Trace) => liveProofs(scene, proofs, trace, duration);
+  const { scene, proofs } = context;
+  const liveOf = (trace: Trace) => liveProofs(scene, proofs, trace);
   const choose = ($: Step, index: number | null): Component.Step<Model, Message, never, Act> => {
     const item = index === null ? undefined : proofs[index];
     return withActions($, { selected: index ?? null, expanded: false, focused: item?.nodes ?? [], target: null }, actionsOf(item));
   };
   const transportChanges = Stream.unwrap(
-    Effect.map(Transport, (transport) => Stream.map(transport.changes, ({ trace, playing }) => Message.Moved({ time: trace.time, playing, events: trace.events }))),
+    Effect.map(Transport, (transport) => Stream.map(transport.changes, ({ trace, playing }) => Message.Moved({ time: trace.time, playing, inputs: trace.inputs, events: trace.events }))),
   );
   const frame = Stream.unwrap(
     Effect.map(Effect.all([Transport, Frames]), ([transport, frames]) =>
@@ -49,8 +45,8 @@ export const playground = (loaded: Extract<Loaded, { kind: "ready" }>) => {
   return Html.component({ name: "Playground", model: Model, message: Message }).make({
     init: () => initial,
     update: {
-    Ticked: ($, { time }) => $.evolve({ time, live: liveOf({ time, events: $.model.events }) }),
-    Moved: ($, { time, playing, events }) => $.evolve({ time, playing, events, live: liveOf({ time, events }) }),
+    Ticked: ($, { time }) => $.evolve({ time, live: liveOf({ time, inputs: $.model.inputs, events: $.model.events }) }),
+    Moved: ($, { time, playing, inputs, events }) => $.evolve({ time, playing, inputs, events, live: liveOf({ time, inputs, events }) }),
     PressedToggle: ($) => $.run(Act.make({ action: { kind: $.model.playing ? "pause" : "resume" } })),
     PressedRestart: ($) =>
       $.run(Act.make({ action: { kind: "restart" } })).evolve({ selected: null, expanded: false, focused: [], target: null, restarts: $.model.restarts + 1 }),
@@ -135,18 +131,3 @@ export const playground = (loaded: Extract<Loaded, { kind: "ready" }>) => {
         ),
   });
 };
-
-const None = UiSchema.TaggedEnum({ None: {} });
-
-export const invalid = (title: string, diagnostics: ReadonlyArray<Diagnostic>) =>
-  Html.component({ name: "InvalidScene", model: Schema.Struct({}), message: None }).make({
-    init: () => ({}),
-    update: { None: ($) => $.model },
-    head: () => [Head.title(title)],
-    view: (h) =>
-      h.div.class("app").children(
-        h.main.class("stage-area"),
-        h.aside.class("aside"),
-        h.footer.class("footer").children(h.div.class("panel-bar"), h.div.class("panel-body").children(invalidPanel(h, diagnostics))),
-      ),
-  });

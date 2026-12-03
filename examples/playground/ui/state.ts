@@ -1,12 +1,10 @@
 import { Schema } from "effect";
-import type { Location } from "../../../src/build.ts";
-import { Event, Id, type Input } from "../../../src/model.ts";
-import { inputsOf } from "../../../src/tables.ts";
-import type { Checked } from "../../../src/validate.ts";
+import type { Input, Location, Scene } from "motionir";
 import type { Loaded } from "../load.ts";
 import { ProofFilter, Tab, type ProofItem } from "../proofs.ts";
 import type { Tick } from "../ticks.ts";
-import { rowCount } from "../../../src/timeline.ts";
+import { rowCount } from "../timeline.ts";
+import { Event, Inputs } from "../trace.ts";
 import { observeSize, resizeHandle, scrub } from "../mounts/observe.ts";
 import { overlay } from "../mounts/overlay.ts";
 import { stage } from "../mounts/stage.ts";
@@ -16,17 +14,18 @@ import { Control, ValueTarget } from "./message.ts";
 export const Model = Schema.Struct({
   time: Schema.Finite,
   playing: Schema.Boolean,
+  inputs: Inputs,
   events: Schema.Array(Event),
   tab: Tab,
   filter: ProofFilter,
   selected: Schema.NullOr(Schema.Finite),
   hovered: Schema.NullOr(Schema.Finite),
-  pointed: Schema.NullOr(Id),
-  focused: Schema.Array(Id),
+  pointed: Schema.NullOr(Schema.String),
+  focused: Schema.Array(Schema.String),
   reveal: Schema.Finite,
   live: Schema.Array(Schema.Finite),
   expanded: Schema.Boolean,
-  openSelect: Schema.NullOr(Id),
+  openSelect: Schema.NullOr(Schema.String),
   query: Schema.String,
   target: Schema.NullOr(ValueTarget),
   focus: Schema.NullOr(Control),
@@ -42,6 +41,7 @@ export type Model = typeof Model.Type;
 export const initial: Model = {
   time: 0,
   playing: true,
+  inputs: {},
   events: [],
   tab: "proofs",
   filter: "all",
@@ -66,13 +66,13 @@ export const initial: Model = {
 
 export interface Context {
   readonly title: string;
-  readonly scene: Checked;
+  readonly scene: Scene;
   readonly duration: number;
   readonly proofs: ReadonlyArray<ProofItem>;
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
   readonly ticks: ReadonlyArray<Tick>;
   readonly sources: Readonly<Record<string, Location>>;
-  readonly inputs: ReadonlyArray<readonly [Id, Input]>;
+  readonly inputs: ReadonlyArray<readonly [string, Input]>;
   readonly counts: Readonly<Record<Tab, number>>;
   readonly stage: ReturnType<typeof stage>;
   readonly overlay: ReturnType<typeof overlay>;
@@ -83,7 +83,7 @@ export interface Context {
   readonly properties: ReturnType<typeof timeline>;
 }
 
-export const contextOf = (loaded: Extract<Loaded, { kind: "ready" }>): Context => {
+export const contextOf = (loaded: Loaded): Context => {
   const { scene, duration, proofs, facts, ticks, sources, title } = loaded;
   return {
     title,
@@ -93,7 +93,7 @@ export const contextOf = (loaded: Extract<Loaded, { kind: "ready" }>): Context =
     facts,
     ticks,
     sources,
-    inputs: Object.entries(inputsOf(scene)),
+    inputs: Object.entries(scene.ir.inputs),
     counts: { proofs: proofs.length, clocks: rowCount(scene, "clocks"), properties: rowCount(scene, "properties") },
     stage: stage(scene),
     overlay: overlay(scene, proofs),

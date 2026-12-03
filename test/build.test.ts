@@ -1,91 +1,264 @@
-import { expect, test } from "bun:test";
-import { after, easing, group, hex, keys, motion, rect, scope, span, stagger, text, type ClockRef, type NodeRef } from "../src/build.ts";
-import { validate } from "../src/validate.ts";
-import { built, card } from "./scene.ts";
+import { describe, expect, test } from "bun:test";
+import { after, easing, hex, keys, scene, SceneError, type ChoiceRef, type ClockRef, type Scope } from "motionir";
 
-test("the builder produces the same IR as the hand-written scene", () => {
-  expect(built.motion).toEqual(card);
-  expect(validate(built.motion).kind).toBe("valid");
+const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
+  const intro = s.span("intro", { start: 0, duration: 0.4 });
+  const rows = s.stagger("rows", { count: 3, start: { after: intro }, duration: 0.35, step: 0.1 });
+  const spin = s.loop("spin", { period: 0.9 });
+  const screen = s.choice("screen", ["bag", "paying", "done"], { transition: 0.25 });
+  const theme = s.choice("theme", ["light", "dark"]);
+  const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
+  const sheet = s.group("sheet", (g) => {
+    const card = g.rect("bg", { size: [212, 48], radius: 10, fill: theme.match({ light: hex("#ffffff"), dark: hex("#18181b") }), stroke: { width: 1, color: hex("#e4e4e7") } });
+    const label = g.text("title", { content: screen.match({ done: "Paid" }, { default: "Pay" }), fontSize: 14 });
+    g.ellipse("spinner", { size: [18, 18], rotate: keys(spin, [0, 0], [0.9, 360]), visible: screen.is("paying") });
+    g.rect("bar", { size: keys(tip, [0, [10, 4]], [20, [200, 4]]) });
+    return { group: g.node, card, label, row: rows[0]! };
+  }, { offset: keys(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]), opacity: keys(intro, [0, 0], [0.4, 1]) });
+  const plain = s.group("plain", (g) => { g.rect("x", { size: [4, 4] }); });
+  return { sheet, plain, screen, theme, tip };
 });
 
-test("every declaration becomes a typed ref without being returned", () => {
-  const card: NodeRef<"rect"> = built.refs.card;
-  const stage: NodeRef<"group"> = built.refs.stage;
-  type Typo = "crad" extends keyof typeof built.refs ? false : true;
-  const typo: Typo = true;
-  expect<ReadonlyArray<unknown>>([card, stage, typo]).toEqual(["card", "stage", true]);
-  expect(Object.keys(built.refs).sort()).toEqual(["card", "dial", "dot", "hover", "intro", "progress", "pulse", "stage"]);
+describe("ids and prefixing", () => {
+  test("nodes, clocks and inputs inside groups are prefixed", () => {
+    expect(Object.keys(demo.ir.nodes)).toEqual(["root", "sheet", "sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar", "plain", "plain/x"]);
+    expect(Object.keys(demo.ir.clocks)).toEqual(["intro", "rows/0", "rows/1", "rows/2", "spin"]);
+    expect(Object.keys(demo.ir.inputs)).toEqual(["screen", "theme", "tip"]);
+  });
+
+  test("nested groups and group-scoped clocks and inputs", () => {
+    const s = scene({ size: [10, 10] }, (r) =>
+      r.group("a", (a) => {
+        const c = a.span("c", { duration: 1 });
+        const i = a.choice("i", ["x", "y"]);
+        a.group("b", (b) => b.rect("r", { opacity: keys(c, [0, 0], [1, 1]), visible: i.is("x") }));
+      }),
+    );
+    expect(Object.keys(s.ir.nodes)).toEqual(["root", "a", "a/b", "a/b/r"]);
+    expect(s.ir.clocks["a/c"]).toBeDefined();
+    expect(s.ir.inputs["a/i"]).toBeDefined();
+    expect(s.ir.bindings["a/b/r"]?.opacity).toEqual({ kind: "keys", clock: "a/c", keys: [{ at: 0, value: 0, ease: easing.linear }, { at: 1, value: 1, ease: easing.linear }] });
+  });
+
+  test("children follow declaration order under their groups", () => {
+    expect(demo.ir.nodes.root).toEqual({ kind: "group", children: ["sheet", "plain"] });
+    expect(demo.ir.nodes.sheet).toEqual({ kind: "group", children: ["sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar"] });
+  });
 });
 
-test("nested groups own only their direct children", () => {
-  const nested = motion("root", { size: [100, 100], duration: 1 }, function* () {
-    yield* group("outer", function* () {
-      yield* group("inner", function* () {
-        yield* text("label", "hi");
-      });
-      yield* rect("box");
+describe("group return rules", () => {
+  test("a group returning nothing yields its node ref", () => {
+    expect(demo.refs.plain).toEqual({ ref: "node", id: "plain", kind: "group" });
+  });
+
+  test("a group returning a value yields that value", () => {
+    expect(demo.refs.sheet.group).toEqual({ ref: "node", id: "sheet", kind: "group" });
+    expect(demo.refs.sheet.card).toEqual({ ref: "node", id: "sheet/bg", kind: "rect" });
+    expect(demo.refs.sheet.label.kind).toBe("text");
+    expect(demo.refs.sheet.row).toEqual({ ref: "clock", id: "rows/0" });
+  });
+
+  test("refs are typed", () => {
+    const screen: ChoiceRef<"bag" | "paying" | "done"> = demo.refs.screen;
+    const clock: ClockRef = demo.refs.sheet.row;
+    const scope: ((s: Scope) => void) | undefined = undefined;
+    expect([screen.id, clock.id, scope]).toEqual(["screen", "rows/0", undefined]);
+  });
+});
+
+describe("sources", () => {
+  const line = (needle: string) => (Bun.file(import.meta.path).text() as Promise<string>).then((t) => t.split("\n").findIndex((l) => l.includes(needle)) + 1);
+
+  test("point at the declaring call in this file", async () => {
+    for (const [id, needle] of [
+      ["intro", 's.span("intro"'],
+      ["spin", 's.loop("spin"'],
+      ["screen", 's.choice("screen"'],
+      ["tip", 's.range("tip"'],
+      ["sheet", 's.group("sheet"'],
+      ["sheet/bg", 'g.rect("bg"'],
+      ["sheet/spinner", 'g.ellipse("spinner"'],
+      ["plain/x", 'g.rect("x"'],
+    ] as const) {
+      const source = demo.sources[id]!;
+      expect(source.file).toBe(import.meta.path);
+      expect(source.line).toBe(await line(needle));
+    }
+  });
+
+  test("every declaration has a source", () => {
+    const ids = [...Object.keys(demo.ir.nodes), ...Object.keys(demo.ir.clocks), ...Object.keys(demo.ir.inputs)];
+    for (const id of ids) if (id !== "root") expect(demo.sources[id]).toBeDefined();
+  });
+});
+
+describe("checks", () => {
+  test("s.check collects checks with default severity", () => {
+    const spec = { kind: "x", nodes: [], test: () => undefined };
+    const s = scene({ size: [10, 10] }, (r) => {
+      r.check("one", spec);
+      r.group("g", (g) => g.check("two", spec, { severity: "warning" }));
+    });
+    expect(s.checks.map((c) => [c.label, c.severity])).toEqual([["one", "error"], ["two", "warning"]]);
+    expect(s.checks[0]!.spec).toBe(spec);
+  });
+});
+
+describe("clock math", () => {
+  test("after and stagger resolve to seconds", () => {
+    expect(demo.ir.clocks.intro).toEqual({ kind: "span", parent: "time", start: 0, duration: 0.4 });
+    const starts = ["rows/0", "rows/1", "rows/2"].map((id) => (demo.ir.clocks[id] as { start: number }).start);
+    expect(starts[0]).toBeCloseTo(0.4);
+    expect(starts[1]).toBeCloseTo(0.5);
+    expect(starts[2]).toBeCloseTo(0.6);
+  });
+
+  test("after helper with gap", () => {
+    const s = scene({ size: [10, 10], duration: 3 }, (r) => {
+      const a = r.span("a", { start: 1, duration: 2 });
+      r.span("b", { start: after(a, 0.5), duration: 1 });
+      r.loop("l", { period: 1, parent: a });
+    });
+    expect(s.ir.clocks.b).toEqual({ kind: "span", parent: "time", start: 3.5, duration: 1 });
+    expect(s.ir.clocks.l).toEqual({ kind: "loop", parent: "a", period: 1 });
+  });
+
+  test("range drives keys directly", () => {
+    expect(demo.ir.bindings["sheet/bar"]?.size).toMatchObject({ kind: "keys", clock: "tip" });
+  });
+});
+
+describe("match and is", () => {
+  test("match builds nested const bindings", () => {
+    expect(demo.ir.bindings["sheet/title"]?.content).toEqual({
+      kind: "match",
+      input: "screen",
+      cases: { done: { kind: "const", value: "Paid" } },
+      default: { kind: "const", value: "Pay" },
+    });
+    expect(demo.ir.bindings["sheet/bg"]?.fill).toMatchObject({ kind: "match", input: "theme" });
+  });
+
+  test("is lists true cases and a false default", () => {
+    expect(demo.ir.bindings["sheet/spinner"]?.visible).toEqual({
+      kind: "match",
+      input: "screen",
+      cases: { paying: { kind: "const", value: true } },
+      default: { kind: "const", value: false },
     });
   });
-  expect(nested.motion.nodes).toEqual({
-    root: { kind: "group", children: ["outer"] },
-    outer: { kind: "group", children: ["inner", "box"] },
-    inner: { kind: "group", children: ["label"] },
-    label: { kind: "text", content: "hi", font: "system-ui, sans-serif", fontSize: 16, weight: 400 },
-    box: { kind: "rect", radius: 0, stroke: { kind: "none" } },
+
+  test("match without default omits it", () => {
+    const s = scene({ size: [10, 10] }, (r) => {
+      const c = r.choice("c", ["a", "b"]);
+      r.rect("x", { opacity: c.match({ a: 1 }) });
+    });
+    expect(s.ir.bindings.x?.opacity).toEqual({ kind: "match", input: "c", cases: { a: { kind: "const", value: 1 } } });
   });
-  expect(nested.motion.kind).toBe("still");
-  const label: NodeRef<"text"> = nested.refs.label;
-  expect<string>(label).toBe("label");
+
+  test("choice options land in the IR", () => {
+    expect(demo.ir.inputs.screen).toEqual({ kind: "choice", values: ["bag", "paying", "done"], initial: "bag", transition: 0.25, ease: easing.linear });
+    expect(demo.ir.inputs.tip).toEqual({ kind: "range", min: 0, max: 20, initial: 10 });
+  });
 });
 
-test("declaring an id twice throws", () => {
-  expect(() =>
-    motion("root", { size: [100, 100], duration: 1 }, function* () {
-      yield* rect("a");
-      yield* rect("a");
-    }),
-  ).toThrow("a is declared twice");
+describe("props", () => {
+  test("stroke maps to strokeWidth and strokeColor, plain values become const", () => {
+    const b = demo.ir.bindings["sheet/bg"]!;
+    expect(b.strokeWidth).toEqual({ kind: "const", value: 1 });
+    expect(b.strokeColor).toEqual({ kind: "const", value: hex("#e4e4e7") });
+    expect(b.size).toEqual({ kind: "const", value: [212, 48] });
+    expect(b.radius).toEqual({ kind: "const", value: 10 });
+    expect("stroke" in b).toBe(false);
+  });
+
+  test("node specific fields stay on the node", () => {
+    const s = scene({ size: [10, 10] }, (r) => {
+      r.text("t", { content: "hi" });
+      r.path("p", { points: [[0, 0], [1, 1]], closed: true });
+      r.image("i", { src: "a.png" });
+      r.hole("h");
+    });
+    expect(s.ir.nodes.t).toEqual({ kind: "text", font: "system-ui, sans-serif", fontSize: 16, weight: 400 });
+    expect(s.ir.nodes.p).toEqual({ kind: "path", points: [[0, 0], [1, 1]], closed: true });
+    expect(s.ir.nodes.i).toEqual({ kind: "image", src: "a.png" });
+    expect(s.ir.nodes.h).toEqual({ kind: "hole" });
+    expect(s.ir.bindings.t).toEqual({ content: { kind: "const", value: "hi" } });
+  });
+
+  test("hex parses short and long forms", () => {
+    expect(hex("#fff")).toEqual([1, 1, 1, 1]);
+    expect(hex("#00000080")[3]).toBeCloseTo(128 / 255);
+  });
 });
 
-test("static props become the rest pose, colors parse from hex, and keys carry easing", () => {
-  const built = motion("root", { size: [100, 100], duration: 2 }, function* () {
-    const fade = yield* span("fade", 0, 1);
-    yield* rect("a", { size: [10, 20], fill: hex("#ff000080"), opacity: keys(fade, [0, 0, easing.out], [1, 1]) });
+describe("errors", () => {
+  const issues = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      expect(e).toBeInstanceOf(SceneError);
+      return (e as SceneError).issues;
+    }
+    throw new Error("did not throw");
+  };
+
+  test("redeclared id", () => {
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("a"); s.ellipse("a"); }))).toEqual([{ path: "nodes.a", message: "a is declared twice" }]);
   });
-  expect(built.motion.rest).toEqual({ a: { size: [10, 20], fill: [1, 0, 0, 128 / 255] } });
-  expect(built.motion.kind === "animation" && built.motion.tracks.a?.opacity?.keys[0]?.ease).toEqual(easing.out);
+
+  test("id shared across tables", () => {
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("a"); s.loop("a", { period: 1 }); }))[0]?.path).toBe("clocks.a");
+  });
+
+  test("root id is taken", () => {
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("root"); }))[0]?.path).toBe("nodes.root");
+  });
+
+  test("after referencing a clock with another parent", () => {
+    const out = issues(() =>
+      scene({ size: [1, 1] }, (s) => {
+        const l = s.loop("l", { period: 1 });
+        const a = s.span("a", { duration: 1, parent: l });
+        s.span("b", { start: after(a), duration: 1 });
+      }),
+    );
+    expect(out[0]?.path).toBe("clocks.b");
+  });
+
+  test("after referencing a loop or unknown clock", () => {
+    const out = issues(() =>
+      scene({ size: [1, 1] }, (s) => {
+        const l = s.loop("l", { period: 1 });
+        s.span("b", { start: after(l), duration: 1 });
+      }),
+    );
+    expect(out[0]?.path).toBe("clocks.b");
+  });
+
+  test("validation issues surface", () => {
+    expect(issues(() => scene({ size: [0, 5] }, () => undefined))[0]).toEqual({ path: "size", message: "size must be two positive finite numbers" });
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.loop("l", { period: 0 }); }))[0]?.path).toBe("clocks.l");
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => {
+          const c = s.span("c", { duration: 1 });
+          s.rect("r", { opacity: keys(c, [1, 1], [0, 0]) });
+        }),
+      )[0]?.message,
+    ).toBe("keys must be sorted by at");
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.choice("c", ["a", "a"]); }))[0]?.path).toBe("inputs.c");
+  });
 });
 
-test("after and stagger resolve to plain span starts", () => {
-  const built = motion("root", { size: [100, 100], duration: 5 }, function* () {
-    const intro = yield* span("intro", 0.5, 1);
-    yield* stagger("items", { count: 3, start: after(intro, 0.25), duration: 0.5, step: 0.1 });
+describe("result", () => {
+  test("scene and ir are frozen", () => {
+    expect(Object.isFrozen(demo)).toBe(true);
+    expect(Object.isFrozen(demo.ir)).toBe(true);
+    expect(Object.isFrozen(demo.ir.nodes.root)).toBe(true);
   });
-  const clocks = built.motion.kind === "still" ? {} : built.motion.clocks;
-  expect(Object.values(clocks).map((clock) => (clock.kind === "span" ? clock.start : undefined))).toEqual([0.5, 1.75, 1.85, 1.95]);
-  expect<ReadonlyArray<string>>(built.refs.items).toEqual(["items.0", "items.1", "items.2"]);
-});
 
-test("scope prefixes everything declared inside it and keeps outside refs", () => {
-  function* badge(clock: ClockRef) {
-    const blink = yield* span("blink", 0, 0.5, clock);
-    yield* rect("dot", { opacity: keys(blink, [0, 1], [0.5, 0]) });
-  }
-  const built = motion("root", { size: [100, 100], duration: 2 }, function* () {
-    const intro = yield* span("intro", 0, 1);
-    yield* scope("a", () => badge(intro));
-    yield* scope("b", () => badge(intro));
+  test("ir survives a JSON round trip unchanged", () => {
+    expect(JSON.parse(JSON.stringify(demo.ir))).toEqual(demo.ir);
   });
-  expect<object>(built.refs.a).toEqual({ blink: "a.blink", dot: "a.dot" });
-  expect(built.motion.nodes.root).toEqual({ kind: "group", children: ["a.dot", "b.dot"] });
-  const clocks = built.motion.kind === "still" ? {} : built.motion.clocks;
-  expect(clocks["b.blink"]).toEqual({ kind: "span", parent: "intro", start: 0, duration: 0.5 });
-});
-
-test("every declaration records where it was written", () => {
-  const built = motion("root", { size: [100, 100], duration: 1 }, function* () {
-    yield* rect("a");
-  });
-  expect(built.sources.a?.file).toEndWith("test/build.test.ts");
-  expect(built.sources.a?.line).toBeGreaterThan(0);
 });

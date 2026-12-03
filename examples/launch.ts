@@ -1,205 +1,175 @@
-import {
-  after,
-  choice,
-  easing,
-  ellipse,
-  group,
-  hex,
-  keys,
-  loop,
-  motion,
-  path,
-  rect,
-  scope,
-  span,
-  stagger,
-  text,
-  time,
-  when,
-  type ChoiceRef,
-  type ClockRef,
-} from "../src/build.ts";
-import { audit } from "../src/lint.ts";
-import type { Color, Vec } from "../src/model.ts";
-import { apart, inside, onStage, visible, within, type Interval } from "../src/prove.ts";
+import { easing, hex, keys, scene, time, type Binding, type Color, type Driver, type Scope, type Vec } from "motionir";
+import { apart, inside, legible, onStage, readableSize, speedLimit, within } from "motionir/prove";
+import { at, curve, intervals } from "motionir/query";
+import { capabilities } from "motionir/schema";
 import type { Demo } from "./demo.ts";
-import { legible, readableSize, speedLimit } from "./rules.ts";
+import { box, spans } from "./format.ts";
 
 type Locale = "en" | "de" | "ja";
 type Theme = "light" | "dark";
 type Strings = Readonly<Record<Locale, string>>;
 
-const locales = ["en", "de", "ja"] as const;
 const ink = { light: hex("#0a0a0a"), dark: hex("#fafafa") };
 const surface = { light: hex("#ffffff"), dark: hex("#171717") };
-const gray = hex("#8f8f8f");
+const gray = { light: hex("#6b6b6b"), dark: hex("#a3a3a3") };
 const violet = hex("#7c3aed");
 
-function* localized(
-  strings: Strings,
-  locale: ChoiceRef<Locale>,
-  style: { readonly fontSize: number; readonly weight?: number; readonly fill: Color | ReturnType<typeof when<Theme, Color>>; readonly offset?: Vec },
-) {
-  const { offset = [0, 0], fill, fontSize, weight = 400 } = style;
-  yield* group(
-    "text",
-    function* () {
-      for (const each of locales) {
-        yield* text(each, strings[each], {
-          fontSize,
-          weight,
-          fill,
-          opacity: when(locale, { en: each === "en" ? 1 : 0, de: each === "de" ? 1 : 0, ja: each === "ja" ? 1 : 0 }),
-        });
-      }
-    },
-    { offset },
-  );
-}
+const features: ReadonlyArray<{ readonly title: Strings; readonly body: Strings; readonly color: Color }> = [
+  { title: { en: "Live", de: "Live", ja: "ライブ" }, body: { en: "Every event, now", de: "Jedes Ereignis live", ja: "すべてを即座に" }, color: violet },
+  { title: { en: "Funnels", de: "Trichter", ja: "ファネル" }, body: { en: "See where users drop", de: "Wo Nutzer abspringen", ja: "離脱を可視化" }, color: hex("#0ea5e9") },
+  { title: { en: "Alerts", de: "Warnungen", ja: "アラート" }, body: { en: "Know before users do", de: "Sie wissen es zuerst", ja: "先に気づく" }, color: hex("#f97316") },
+  { title: { en: "Private", de: "Privat", ja: "プライベート" }, body: { en: "No cookies needed", de: "Keine Cookies nötig", ja: "Cookie不要" }, color: hex("#16a34a") },
+];
 
-function* feature(index: number, title: Strings, body: Strings, clock: ClockRef, locale: ChoiceRef<Locale>, theme: ChoiceRef<Theme>) {
-  const x = 135 + index * 150;
-  yield* group(
-    "card",
-    function* () {
-      yield* rect("panel", { size: [140, 112], radius: 12, fill: when(theme, surface), stroke: { color: hex("#80808033"), width: 1 } });
-      yield* ellipse("icon", { size: [24, 24], offset: [-46, -32], fill: [violet, hex("#0ea5e9"), hex("#f97316"), hex("#16a34a")][index]! });
-      yield* scope("title", () => localized(title, locale, { fontSize: 14, weight: 600, fill: when(theme, ink), offset: [0, -2] }));
-      yield* scope("body", () => localized(body, locale, { fontSize: 12, fill: gray, offset: [0, 22] }));
-    },
-    { offset: keys(clock, [0, [x, 340], easing.out], [0.5, [x, 300]]), opacity: keys(clock, [0, 0, easing.back], [0.5, 1]) },
-  );
-}
+const captions = [
+  ["Meet Pulse.", 0.4],
+  ["Four tools, one dashboard.", 2.2],
+  ["Three times faster.", 4.4],
+  ["Start free today.", 6.5],
+] as const;
 
-const built = motion("stage", { size: [720, 480], duration: 10 }, function* () {
-  const intro = yield* span("intro", 0, 0.8);
-  const subtitle = yield* span("subtitle", after(intro), 0.5);
-  const [c0, c1, c2, c3] = yield* stagger("features", { count: 4, start: 2.2, duration: 0.5, step: 0.25 });
-  const stats = yield* span("stats", 4.4, 0.6);
-  const cta = yield* span("cta", 6.5, 0.6);
-  const glow = yield* loop("glow", 3);
-  const locale = yield* choice("locale", ["en", "de", "ja"], 0.2);
-  const theme = yield* choice("theme", ["light", "dark"], 0.3);
+const pop = (clock: Driver) => keys(clock, [0, false], [0.01, true]);
 
-  yield* rect("backdrop", { size: [720, 480], offset: [360, 240], fill: when(theme, { light: hex("#f5f5f5"), dark: hex("#0a0a0a") }) });
-  yield* rect("safe-area", { size: [648, 432], offset: [360, 240] });
+const stroke = hex("#80808033");
 
-  yield* group(
+export const launch = scene({ size: [720, 480], duration: 10 }, (s) => {
+  const intro = s.span("intro", { start: 0, duration: 0.8 });
+  const subtitle = s.span("subtitle", { start: { after: intro }, duration: 0.5 });
+  const cards = s.stagger("features", { count: 4, start: 2.2, duration: 0.5, step: 0.25 });
+  const stats = s.span("stats-in", { start: 4.4, duration: 0.6 });
+  const cta = s.span("cta-in", { start: 6.5, duration: 0.6 });
+  const glow = s.loop("glow", { period: 3 });
+  const locale = s.choice("locale", ["en", "de", "ja"], { transition: 0.2 });
+  const theme = s.choice("theme", ["light", "dark"]);
+
+  const label = (g: Scope, id: string, strings: Strings, props: { fontSize: number; weight?: number; fill: Binding<Color>; offset?: Vec; visible?: Binding<boolean> }) =>
+    g.text(id, { content: locale.match(strings), ...props });
+
+  const backdrop = s.rect("backdrop", { size: [720, 480], offset: [360, 240], fill: theme.match({ light: hex("#f5f5f5"), dark: hex("#0a0a0a") }) });
+  const safe = s.rect("safe-area", { size: [648, 432], offset: [360, 240] });
+
+  const logo = s.group(
     "logo",
-    function* () {
-      yield* ellipse("mark", { size: [28, 28], fill: violet });
-      yield* path("pulse-line", [[-9, 0], [-4, 0], [-1, -7], [3, 7], [6, 0], [9, 0]], { stroke: { color: hex("#ffffff"), width: 2 }, rotate: keys(glow, [0, 0], [3, 360]) });
-      yield* text("wordmark", "Pulse", { offset: [40, 0], fontSize: 15, weight: 600, fill: when(theme, ink) });
+    (g) => {
+      g.ellipse("mark", { size: [28, 28], fill: violet });
+      const pulse = g.path("pulse", {
+        points: [[-9, 0], [-4, 0], [-1, -7], [3, 7], [6, 0], [9, 0]],
+        stroke: { color: hex("#ffffff"), width: 2 },
+        rotate: keys(glow, [0, 0], [3, 360]),
+      });
+      const word = g.text("wordmark", { content: "Pulse", offset: [40, 0], fontSize: 15, weight: 600, fill: theme.match(ink) });
+      g.check("Wordmark is legible", legible({ nodes: [word], background: backdrop }));
+      g.check("Logo mark turns within 0–360°", within(pulse, "rotate", [0, 360]));
+      return { group: g.node, pulse };
     },
-    { offset: [30, 34], opacity: keys(intro, [0, 0], [0.4, 1]) },
+    { offset: [60, 44], visible: pop(intro) },
   );
+  s.check("Logo stays in the safe area", inside(logo.group, safe));
 
-  yield* group(
+  const hero = s.group(
     "hero",
-    function* () {
-      yield* rect("hero-card", { size: [460, 150], radius: 16, fill: when(theme, surface), stroke: { color: hex("#80808033"), width: 1 } });
-      yield* scope("headline", () =>
-        localized({ en: "Introducing Pulse", de: "Wir stellen vor: Pulse", ja: "Pulse 登場" }, locale, { fontSize: 40, weight: 700, fill: when(theme, ink), offset: [0, -18] }),
+    (g) => {
+      const card = g.rect("card", { size: [460, 130], radius: 16, fill: theme.match(surface), stroke: { color: stroke, width: 1 } });
+      const headline = label(g, "headline", { en: "Introducing Pulse", de: "Wir stellen vor: Pulse", ja: "Pulse 登場" }, { fontSize: 36, weight: 700, fill: theme.match(ink), offset: [0, -14] });
+      const sub = label(
+        g,
+        "sub",
+        { en: "Realtime analytics for every app", de: "Echtzeit-Analysen für jede einzelne Anwendung", ja: "すべてのアプリにリアルタイム分析" },
+        { fontSize: 15, fill: theme.match(gray), offset: [0, 26], visible: pop(subtitle) },
       );
-      yield* group(
-        "lede",
-        function* () {
-          yield* scope("sub", () =>
-            localized(
-              { en: "Realtime analytics for every app", de: "Echtzeit-Analysen für jede einzelne Anwendung", ja: "すべてのアプリにリアルタイム分析" },
-              locale,
-              { fontSize: 15, fill: gray, offset: [0, 30] },
-            ),
-          );
-        },
-        { opacity: keys(subtitle, [0, 0], [0.5, 1]) },
-      );
+      g.check("Headline fits the hero card", inside(headline, card));
+      g.check("Subtitle fits the hero card", inside(sub, card));
+      g.check("Headline clears the subtitle", apart(headline, sub));
+      g.check("Hero text is legible", legible({ nodes: [headline, sub], background: card }));
+      return { group: g.node, card };
     },
-    { offset: keys(intro, [0, [360, -60], easing.out], [0.25, [360, 140]]), opacity: keys(intro, [0, 0.2], [0.25, 1]) },
+    { offset: keys(intro, [0, [360, 110], easing.out], [0.25, [360, 125]]), opacity: keys(intro, [0, 0.2], [0.25, 1]) },
   );
+  s.check("Hero stays on stage", onStage(hero.group));
 
-  yield* scope("f0", () => feature(0, { en: "Live", de: "Live", ja: "ライブ" }, { en: "Every event, instantly", de: "Jedes Ereignis, sofort sichtbar", ja: "すべてを即座に" }, c0, locale, theme));
-  yield* scope("f1", () => feature(1, { en: "Funnels", de: "Trichter", ja: "ファネル" }, { en: "See where users drop", de: "Wo Nutzer abspringen", ja: "離脱を可視化" }, c1, locale, theme));
-  yield* scope("f2", () => feature(2, { en: "Alerts", de: "Warnungen", ja: "アラート" }, { en: "Know before users do", de: "Erfahren Sie es vor Ihren Nutzern", ja: "先に気づく" }, c2, locale, theme));
-  yield* scope("f3", () => feature(3, { en: "Private", de: "Privat", ja: "プライベート" }, { en: "No cookies needed", de: "Keine Cookies nötig", ja: "Cookie不要" }, c3, locale, theme));
+  const tiles = features.map((feature, i) =>
+    s.group(
+      `feature${i}`,
+      (g) => {
+        const panel = g.rect("panel", { size: [140, 108], radius: 12, fill: theme.match(surface), stroke: { color: stroke, width: 1 } });
+        g.ellipse("icon", { size: [24, 24], offset: [-46, -30], fill: feature.color });
+        const title = label(g, "title", feature.title, { fontSize: 14, weight: 600, fill: theme.match(ink), offset: [0, -2] });
+        const body = label(g, "body", feature.body, { fontSize: 12, fill: theme.match(gray), offset: [0, 24] });
+        g.check(`Feature ${i + 1} copy fits its card`, inside(body, panel));
+        g.check(`Feature ${i + 1} title clears its copy`, apart(title, body));
+        g.check(`Feature ${i + 1} text is legible`, legible({ nodes: [title, body], background: panel }));
+        return { group: g.node, panel };
+      },
+      {
+        offset: keys(cards[i]!, [0, [135 + i * 150, 340], easing.out], [0.5, [135 + i * 150, 300]]),
+        opacity: keys(cards[i]!, [0, 0], [0.5, 1]),
+      },
+    ),
+  );
+  s.check("Feature cards never overlap", apart(...tiles.map((tile) => tile.group)));
+  tiles.forEach((tile, i) => s.check(`Feature ${i + 1} motion is calm`, speedLimit(tile.group, { max: 1200 }), { severity: "warning" }));
 
-  yield* group(
+  const statBar = s.group(
     "stats",
-    function* () {
-      yield* rect("stats-bg", { size: [300, 64], radius: 12, fill: violet });
-      yield* text("stats-number", "3× faster", { offset: [0, -8], fontSize: 24, weight: 700, fill: hex("#ffffff") });
-      yield* text("stats-note", "than our last release", { offset: [0, 16], fontSize: 11, fill: hex("#ede9fe") });
+    (g) => {
+      const bg = g.rect("bg", { size: [300, 48], radius: 12, fill: violet });
+      const number = g.text("number", { content: "3× faster", offset: [0, -9], fontSize: 24, weight: 700, fill: hex("#ffffff") });
+      const note = g.text("note", { content: "than our last release", offset: [0, 15], fontSize: 12, fill: hex("#ede9fe") });
+      g.check("Stats copy fits the bar", inside(number, bg));
+      g.check("Stats note fits the bar", inside(note, bg));
+      g.check("Stats text is legible", legible({ nodes: [number, note], background: bg }));
+      return { group: g.node, bg };
     },
-    { offset: [360, 205], scale: keys(stats, [0, [0.6, 0.6], easing.back], [0.6, [1, 1]]), opacity: keys(stats, [0, 0], [0.3, 1]) },
+    { offset: keys(stats, [0, [360, 232], easing.out], [0.6, [360, 216]]), opacity: keys(stats, [0, 0], [0.3, 1]) },
   );
+  s.check("Stats clear the hero", apart(statBar.group, hero.card));
 
-  yield* group(
+  const button = s.group(
     "cta",
-    function* () {
-      yield* rect("cta-bg", { size: [180, 44], radius: 22, fill: when(theme, ink) });
-      yield* scope("cta-label", () =>
-        localized({ en: "Start free", de: "Kostenlos starten", ja: "無料で始める" }, locale, { fontSize: 15, weight: 600, fill: when(theme, { light: hex("#ffffff"), dark: hex("#0a0a0a") }) }),
-      );
-      yield* text("url", "pulse.dev/start", { offset: [0, 34], fontSize: 10, fill: gray });
+    (g) => {
+      const bg = g.rect("bg", { size: [180, 44], radius: 22, fill: theme.match(ink) });
+      const text = label(g, "label", { en: "Start free", de: "Kostenlos starten", ja: "無料で始める" }, { fontSize: 15, weight: 600, fill: theme.match({ light: hex("#ffffff"), dark: hex("#0a0a0a") }) });
+      g.check("CTA label fits the button", inside(text, bg));
+      g.check("CTA label is legible", legible({ nodes: [text], background: bg }));
+      return g.node;
     },
-    { offset: [360, 400], opacity: keys(cta, [0, 0], [0.6, 1]) },
+    { offset: [360, 392], opacity: keys(cta, [0, 0], [0.6, 1]) },
   );
+  const url = s.text("url", { content: "pulse.dev/start", offset: [360, 422], fontSize: 12, fill: theme.match(gray), visible: pop(cta) });
 
-  yield* group(
+  const bar = s.group(
     "captions",
-    function* () {
-      yield* rect("caption-bar", { size: [440, 30], radius: 6, fill: hex("#000000b3") });
-      const lines: ReadonlyArray<readonly [string, number, number]> = [
-        ["Meet Pulse.", 0.4, 2.2],
-        ["Four tools, one dashboard.", 2.2, 4.4],
-        ["Three times faster.", 4.4, 6.5],
-        ["Start free today.", 6.5, 10],
-      ];
-      for (const [index, [line, from, to]] of lines.entries()) {
-        yield* text(`line${index}`, line, {
-          fontSize: 13,
-          fill: hex("#ffffff"),
-          opacity: keys(time, [0, 0, easing.step], [from, 1, easing.step], [to, 0]),
-        });
-      }
+    (g) => {
+      const back = g.rect("bar", { size: [440, 28], radius: 6, fill: hex("#000000b3") });
+      const line = g.text("line", { content: keys(time, ...captions.map(([line, from]) => [from, line, easing.step] as const)), fontSize: 13, fill: hex("#ffffff") });
+      g.check("Caption is legible", legible({ nodes: [line], background: back }));
+      return g.node;
     },
-    { offset: [360, 448], opacity: keys(time, [0, 0, easing.step], [0.4, 1]) },
+    { offset: [360, 452], opacity: keys(time, [0, 0, easing.step], [0.4, 1]) },
   );
+  s.check("Captions clear the CTA", apart(bar, button, url));
+
+  s.check("URL is legible", legible({ nodes: [url], background: backdrop }));
+  s.check("Text is large enough", readableSize({ min: 12 }), { severity: "warning" });
+
+  return { backdrop, logo, hero, tiles, statBar, button, bar, locale, theme };
 });
 
-const { refs } = built;
-const span_ = ({ from, to }: Interval) => `${from.toFixed(2)}–${to.toFixed(2)}s`;
-const cards = [refs.f0, refs.f1, refs.f2, refs.f3];
+const { refs } = launch;
 
 export const demo: Demo = {
   title: "Launch",
-  motion: built.motion,
-  sources: built.sources,
-  audit: (scene) =>
-    audit(scene, [
-      inside({ node: refs.headline.text, container: refs["hero-card"] }).as("Headline fits the hero card"),
-      inside({ node: refs.sub.text, container: refs["hero-card"] }).as("Subtitle fits the hero card"),
-      inside({ node: refs.f0.body.text, container: refs.f0.panel }).as("Feature 1 copy fits its card"),
-      inside({ node: refs.f1.body.text, container: refs.f1.panel }).as("Feature 2 copy fits its card"),
-      inside({ node: refs.f2.body.text, container: refs.f2.panel }).as("Feature 3 copy fits its card"),
-      inside({ node: refs.f3.body.text, container: refs.f3.panel }).as("Feature 4 copy fits its card"),
-      inside({ node: refs["cta-label"].text, container: refs["cta-bg"] }).as("CTA label fits the button"),
-      inside({ node: refs.logo, container: refs["safe-area"] }).as("Logo stays in the safe area"),
-      onStage({ node: refs.hero }).as("Hero stays on stage"),
-      apart({ a: refs.stats, b: refs["hero-card"] }).as("Stats clear the hero"),
-      apart({ a: refs.captions, b: refs.cta }).as("Captions clear the CTA"),
-      apart({ a: refs.f0.card, b: refs.f1.card }).as("Feature cards never overlap"),
-      within({ node: refs.f0.card, property: "opacity", min: 0, max: 1 }).as("Card opacity stays in 0–1"),
-      within({ node: refs["pulse-line"], property: "rotate", min: 0, max: 360 }).as("Logo mark turns within 0–360°"),
-      legible({ background: refs["hero-card"] }).in(refs.hero).as("Text contrast"),
-      legible({ background: refs.f0.panel }).in(...cards.map((card) => card.card)).as("Text contrast"),
-      legible({ background: refs.backdrop }).in(refs.url).as("URL contrast"),
-      readableSize().as("Readable text size").warn(),
-      speedLimit().as("Motion speed").warn(),
-    ]),
-  facts: (scene) => [
-    ["Stats visible", visible(scene, refs.stats).map(span_).join(", ") || "never"],
-    ["Locales", locales.join(", ")],
-    ["Nodes", String(Object.keys(scene.nodes).length)],
-  ],
+  scene: launch,
+  facts: () => {
+    const caps = capabilities(launch);
+    const turn = curve(launch, refs.logo.pulse, "rotate");
+    return [
+      ["stats visible", spans(intervals(launch, (f) => f.visible(refs.statBar.group)))],
+      ["hero bounds at 1.0s", box(at(launch, 1).bounds(refs.hero.group))],
+      ["logo mark rotation", `${turn.pieces.length} pieces, exact ${turn.exact}`],
+      ["cta visible", spans(intervals(launch, (f) => f.visible(refs.button)))],
+      ["german headline", String(at(launch, { time: 3, inputs: { locale: "de" } }).node("hero/headline").content)],
+      ["capabilities", Object.entries(caps).map(([k, v]) => `${k}=${v}`).join(" ")],
+    ];
+  },
 };

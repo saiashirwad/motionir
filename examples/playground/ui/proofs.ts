@@ -1,9 +1,7 @@
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Checked } from "../../../src/validate.ts";
-import type { Id } from "../../../src/model.ts";
 import { playheadAt, type Tick } from "../ticks.ts";
-import { describe, primitives, span, type ProofItem } from "../proofs.ts";
+import { primitives, seconds, span, type ProofItem } from "../proofs.ts";
 import { revealChild } from "../mounts/observe.ts";
 import { close } from "./icons.ts";
 import { Message } from "./message.ts";
@@ -38,14 +36,13 @@ const ruler = (h: H, model: Model, context: Context) => {
 };
 
 const track = (h: H, item: ProofItem, duration: number) => {
-  if (item.kind === "counterexample") {
-    return item.evidence.during.map((interval) => {
-      const left = duration <= 0 ? 0 : (Math.max(0, interval.from) / duration) * 100;
-      const right = duration <= 0 ? 0 : (Math.min(duration, interval.to) / duration) * 100;
-      return h.span.class("band").style({ left: `${left.toFixed(4)}%`, width: `${Math.max(0, right - left).toFixed(4)}%` });
-    });
-  }
-  return item.kind === "pass" ? h.span.class("pass-rail") : h.span.class("static-msg").children(item.message);
+  if (item.status === "pass") return h.span.class("pass-rail");
+  if (item.counterexample === undefined) return h.span.class("static-msg").children(item.message);
+  return item.counterexample.during.map((interval) => {
+    const left = duration <= 0 ? 0 : (Math.max(0, interval.from) / duration) * 100;
+    const right = duration <= 0 ? 0 : (Math.min(duration, interval.to) / duration) * 100;
+    return h.span.class("band").style({ left: `${left.toFixed(4)}%`, width: `${Math.max(0, right - left).toFixed(4)}%` });
+  });
 };
 
 const rows = (h: H, model: Model, context: Context, visible: ReadonlyArray<number>) => {
@@ -54,14 +51,14 @@ const rows = (h: H, model: Model, context: Context, visible: ReadonlyArray<numbe
     h.lazy(
       (h, current: number, isSelected: boolean, isLive: boolean) =>
         h.li
-          .class("proof-row", context.proofs[current]!.kind === "pass" ? "pass" : context.proofs[current]!.severity, isSelected && "selected", isLive && "now")
+          .class("proof-row", context.proofs[current]!.status === "pass" ? "pass" : context.proofs[current]!.severity, isSelected && "selected", isLive && "now")
           .on("click", Message.SelectedProof({ index: isSelected ? null : current }))
           .on("pointerenter", Message.HoveredProof({ index: current }))
           .on("pointerleave", Message.HoveredProof({ index: null }))
           .children(
             h.div.class("proof-name").children(h.span.class("dot"), h.span.class("label").children(context.proofs[current]!.label)),
             h.div.class("proof-col-track").children(h.div.class("track-rail").children(track(h, context.proofs[current]!, context.duration))),
-            h.span.class("proof-col-rule", "badge").children(context.proofs[current]!.rule),
+            h.span.class("proof-col-rule", "badge").children(context.proofs[current]!.kind),
           ),
       index,
       selected === index ? true : false,
@@ -74,7 +71,7 @@ const value = (h: H, entry: readonly [string, number | string]) => h.span.class(
 
 const field = (h: H, name: string, ...values: ReadonlyArray<Content>): readonly [Content, Content] => [h.dt.children(name), h.dd.children(...values)];
 
-const action = (h: H, label: string, message: Message, node: Id | null) =>
+const action = (h: H, label: string, message: Message, node: string | null) =>
   focusButton(h)
     .class("value")
     .on("click", message)
@@ -82,57 +79,72 @@ const action = (h: H, label: string, message: Message, node: Id | null) =>
     .on("pointerleave", Message.PointedNode({ node: null }))
     .children(label);
 
-const detailFields = (h: H, item: ProofItem): ReadonlyArray<Content> => {
-  if (item.kind === "counterexample") {
-    const fields: ReadonlyArray<Content>[] = [
-      field(
-        h,
-        "Fails",
-        ...item.evidence.during.map((interval) =>
-          action(h, span(interval), Message.Replayed({ trace: { time: interval.from + (interval.to - interval.from) / 2, events: item.evidence.trace.events } }), null),
-        ),
-      ),
-    ];
-    if (item.evidence.trace.events.length > 0) {
-      fields.push(
-        field(
-          h,
-          "When",
-          ...item.evidence.trace.events.map((event) =>
-            action(h, `${event.input} = ${event.value}`, event.kind === "choose" ? Message.PickedChoice({ input: event.input, value: event.value }) : Message.SetRange({ input: event.input, value: event.value }), null),
-          ),
-        ),
-      );
-    }
-    const data: ReadonlyArray<Content> = primitives(item.data).map((entry) => value(h, entry));
-    fields.push(field(h, "Data", ...data));
-    return fields.flat();
-  }
-  if (item.kind === "static") {
-    const states = item.related.filter((subject) => subject.kind === "choice");
-    return [
-      ...field(h, "Message", h.span.class("value").children(item.message)),
-      ...field(h, "Rule", h.span.class("value").children(item.rule)),
-      ...field(h, "Options", ...primitives(item.options).map((entry) => value(h, entry))),
-      ...field(h, "When", ...states.map((subject) => action(h, describe(subject), Message.PickedChoice({ input: subject.input, value: subject.value }), null))),
-      ...field(h, "Data", ...primitives(item.data).map((entry) => value(h, entry))),
-    ];
-  }
-  return [
-    ...field(h, "Status", h.span.class("value", "ok").children("Holds across all scenarios")),
-    ...field(h, "Rule", h.span.class("value").children(item.rule)),
-    ...field(h, "Options", ...primitives(item.options).map((entry) => value(h, entry))),
-  ];
+const inputAction = (h: H, context: Context, id: string, value: string | number) => {
+  const shown = typeof value === "number" ? Number(value.toFixed(3)) : value;
+  const found = context.scene.ir.inputs[id];
+  return action(
+    h,
+    `${id} = ${shown}`,
+    found?.kind === "range" ? Message.SetRange({ input: id, value: Number(value) }) : Message.PickedChoice({ input: id, value: String(value) }),
+    null,
+  );
 };
 
-const detail = (h: H, item: ProofItem, model: Model) => {
+const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Content> => {
+  if (item.status === "pass") {
+    return [
+      ...field(h, "Status", h.span.class("value", "ok").children("Holds across all scenarios")),
+      ...field(h, "Kind", h.span.class("value").children(item.kind)),
+      ...field(h, "Severity", h.span.class("value").children(item.severity)),
+    ];
+  }
+  const head = [
+    ...field(h, "Message", h.span.class("value").children(item.message)),
+    ...field(h, "Kind", h.span.class("value").children(item.kind)),
+    ...field(h, "Severity", h.span.class("value").children(item.severity)),
+  ];
+  const found = item.counterexample;
+  if (found === undefined) return head;
+  const settled = Object.entries(found.trace.inputs);
+  const fields: ReadonlyArray<Content>[] = [
+    head,
+    field(
+      h,
+      "Fails",
+      ...found.during.map((interval) =>
+        action(h, span(interval), Message.Replayed({ trace: { time: interval.from + (interval.to - interval.from) / 2, inputs: found.trace.inputs, events: found.trace.events } }), null),
+      ),
+    ),
+  ];
+  if (settled.length > 0) fields.push(field(h, "Inputs", ...settled.map(([id, value]) => inputAction(h, context, id, value))));
+  if (found.trace.events.length > 0) {
+    fields.push(
+      field(
+        h,
+        "Events",
+        ...found.trace.events.map((event) =>
+          action(
+            h,
+            `${event.input} = ${event.value} at ${seconds(event.at)}`,
+            event.kind === "choose" ? Message.PickedChoice({ input: event.input, value: event.value }) : Message.SetRange({ input: event.input, value: event.value }),
+            null,
+          ),
+        ),
+      ),
+    );
+  }
+  fields.push(field(h, "Data", ...primitives(item.data).map((entry) => value(h, entry))));
+  return fields.flat();
+};
+
+const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
   const limit = 8;
   const shown = model.expanded ? item.nodes : item.nodes.slice(0, limit);
   const nodes = shown.map((node) => action(h, node, Message.FocusedNode({ node }), node));
   if (!model.expanded && item.nodes.length > limit) nodes.push(focusButton(h).class("value", "more").on("click", Message.ExpandedNodes()).children(`+${item.nodes.length - limit} more`));
   const buttons: ReadonlyArray<Content> =
-    item.kind === "counterexample"
-      ? [focusButton(h).class("primary").on("click", Message.Replayed({ trace: item.evidence.trace })).children("Replay")]
+    item.status === "fail" && item.counterexample !== undefined
+      ? [focusButton(h).class("primary").on("click", Message.Replayed({ trace: item.counterexample.trace })).children("Replay")]
       : [];
   return h.section.class("detail").children(
     h.div.class("detail-head").children(
@@ -147,7 +159,7 @@ const detail = (h: H, item: ProofItem, model: Model) => {
           .children(close(h)),
       ),
     ),
-    h.dl.children(...detailFields(h, item), ...(item.nodes.length > 0 ? field(h, "Nodes", ...nodes) : [])),
+    h.dl.children(...detailFields(h, item, context), ...(item.nodes.length > 0 ? field(h, "Nodes", ...nodes) : [])),
   );
 };
 
@@ -173,20 +185,7 @@ export const proofsPanel = (h: H, model: Model, context: Context, visible: Reado
           ),
         ),
       ),
-      selected === undefined ? null : detail(h, selected, model),
+      selected === undefined ? null : detail(h, selected, model, context),
     ),
   );
 };
-
-export const invalidPanel = <Msg>(h: Html.H<Msg>, diagnostics: ReadonlyArray<{ readonly rule: string; readonly message: string }>) =>
-  h.div.class("tab-panel").children(
-    h.div.class("proofs-scroller").children(
-      h.ul.class("proof-list").children(
-        diagnostics.map((diagnostic) =>
-          h.li.class("proof-row", "error").children(
-            h.div.class("proof-name").children(h.span.class("dot"), h.span.class("label").children(`${diagnostic.rule}: ${diagnostic.message}`)),
-          ),
-        ),
-      ),
-    ),
-  );

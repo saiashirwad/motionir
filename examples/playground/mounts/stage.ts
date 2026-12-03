@@ -1,8 +1,8 @@
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
-import { draw } from "../../../src/canvas.ts";
-import { Event, type Trace, type Vec } from "../../../src/model.ts";
-import type { Checked } from "../../../src/validate.ts";
+import type { Scene, Trace as TraceValue, Vec } from "motionir";
+import { draw } from "motionir/canvas";
+import { Trace } from "../trace.ts";
 
 const surface = (node: HTMLCanvasElement, size: Vec) =>
   Effect.acquireRelease(
@@ -21,7 +21,7 @@ const surface = (node: HTMLCanvasElement, size: Vec) =>
       }),
   );
 
-const sourcesOf = (motion: Checked) => Object.values(motion.nodes).flatMap((node) => (node.kind === "image" ? [node.src] : []));
+const sourcesOf = (scene: Scene) => Object.values(scene.ir.nodes).flatMap((node) => (node.kind === "image" ? [node.src] : []));
 
 const loadImage = (src: string) =>
   Effect.sync(() => {
@@ -39,19 +39,19 @@ const loadImage = (src: string) =>
     ),
   );
 
-export const stage = (motion: Checked) =>
+export const stage = (scene: Scene) =>
   Mount.make(
     "Stage",
-    { args: { time: Schema.Finite, events: Schema.Array(Event) } },
+    { args: Trace.fields },
     (node: HTMLCanvasElement, trace, changes) =>
       Effect.gen(function* () {
-        const drawn = yield* surface(node, motion.size);
+        const drawn = yield* surface(node, scene.ir.size);
         const images = new Map<string, HTMLImageElement>();
         let latest = trace;
         const render = Effect.sync(() => {
           drawn.context.setTransform(drawn.ratio, 0, 0, drawn.ratio, 0, 0);
-          drawn.context.clearRect(0, 0, motion.size[0], motion.size[1]);
-          draw(drawn.context, motion, latest, images);
+          drawn.context.clearRect(0, 0, scene.ir.size[0], scene.ir.size[1]);
+          draw(drawn.context, scene, latest, images);
         });
         const load = (src: string) =>
           Effect.gen(function* () {
@@ -59,9 +59,9 @@ export const stage = (motion: Checked) =>
             images.set(src, image);
             yield* render;
           });
-        yield* Effect.forEach(sourcesOf(motion), load, { concurrency: "unbounded" }).pipe(Effect.forkScoped);
+        yield* Effect.forEach(sourcesOf(scene), load, { concurrency: "unbounded" }).pipe(Effect.forkScoped);
         yield* render;
-        yield* Stream.runForEach(changes, (next: Trace) =>
+        yield* Stream.runForEach(changes, (next: TraceValue) =>
           Effect.sync(() => {
             latest = next;
           }).pipe(Effect.andThen(render)),
