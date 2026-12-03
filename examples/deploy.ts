@@ -1,5 +1,5 @@
 import { easing, hex, keys, scene, time, type Driver, type Vec } from "motionir";
-import { apart, inside, legible, onStage, within } from "motionir/prove";
+import { apart, inside, legible, onStage, overlaps, shown, within } from "motionir/prove";
 import { at, curve, intervals } from "motionir/query";
 import { capabilities } from "motionir/schema";
 import type { Demo } from "./demo.ts";
@@ -175,9 +175,9 @@ export const demo: Demo = {
     const growth = curve(deploy, refs.pipeline.bar, "size");
     const failure = { inputs: { outcome: "failure" } };
     return [
-      ["toast visible", spans(intervals(deploy, (f) => f.visible(refs.toast)))],
-      ["banner overlaps bar on failure", spans(intervals(deploy, (f) => f.overlaps(refs.pipeline.banner, refs.pipeline.bar), failure))],
-      ["banner visible on failure", spans(intervals(deploy, (f) => f.visible(refs.pipeline.banner), failure))],
+      ["toast visible", spans(intervals(deploy, shown(refs.toast)).during)],
+      ["banner overlaps bar on failure", spans(intervals(deploy, overlaps(refs.pipeline.banner, refs.pipeline.bar), failure).during)],
+      ["banner visible on failure", spans(intervals(deploy, shown(refs.pipeline.banner), failure).during)],
       ["pipeline bounds at 4.0s, zoom 1.3", box(at(deploy, { time: 4, inputs: { zoom: 1.3 } }).bounds(refs.pipeline.group))],
       ["progress bar growth", `${growth.pieces.length} piece${growth.pieces.length === 1 ? "" : "s"}, exact ${growth.exact}`],
       ["capabilities", Object.entries(capabilities(deploy)).map(([k, v]) => `${k}=${v}`).join(" ")],

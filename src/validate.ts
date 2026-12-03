@@ -46,7 +46,8 @@ function easeIssues(path: string, ease: Ease | undefined): ReadonlyArray<Issue> 
   if (!isRecord(ease)) return [issue(path, "ease must be an object")];
   if (ease.kind === "linear" || ease.kind === "step") return [];
   if (ease.kind !== "cubic") return [issue(path, "unknown ease kind")];
-  return [ease.x1, ease.y1, ease.x2, ease.y2].every(finite) ? [] : [issue(path, "cubic ease needs four finite numbers")];
+  if (![ease.x1, ease.y1, ease.x2, ease.y2].every(finite)) return [issue(path, "cubic ease needs four finite numbers")];
+  return ease.x1 >= 0 && ease.x1 <= 1 && ease.x2 >= 0 && ease.x2 <= 1 ? [] : [issue(path, "cubic ease x1 and x2 must be within [0, 1]")];
 }
 
 const isDriver = (ir: SceneIR, id: string): boolean => id === time || has(ir.clocks, id) || ir.inputs[id]?.kind === "range";

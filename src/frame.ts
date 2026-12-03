@@ -1,15 +1,14 @@
-import { clockTime, inputValue, valueOf, own, prepare, type Env, type Tracker } from "./evaluate.ts";
-import type { Property, SceneIR, Trace, Values, Vec } from "./ir.ts";
+import { own } from "./evaluate.ts";
+import type { Property, SceneIR, Values, Vec } from "./ir.ts";
+import type { Timeline } from "./motion.ts";
 import { apply, centered, covers, hull, intersects, invert, local, multiply, transform, union } from "./space.ts";
 import type { Box, Frame, Matrix, NodeState } from "./types.ts";
-
-export type { Tracker };
 
 const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
 
 const parentTables = new WeakMap<SceneIR, ReadonlyMap<string, string>>();
 
-function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
+export function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
   const found = parentTables.get(ir);
   if (found !== undefined) return found;
   const table = new Map<string, string>();
@@ -18,12 +17,9 @@ function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
   return table;
 }
 
-export function frameOf(ir: SceneIR, trace: Trace, track?: Tracker): Frame {
-  prepare(ir, trace.events);
-  const env: Env = track === undefined ? { ir, trace } : { ir, trace, track };
-  const t = trace.time;
+export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): Frame {
   const parents = parentsOf(ir);
-  const values = new Map<string, unknown>();
+  const trace = { ...timeline.base, time: t };
   const matrices = new Map<string, Matrix>();
   const locals = new Map<string, Matrix>();
   const alphas = new Map<string, number>();
@@ -41,13 +37,12 @@ export function frameOf(ir: SceneIR, trace: Trace, track?: Tracker): Frame {
   const nodeOf = (id: string) => {
     const node = own(ir.nodes, id);
     if (node === undefined) throw new Error(`unknown node ${id}`);
-    track?.node(id);
     return node;
   };
 
   const value = <P extends Property>(id: string, property: P): Values[P] => {
     nodeOf(id);
-    return cached(values, `${id}\u0000${property}`, () => valueOf(env, id, property, t)) as Values[P];
+    return timeline.track(id, property).at(t);
   };
 
   const localOf = (id: string): Matrix =>
@@ -123,7 +118,14 @@ export function frameOf(ir: SceneIR, trace: Trace, track?: Tracker): Frame {
     return node.kind === "group" ? node.children.flatMap(leaves) : [id];
   };
 
-  const input = (like: { readonly id: string } | string): string | number => inputValue(env, idOf(like), t);
+  const input = (like: { readonly id: string } | string): string | number => {
+    const id = idOf(like);
+    return timeline.input(id, t);
+  };
+
+  const clock = (like: { readonly id: string } | string): number => {
+    return timeline.timing(idOf(like)).at(t);
+  };
 
   const overlaps = (a: string, b: string): boolean => {
     if (!visibleOf(a) || !visibleOf(b)) return false;
@@ -150,11 +152,11 @@ export function frameOf(ir: SceneIR, trace: Trace, track?: Tracker): Frame {
     opacity: (id) => opacityOf(idOf(id)),
     visible: (id) => visibleOf(idOf(id)),
     value: (id, property) => value(idOf(id), property),
-    clock: (id) => clockTime(env, idOf(id), t),
+    clock,
     input: input as Frame["input"],
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
-    shift: (dt) => frameOf(ir, { ...trace, time: t + dt }, track),
+    shift: (dt) => timeline.frame(t + dt),
   };
   return frame;
 }

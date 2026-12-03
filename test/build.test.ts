@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { after, easing, hex, keys, scene, SceneError, type ChoiceRef, type ClockRef, type Scope } from "motionir";
+import { onStage } from "motionir/prove";
 
 const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
   const intro = s.span("intro", { start: 0, duration: 0.4 });
@@ -94,7 +95,7 @@ describe("sources", () => {
 
 describe("checks", () => {
   test("s.check collects checks with default severity", () => {
-    const spec = { kind: "x", nodes: [], test: () => undefined };
+    const spec = onStage("x");
     const s = scene({ size: [10, 10] }, (r) => {
       r.check("one", spec);
       r.group("g", (g) => g.check("two", spec, { severity: "warning" }));

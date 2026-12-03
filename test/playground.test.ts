@@ -28,8 +28,8 @@ test("proofs come from the report, failures first, each with its check", () => {
   const failures = loaded.proofs.filter((proof) => proof.status === "fail");
   expect(failures.length).toBeGreaterThan(0);
   expect(loaded.proofs.slice(0, failures.length).every((proof) => proof.status === "fail")).toBe(true);
-  expect(loaded.proofs.every((proof) => typeof proof.test === "function")).toBe(true);
-  expect(proofsOf(loaded.scene, { ok: true, outcomes: [] })).toEqual([]);
+  expect(loaded.proofs.every((proof) => loaded.scene.checks.includes(proof.check))).toBe(true);
+  expect(proofsOf(loaded.scene, { ok: true, proved: true, outcomes: [] })).toEqual([]);
 });
 
 test("selecting a proof focuses its nodes, replays its counterexample, and closes cleanly", () => {

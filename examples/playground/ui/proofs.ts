@@ -37,7 +37,7 @@ const ruler = (h: H, model: Model, context: Context) => {
 
 const track = (h: H, item: ProofItem, duration: number) => {
   if (item.status === "pass") return h.span.class("pass-rail");
-  if (item.counterexample === undefined) return h.span.class("static-msg").children(item.message);
+  if (item.status === "unknown" || item.counterexample === undefined) return h.span.class("static-msg").children(item.message);
   return item.counterexample.during.map((interval) => {
     const left = duration <= 0 ? 0 : (Math.max(0, interval.from) / duration) * 100;
     const right = duration <= 0 ? 0 : (Math.min(duration, interval.to) / duration) * 100;
@@ -93,7 +93,7 @@ const inputAction = (h: H, context: Context, id: string, value: string | number)
 const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Content> => {
   if (item.status === "pass") {
     return [
-      ...field(h, "Status", h.span.class("value", "ok").children("Holds across all scenarios")),
+      ...field(h, "Status", h.span.class("value", "ok").children(item.guarantee === "sampled" ? "Holds at every sample" : item.scope === "all" ? "Proved for any inputs and events" : `Proved up to ${item.overlap ?? 2} overlapping transitions`)),
       ...field(h, "Kind", h.span.class("value").children(item.kind)),
       ...field(h, "Severity", h.span.class("value").children(item.severity)),
     ];
@@ -103,6 +103,7 @@ const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Co
     ...field(h, "Kind", h.span.class("value").children(item.kind)),
     ...field(h, "Severity", h.span.class("value").children(item.severity)),
   ];
+  if (item.status === "unknown") return [...field(h, "Status", h.span.class("value").children("Unknown")), ...head];
   const found = item.counterexample;
   if (found === undefined) return head;
   const settled = Object.entries(found.trace.inputs);

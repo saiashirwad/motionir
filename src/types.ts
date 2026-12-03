@@ -1,4 +1,7 @@
 import type { Binding, Color, Ease, Location, NodeKind, Property, SceneIR, Trace, Values, Vec } from "./ir.ts";
+import type { CheckSpec } from "./rules.ts";
+
+export type { CheckSpec };
 
 export type Matrix = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 
@@ -109,12 +112,6 @@ export interface Violation {
   readonly data?: unknown;
 }
 
-export interface CheckSpec {
-  readonly kind: string;
-  readonly nodes: ReadonlyArray<string>;
-  readonly test: (frame: Frame) => Violation | undefined;
-}
-
 export interface Check {
   readonly label: string;
   readonly severity: Severity;
@@ -214,29 +211,36 @@ export interface Curve<T> {
 export interface Counterexample {
   readonly trace: Trace;
   readonly during: ReadonlyArray<Interval>;
+  readonly precision: number;
 }
 
-export type Outcome =
-  | {
-      readonly status: "pass";
-      readonly label: string;
-      readonly kind: string;
-      readonly severity: Severity;
-      readonly nodes: ReadonlyArray<string>;
-    }
-  | {
-      readonly status: "fail";
-      readonly label: string;
-      readonly kind: string;
-      readonly severity: Severity;
-      readonly nodes: ReadonlyArray<string>;
-      readonly message: string;
-      readonly data?: unknown;
-      readonly counterexample?: Counterexample;
-    };
+export type Guarantee = "proved" | "sampled";
+
+export type Coverage = "all" | "bounded";
+
+export interface Head {
+  readonly label: string;
+  readonly kind: CheckSpec["kind"];
+  readonly severity: Severity;
+  readonly nodes: ReadonlyArray<string>;
+}
+
+export type Outcome = Head &
+  (
+    | { readonly status: "pass"; readonly guarantee: Guarantee; readonly scope: Coverage; readonly overlap?: number }
+    | {
+        readonly status: "fail";
+        readonly guarantee: Guarantee;
+        readonly message: string;
+        readonly data?: unknown;
+        readonly counterexample?: Counterexample;
+      }
+    | { readonly status: "unknown"; readonly message: string }
+  );
 
 export interface Report {
   readonly ok: boolean;
+  readonly proved: boolean;
   readonly outcomes: ReadonlyArray<Outcome>;
 }
 

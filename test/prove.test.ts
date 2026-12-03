@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { easing, hex, keys, scene, time, type Scene } from "motionir";
-import { always, apart, check, inside, legible, onStage, prove, readableSize, speedLimit, within, type CheckSpec, type Outcome } from "motionir/prove";
+import { always, and, apart, check, inside, is, legible, not, onStage, or, prove, readableSize, sampled, shown, speedLimit, within, type CheckSpec, type Outcome } from "motionir/prove";
+import { expr, scenarios } from "./support/internal.ts";
 import { decodeScene, encodeScene } from "motionir/schema";
 
 type Failed = Extract<Outcome, { status: "fail" }>;
@@ -259,9 +260,19 @@ describe("speedLimit", () => {
   test("fails while faster than the limit", () => {
     const found = failure(sprint, speedLimit(sprint.refs.dot, { max: 200 }));
     const during = found.counterexample!.during[0]!;
-    expect(during.from).toBeLessThan(1e-3);
-    near(during.to, 1, 1e-2);
+    near(during.from, (200 / 300) / 60, 1e-4);
+    near(during.to, 1 + (1 - 200 / 300) / 60, 1e-4);
     expect((found.data as { speed: number }).speed).toBeCloseTo(300, 0);
+  });
+
+  test("the window is configurable and a jump fails for the whole window", () => {
+    const hop = scene({ size: [400, 100], duration: 2 }, (s) => {
+      s.ellipse("dot", { size: [10, 10], offset: keys(time, [0, [0, 50], easing.step], [1, [100, 50]]) });
+    });
+    const found = failure(hop, speedLimit("dot", { max: 1000, over: 0.05 }));
+    near(found.counterexample!.during[0]!.from, 1, 1e-6);
+    near(found.counterexample!.during[0]!.to, 1.05, 1e-6);
+    passes(hop, speedLimit("dot", { max: 2001, over: 0.05 }));
   });
 
   test("passes under the limit", () => {
@@ -276,11 +287,23 @@ describe("always", () => {
     return { mode, n };
   });
 
-  test("predicate over an input and visibility", () => {
+  test("an expression over an input and visibility", () => {
     const { mode, n } = toggled.refs;
-    passes(toggled, always((f) => f.input(mode) === "a" || f.visible(n)));
-    const found = failure(toggled, always((f) => f.input(mode) === "a" || !f.visible(n)));
-    expect(found.message).toBe("predicate is false");
+    passes(toggled, always(or(is(mode, "a"), shown(n))));
+    const found = failure(toggled, always(or(is(mode, "a"), not(shown(n)))));
+    expect(found.message).toBe("condition is false");
+    expect(found.guarantee).toBe("proved");
+    expect(found.nodes).toEqual(["n"]);
+    expect(found.counterexample!.trace.inputs).toEqual({ mode: "b" });
+  });
+
+  test("a sampled predicate keeps the frame api", () => {
+    const { mode, n } = toggled.refs;
+    const pass = run(toggled, sampled((f) => f.input(mode) === "a" || f.visible(n))).outcomes[0]!;
+    expect(pass).toMatchObject({ status: "pass", guarantee: "sampled" });
+    expect(run(toggled, sampled((f) => f.visible(n))).proved).toBe(false);
+    const found = failure(toggled, sampled((f) => f.input(mode) === "a" || !f.visible(n)));
+    expect(found).toMatchObject({ message: "predicate is false", guarantee: "sampled" });
     expect(found.counterexample!.trace.inputs).toEqual({ mode: "b" });
   });
 });
@@ -297,10 +320,12 @@ describe("transitions", () => {
     const found = failure(sliding, apart(sliding.refs.a, sliding.refs.b));
     const { trace, during } = found.counterexample!;
     expect(trace.inputs).toEqual({ pos: "left" });
-    expect(trace.events).toEqual([{ kind: "choose", at: 0, input: "pos", value: "right" }]);
-    near(during[0]!.from, 0.3);
-    near(during[0]!.to, 0.7);
-    near(trace.time, 0.5);
+    expect(trace.events).toMatchObject([{ kind: "choose", input: "pos", value: "right" }]);
+    const start = trace.events[0]!.at;
+    near(during[0]!.from, start + 0.3);
+    near(during[0]!.to, start + 0.7);
+    expect(trace.time).toBeGreaterThanOrEqual(during[0]!.from);
+    expect(trace.time).toBeLessThanOrEqual(during[0]!.to);
   });
 
   test("an interrupted transition is explored", () => {
@@ -322,28 +347,24 @@ describe("dependencies", () => {
     return { quiet, loud };
   });
 
+  const explored = (target: Scene, holds: expr.Bool) => scenarios(target.ir, new Set(expr.reads(target.ir, holds).inputs)).length;
+
   test("a node unaffected by a choice explores a single scenario", () => {
-    const seen = new Set<string>();
-    const spec = always((f) => {
-      seen.add(JSON.stringify([f.trace.inputs, f.trace.events]));
-      return f.visible(wide.refs.quiet);
-    });
-    const outcome = run(wide, spec).outcomes[0]!;
-    expect(outcome.status).toBe("pass");
-    expect(seen.size).toBe(1);
+    const holds = shown(wide.refs.quiet);
+    expect(explored(wide, holds)).toBe(1);
+    expect(run(wide, always(holds)).outcomes[0]!.status).toBe("pass");
   });
 
   test("a node that depends on the choice explores every value", () => {
+    const holds = expr.le(expr.width(wide.refs.loud), 20);
+    expect(explored(wide, holds)).toBeGreaterThan(50);
+    expect(run(wide, always(holds)).outcomes[0]!.status).toBe("pass");
     const seen = new Set<string>();
-    const spec = always((f) => {
-      seen.add(String(f.input("big")));
-      return f.node(wide.refs.loud).size[0] <= 20;
-    });
-    run(wide, spec);
+    run(wide, sampled((f) => (seen.add(String(f.input("big"))), true)));
     expect(seen.size).toBe(50);
   });
 
-  test("dependencies discovered mid-run grow the scenario set", () => {
+  test("inputs reached through visibility bindings are explored together", () => {
     const target = scene({ size: [100, 100] }, (s) => {
       const gate = s.choice("gate", ["open", "shut"]);
       const deep = s.choice("deep", ["x", "y"]);
@@ -352,7 +373,7 @@ describe("dependencies", () => {
       return { gate, deep, n, m };
     });
     const { n, m, gate, deep } = target.refs;
-    const found = failure(target, always((f) => !(f.input(gate) === "open" && f.input(deep) === "y" && f.visible(n) && !f.visible(m))));
+    const found = failure(target, always(not(and(is(gate, "open"), is(deep, "y"), shown(n), not(shown(m))))));
     expect(found.counterexample!.trace.inputs).toEqual({ gate: "open", deep: "y" });
   });
 });
@@ -382,16 +403,12 @@ describe("reports", () => {
     expect(prove(withCheck, [check("strict", apart("a", "b"))]).ok).toBe(false);
   });
 
-  test("a throwing test is reported as a failure", () => {
-    const boom: CheckSpec = {
-      kind: "custom",
-      nodes: ["a"],
-      test: () => {
-        throw new Error("boom");
-      },
-    };
+  test("a throwing sampled predicate is reported as a failure", () => {
+    const boom: CheckSpec = sampled(() => {
+      throw new Error("boom");
+    });
     const outcome = prove(two, [check("boom", boom)]).outcomes[0]!;
-    expect(outcome).toMatchObject({ status: "fail", message: "boom", nodes: ["a"] });
+    expect(outcome).toMatchObject({ status: "fail", message: "boom", guarantee: "sampled" });
     expect((outcome as Failed).counterexample).toBeUndefined();
   });
 });
@@ -419,7 +436,7 @@ describe("performance", () => {
     s.check("on stage", onStage(cards[0]!));
     s.check("speed", speedLimit(cards[0]!, { max: 5000 }));
     s.check("within", within("card0/bar", "size", [[0, 0], [100, 10]]));
-    s.check("always", always((f) => f.visible("card0")));
+    s.check("always", always(shown("card0")));
   });
 
   test("a ~40 node scene proves well under two seconds", () => {

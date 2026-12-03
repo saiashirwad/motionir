@@ -139,11 +139,18 @@ test("examples and scripts import motionir only through its package specifiers",
   expect(offenders).toEqual([]);
 });
 
+const support = join(root, "test", "support");
+
 test("tests import motionir only through its package specifiers", () => {
-  const offenders = tests.flatMap((path) =>
+  const offenders = tests.filter((path) => dirname(path) !== support).flatMap((path) =>
     specifiersOf(path, true).filter((s) => /^(\.\.\/)+src(\/|$)/.test(s)).map((s) => `${rel(path)}: ${s}`),
   );
   expect(offenders).toEqual([]);
+});
+
+test("test support helpers may reach into src directly", () => {
+  const reaching = tests.filter((path) => specifiersOf(path, true).some((s) => /^(\.\.\/)+src(\/|$)/.test(s)));
+  expect(reaching.every((path) => dirname(path) === support)).toBe(true);
 });
 
 test("source files contain no comments", () => {

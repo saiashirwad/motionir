@@ -1,5 +1,5 @@
 import { easing, hex, keys, scene, time, type Binding, type Color, type Driver, type Scope, type Vec } from "motionir";
-import { apart, inside, legible, onStage, readableSize, speedLimit, within } from "motionir/prove";
+import { apart, inside, legible, onStage, readableSize, shown, speedLimit, within } from "motionir/prove";
 import { at, curve, intervals } from "motionir/query";
 import { capabilities } from "motionir/schema";
 import type { Demo } from "./demo.ts";
@@ -164,10 +164,10 @@ export const demo: Demo = {
     const caps = capabilities(launch);
     const turn = curve(launch, refs.logo.pulse, "rotate");
     return [
-      ["stats visible", spans(intervals(launch, (f) => f.visible(refs.statBar.group)))],
+      ["stats visible", spans(intervals(launch, shown(refs.statBar.group)).during)],
       ["hero bounds at 1.0s", box(at(launch, 1).bounds(refs.hero.group))],
       ["logo mark rotation", `${turn.pieces.length} pieces, exact ${turn.exact}`],
-      ["cta visible", spans(intervals(launch, (f) => f.visible(refs.button)))],
+      ["cta visible", spans(intervals(launch, shown(refs.button)).during)],
       ["german headline", String(at(launch, { time: 3, inputs: { locale: "de" } }).node("hero/headline").content)],
       ["capabilities", Object.entries(caps).map(([k, v]) => `${k}=${v}`).join(" ")],
     ];

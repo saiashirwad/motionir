@@ -1,5 +1,5 @@
 import { easing, hex, keys, scene, type Binding, type Color, type Driver, type NodeRef } from "motionir";
-import { apart, inside, legible, onStage, within } from "motionir/prove";
+import { apart, inside, legible, onStage, shown, within } from "motionir/prove";
 import { at, curve, intervals } from "motionir/query";
 import { capabilities } from "motionir/schema";
 import type { Demo } from "./demo.ts";
@@ -96,7 +96,10 @@ export const checkout = scene({ size: [720, 480], duration: 6 }, (s) => {
             offset: [76, 100],
             fontSize: 16,
             weight: 600,
-            fill: promo.match({ applied: themed(green) }, { default: themed(ink) }),
+            fill: theme.match({
+              light: promo.match({ applied: green.light }, { default: ink.light }),
+              dark: promo.match({ applied: green.dark }, { default: ink.dark }),
+            }),
           });
           b.check("Promo row clears the total", apart(couponBg, totalLabel, total));
           b.check("Bag text is legible", legible({ nodes: bagText, background: screenBg }));
@@ -122,7 +125,7 @@ export const checkout = scene({ size: [720, 480], duration: 6 }, (s) => {
           });
           const spinner = p.path("spinner", {
             points: [[0, -9], [6, -7], [9, -1], [8, 5]],
-            offset: [-52, 0],
+            offset: [-58, 0],
             stroke: { color: white, width: 2 },
             rotate: keys(spin, [0, 0], [0.9, 360]),
             visible: screen.is("paying"),
@@ -269,8 +272,8 @@ export const demo: Demo = {
     const turn = curve(checkout, "phone/pay/spinner", "rotate", { inputs: { screen: "paying" } });
     const paying = { inputs: { screen: "paying" } };
     return [
-      ["spinner visible while paying", spans(intervals(checkout, (f) => f.visible("phone/pay/spinner"), paying))],
-      ["spinner visible while shopping", spans(intervals(checkout, (f) => f.visible("phone/pay/spinner")))],
+      ["spinner visible while paying", spans(intervals(checkout, shown("phone/pay/spinner"), paying).during)],
+      ["spinner visible while shopping", spans(intervals(checkout, shown("phone/pay/spinner")).during)],
       ["bag bounds at 1.2s", box(at(checkout, { time: 1.2, inputs: { screen: "bag" } }).bounds(refs.phone.bag))],
       ["pay fill while paying", at(checkout, { time: 1, inputs: { screen: "paying" } }).value(refs.phone.pay, "fill").map((n) => n.toFixed(2)).join(",")],
       ["tooltip on day 2", String(at(checkout, { time: 1, inputs: { day: 2 } }).node(refs.insights.tip.text).content)],

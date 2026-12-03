@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Binding, Event, Node, SceneIR, Scene, Vec } from "motionir";
 import { at, clockPieces, intervals } from "motionir/query";
+import { and, bool, clock, gt, lt, now, opacity, prop, says } from "motionir/prove";
 
 const lit = <T>(value: T): Binding<T> => ({ kind: "const", value });
 const linear = { kind: "linear" } as const;
@@ -261,40 +262,40 @@ describe("clocks", () => {
 
 describe("intervals", () => {
   test("opacity crossing 0.5 is found within 1e-3", () => {
-    const found = intervals(scene, (f) => f.opacity("fade") > 0.5);
+    const found = intervals(scene, gt(opacity("fade"), 0.5)).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 0.5)).toBeLessThan(1e-3);
     expect(found[0]!.to).toBe(5);
   });
 
   test("a window that opens and closes", () => {
-    const found = intervals(scene, (f) => f.clock("s") > 0.5 && f.clock("s") < 1.5);
+    const found = intervals(scene, and(gt(clock("s"), 0.5), lt(clock("s"), 1.5))).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 1.5)).toBeLessThan(1e-3);
     expect(Math.abs(found[0]!.to - 2.5)).toBeLessThan(1e-3);
   });
 
   test("holds from the start and honours until", () => {
-    const found = intervals(scene, (f) => f.time < 2, { until: 3 });
+    const found = intervals(scene, lt(now, 2), { until: 3 }).during;
     expect(found).toHaveLength(1);
     expect(found[0]!.from).toBe(0);
     expect(Math.abs(found[0]!.to - 2)).toBeLessThan(1e-3);
-    expect(intervals(scene, () => false)).toEqual([]);
-    expect(intervals(scene, () => true, { until: 3 })).toEqual([{ from: 0, to: 3 }]);
+    expect(intervals(scene, bool(false)).during).toEqual([]);
+    expect(intervals(scene, bool(true), { until: 3 }).during).toEqual([{ from: 0, to: 3 }]);
   });
 
   test("events and inputs shape the sweep", () => {
     const events: ReadonlyArray<Event> = [{ kind: "choose", at: 1.25, input: "lang", value: "fr" }];
-    const found = intervals(scene, (f) => f.node("label").content === "bonjour", { events });
+    const found = intervals(scene, says("label", "bonjour"), { events }).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 1.25)).toBeLessThan(1e-3);
-    const seeded = intervals(scene, (f) => f.node("label").content === "bonjour", { inputs: { lang: "fr" }, until: 1 });
+    const seeded = intervals(scene, says("label", "bonjour"), { inputs: { lang: "fr" }, until: 1 }).during;
     expect(seeded).toEqual([{ from: 0, to: 1 }]);
   });
 
   test("range-driven keys sweep with set events", () => {
     const events: ReadonlyArray<Event> = [{ kind: "set", at: 2, input: "pos", value: 8 }];
-    const found = intervals(scene, (f) => f.value("ghost", "opacity") > 0.5, { events, inputs: { mode: "on" } });
+    const found = intervals(scene, gt(prop("ghost", "opacity"), 0.5), { events, inputs: { mode: "on" } }).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 2)).toBeLessThan(1e-3);
   });

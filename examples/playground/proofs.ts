@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { at } from "motionir/query";
-import type { CheckSpec, Interval, Outcome, Report, Severity } from "motionir/prove";
+import { violationAt, type Check, type Interval, type Outcome, type Report, type Severity } from "motionir/prove";
 
 export const Tab = Schema.Literals(["proofs", "clocks", "properties"]);
 export type Tab = typeof Tab.Type;
@@ -9,7 +9,7 @@ export type Tab = typeof Tab.Type;
 export const ProofFilter = Schema.Literals(["all", "failed", "passed"]);
 export type ProofFilter = typeof ProofFilter.Type;
 
-export type ProofItem = Outcome & { readonly test: CheckSpec["test"] };
+export type ProofItem = Outcome & { readonly check: Check };
 
 export const seconds = (t: number) => `${t.toFixed(2)}s`;
 
@@ -23,9 +23,9 @@ export const primitives = (value: unknown): ReadonlyArray<readonly [string, numb
 export const severityRank = (item: ProofItem) => (item.status === "pass" ? 2 : item.severity === "warning" ? 1 : 0);
 
 export const proofsOf = (scene: Scene, report: Report): ReadonlyArray<ProofItem> =>
-  report.outcomes.map((outcome, index): ProofItem => ({ ...outcome, test: scene.checks[index]!.spec.test })).toSorted((a, b) => severityRank(a) - severityRank(b));
+  report.outcomes.map((outcome, index): ProofItem => ({ ...outcome, check: scene.checks[index]! })).toSorted((a, b) => severityRank(a) - severityRank(b));
 
-export const failed = (item: ProofItem) => item.status === "fail";
+export const failed = (item: ProofItem) => item.status !== "pass";
 
 export const visibleProofs = (proofs: ReadonlyArray<ProofItem>, filter: ProofFilter): ReadonlyArray<number> =>
   proofs.flatMap((item, index) => (filter === "all" || (filter === "failed") === failed(item) ? [index] : []));
@@ -38,7 +38,7 @@ export const stepIndex = (visible: ReadonlyArray<number>, selected: number | nul
 export const failingNow = (scene: Scene, item: ProofItem, trace: Trace): boolean => {
   if (item.status !== "fail" || item.counterexample === undefined) return false;
   try {
-    return item.test(at(scene, trace)) !== undefined;
+    return violationAt(scene, item.check, trace) !== undefined;
   } catch {
     return false;
   }

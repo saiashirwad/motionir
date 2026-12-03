@@ -16,6 +16,7 @@ const compact = (outcome: Extract<Outcome, { status: "fail" }>): string => {
     `    inputs: ${JSON.stringify(inputs)}`,
     `    events: ${JSON.stringify(events)}`,
     `    during: ${found.during.map(({ from, to }) => `${round(from)}–${round(to)}`).join(", ")}`,
+    `    witness: ${round(found.trace.time)}s, precision ${found.precision}`,
   ];
   return lines.join("\n");
 };
@@ -34,14 +35,22 @@ const elapsed = performance.now() - started;
 
 for (const outcome of report.outcomes) {
   if (outcome.status === "pass") {
-    console.log(`✓ ${outcome.label}`);
+    const scope = outcome.scope === "all" ? "all scenarios" : `bounded${outcome.overlap === undefined ? "" : `, overlap ${outcome.overlap}`}`;
+    console.log(`✓ ${outcome.label} (${outcome.guarantee}, ${scope})`);
     continue;
   }
-  console.log(`✗ ${outcome.label}`);
+  if (outcome.status === "unknown") {
+    console.log(`? ${outcome.label}`);
+    console.log(`  ${outcome.severity}: ${outcome.message}`);
+    continue;
+  }
+  console.log(`✗ ${outcome.label} (${outcome.guarantee})`);
   console.log(`  ${outcome.severity}: ${outcome.message}`);
   console.log(compact(outcome));
 }
-console.log(`proved ${report.outcomes.length} checks in ${Math.round(elapsed)}ms, ok=${report.ok}`);
+const unknown = report.outcomes.filter((outcome) => outcome.status === "unknown").length;
+const bounded = report.outcomes.filter((outcome) => outcome.status === "pass" && outcome.scope === "bounded").length;
+console.log(`checked ${report.outcomes.length} checks in ${Math.round(elapsed)}ms, ok=${report.ok}, proved=${report.proved}, unknown=${unknown}, bounded=${bounded}`);
 
 for (const [label, value] of demo.facts()) console.log(`${label}: ${value}`);
 

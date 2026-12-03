@@ -1,5 +1,5 @@
 import { normalize } from "./evaluate.ts";
-import { frameOf } from "./frame.ts";
+import { frameOf } from "./motion.ts";
 import type { Color } from "./ir.ts";
 import type { FrameInput, Scene } from "./types.ts";
 

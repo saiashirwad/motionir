@@ -5,9 +5,7 @@ import type { Binding, SceneIR } from "./ir.ts";
 export type Scenario = Base;
 
 interface Relations {
-  readonly parents: ReadonlyMap<string, string>;
   readonly breaks: ReadonlyMap<string, ReadonlyArray<number>>;
-  readonly keyed: ReadonlySet<string>;
 }
 
 const tables = new WeakMap<SceneIR, Relations>();
@@ -15,19 +13,12 @@ const tables = new WeakMap<SceneIR, Relations>();
 const bindingsOf = (ir: SceneIR, id: string): ReadonlyArray<Binding<unknown>> =>
   Object.values(own(ir.bindings, id) ?? {}) as ReadonlyArray<Binding<unknown>>;
 
-const hasKeys = (binding: Binding<unknown>): boolean =>
-  binding.kind === "keys" || (binding.kind === "match" && (Object.values(binding.cases).some(hasKeys) || (binding.default !== undefined && hasKeys(binding.default))));
-
 function relationsOf(ir: SceneIR): Relations {
   const found = tables.get(ir);
   if (found !== undefined) return found;
-  const parents = new Map<string, string>();
-  for (const [id, node] of Object.entries(ir.nodes)) if (node.kind === "group") for (const child of node.children) parents.set(child, id);
   const breaks = new Map<string, number[]>();
-  const keyed = new Set<string>();
   const visit = (id: string, binding: Binding<unknown>) => {
     if (binding.kind === "keys") {
-      keyed.add(id);
       breaks.set(binding.clock, [...(breaks.get(binding.clock) ?? []), ...binding.keys.map((key) => key.at)]);
     } else if (binding.kind === "match") {
       for (const inner of Object.values(binding.cases)) visit(id, inner);
@@ -35,17 +26,12 @@ function relationsOf(ir: SceneIR): Relations {
     }
   };
   for (const id of Object.keys(ir.bindings)) for (const binding of bindingsOf(ir, id)) visit(id, binding);
-  const made = { parents, breaks, keyed };
+  const made = { breaks };
   tables.set(ir, made);
   return made;
 }
 
-export function steady(ir: SceneIR, nodes: Iterable<string>): boolean {
-  const { keyed } = relationsOf(ir);
-  return !Array.from(nodes).some((id) => keyed.has(id));
-}
-
-function rangeDriver(ir: SceneIR, id: string): string | undefined {
+export function rangeDriver(ir: SceneIR, id: string): string | undefined {
   let current = id;
   for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
     if (own(ir.inputs, current)?.kind === "range") return current;
@@ -56,7 +42,7 @@ function rangeDriver(ir: SceneIR, id: string): string | undefined {
   return undefined;
 }
 
-function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<string>): void {
+export function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<string>): void {
   switch (binding.kind) {
     case "const":
       return;
@@ -72,26 +58,6 @@ function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<string>): 
   }
 }
 
-function ancestry(ir: SceneIR, id: string, into: Set<string>): void {
-  const { parents } = relationsOf(ir);
-  for (let up: string | undefined = id; up !== undefined; up = parents.get(up)) into.add(up);
-}
-
-function descent(ir: SceneIR, id: string, into: Set<string>): void {
-  into.add(id);
-  const found = own(ir.nodes, id);
-  if (found?.kind === "group") found.children.forEach((child) => descent(ir, child, into));
-}
-
-export function dependencies(ir: SceneIR, nodes: Iterable<string>, direct: Iterable<string>, seeds: Iterable<string>): ReadonlySet<string> {
-  const closure = new Set<string>();
-  for (const id of nodes) if (own(ir.nodes, id) !== undefined) ancestry(ir, id, closure);
-  for (const id of seeds) if (own(ir.nodes, id) !== undefined) descent(ir, id, closure);
-  const found = new Set<string>(direct);
-  for (const id of closure) for (const binding of bindingsOf(ir, id)) referenced(ir, binding, found);
-  return found;
-}
-
 const unique = <T>(values: ReadonlyArray<T>): ReadonlyArray<T> => [...new Set(values)];
 
 function settledOptions(ir: SceneIR, id: string): ReadonlyArray<string | number> {
@@ -102,7 +68,7 @@ function settledOptions(ir: SceneIR, id: string): ReadonlyArray<string | number>
   return unique([input.initial, input.min, input.max, ...inside]);
 }
 
-export const initialOf = (ir: SceneIR, id: string): string | number | undefined => own(ir.inputs, id)?.initial;
+const initialOf = (ir: SceneIR, id: string): string | number | undefined => own(ir.inputs, id)?.initial;
 
 const differing = (ir: SceneIR, inputs: Readonly<Record<string, string | number>>): number =>
   Object.entries(inputs).filter(([id, value]) => initialOf(ir, id) !== value).length;

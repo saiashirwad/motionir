@@ -489,297 +489,297 @@
     },
     "phone/pay": {
       "file": "examples/checkout.ts",
-      "line": 108,
+      "line": 111,
       "column": 21
     },
     "phone/pay/bg": {
       "file": "examples/checkout.ts",
-      "line": 111,
+      "line": 114,
       "column": 24
     },
     "phone/pay/label": {
       "file": "examples/checkout.ts",
-      "line": 116,
+      "line": 119,
       "column": 27
     },
     "phone/pay/spinner": {
       "file": "examples/checkout.ts",
-      "line": 123,
+      "line": 126,
       "column": 29
     },
     "phone/declined": {
       "file": "examples/checkout.ts",
-      "line": 140,
+      "line": 143,
       "column": 26
     },
     "phone/declined/bg": {
       "file": "examples/checkout.ts",
-      "line": 143,
+      "line": 146,
       "column": 24
     },
     "phone/declined/title": {
       "file": "examples/checkout.ts",
-      "line": 149,
+      "line": 152,
       "column": 27
     },
     "phone/declined/hint": {
       "file": "examples/checkout.ts",
-      "line": 156,
+      "line": 159,
       "column": 26
     },
     "phone/success": {
       "file": "examples/checkout.ts",
-      "line": 172,
+      "line": 175,
       "column": 25
     },
     "phone/success/badge": {
       "file": "examples/checkout.ts",
-      "line": 175,
+      "line": 178,
       "column": 13
     },
     "phone/success/check": {
       "file": "examples/checkout.ts",
-      "line": 176,
+      "line": 179,
       "column": 13
     },
     "phone/success/thanks": {
       "file": "examples/checkout.ts",
-      "line": 177,
+      "line": 180,
       "column": 28
     },
     "phone/success/order": {
       "file": "examples/checkout.ts",
-      "line": 178,
+      "line": 181,
       "column": 27
     },
     "phone/success/confetti": {
       "file": "examples/checkout.ts",
-      "line": 179,
+      "line": 182,
       "column": 30
     },
     "phone/success/confetti/bit0": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit1": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit2": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit3": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit4": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit5": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit6": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit7": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit8": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit9": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit10": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit11": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit12": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "phone/success/confetti/bit13": {
       "file": "examples/checkout.ts",
-      "line": 183,
+      "line": 186,
       "column": 17
     },
     "insights": {
       "file": "examples/checkout.ts",
-      "line": 206,
+      "line": 209,
       "column": 22
     },
     "insights/panel": {
       "file": "examples/checkout.ts",
-      "line": 209,
+      "line": 212,
       "column": 23
     },
     "insights/title": {
       "file": "examples/checkout.ts",
-      "line": 211,
+      "line": 214,
       "column": 11
     },
     "insights/total": {
       "file": "examples/checkout.ts",
-      "line": 212,
+      "line": 215,
       "column": 11
     },
     "insights/delta": {
       "file": "examples/checkout.ts",
-      "line": 213,
+      "line": 216,
       "column": 11
     },
     "insights/highlight": {
       "file": "examples/checkout.ts",
-      "line": 215,
+      "line": 218,
       "column": 27
     },
     "insights/bar0": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar0/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar0/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/bar1": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar1/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar1/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/bar2": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar2/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar2/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/bar3": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar3/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar3/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/bar4": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar4/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar4/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/bar5": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar5/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar5/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/bar6": {
       "file": "examples/checkout.ts",
-      "line": 221,
+      "line": 224,
       "column": 28
     },
     "insights/bar6/column": {
       "file": "examples/checkout.ts",
-      "line": 224,
+      "line": 227,
       "column": 28
     },
     "insights/bar6/day": {
       "file": "examples/checkout.ts",
-      "line": 230,
+      "line": 233,
       "column": 24
     },
     "insights/average": {
       "file": "examples/checkout.ts",
-      "line": 234,
+      "line": 237,
       "column": 9
     },
     "insights/tooltip": {
       "file": "examples/checkout.ts",
-      "line": 235,
+      "line": 238,
       "column": 21
     },
     "insights/tooltip/bg": {
       "file": "examples/checkout.ts",
-      "line": 238,
+      "line": 241,
       "column": 24
     },
     "insights/tooltip/text": {
       "file": "examples/checkout.ts",
-      "line": 239,
+      "line": 242,
       "column": 26
     }
   },

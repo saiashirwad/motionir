@@ -1,5 +1,5 @@
-import { horizon, moments, type Base } from "./evaluate.ts";
-import { frameOf } from "./frame.ts";
+import type { Base } from "./evaluate.ts";
+import { motionOf } from "./motion.ts";
 import type { Frame, Interval } from "./types.ts";
 import type { SceneIR } from "./ir.ts";
 
@@ -7,13 +7,13 @@ const subdivisions = 8;
 const precision = 1e-4;
 
 export function sweep(ir: SceneIR, base: Base, holds: (frame: Frame) => boolean, until?: number): ReadonlyArray<Interval> {
-  const end = until ?? horizon(ir, base.events);
-  const marks = moments(ir, base, end);
+  const timeline = motionOf(ir).timeline(base, until);
+  const marks = timeline.moments();
   const times = marks.flatMap((mark, i) => {
     const next = marks[i + 1];
     return next === undefined ? [mark] : Array.from({ length: subdivisions }, (_, k) => mark + ((next - mark) * k) / subdivisions);
   });
-  const at = (time: number) => holds(frameOf(ir, { ...base, time }));
+  const at = (time: number) => holds(timeline.frame(time));
   const truth = times.map(at);
   const edge = (from: number, to: number, before: boolean) => {
     let low = from;

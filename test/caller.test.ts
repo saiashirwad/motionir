@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { easing, hex, keys, scene, type ChoiceRef, type ClockRef, type Color, type Scope } from "motionir";
 import { draw } from "motionir/canvas";
-import { always, apart, inside, legible, onStage, prove, within } from "motionir/prove";
+import { always, apart, iff, inside, is, legible, onStage, prove, shown, within } from "motionir/prove";
 import { at, curve, intervals } from "motionir/query";
 import { capabilities, decodeScene } from "motionir/schema";
 
@@ -82,7 +82,7 @@ export const checkout = scene({ size: [480, 420], duration: 4 }, (s) => {
 
     g.check("Rows stay apart", apart(items[0]!.group, items[1]!.group, items[2]!.group));
     g.check("Spinner turns in bounds", within(spinner, "rotate", [0, 360]));
-    g.check("Spinner only shows while paying", always((f) => f.visible(spinner) === (f.input(screen) === "paying")));
+    g.check("Spinner only shows while paying", always(iff(shown(spinner), is(screen, "paying"))));
 
     return { group: g.node, items, spinner };
   }, { offset: [240, 210], opacity: keys(intro, [0, 0], [0.4, 1]) });
@@ -96,7 +96,7 @@ export const checkout = scene({ size: [480, 420], duration: 4 }, (s) => {
 test("owner caller example", () => {
   const report = prove(checkout);
   const frame = at(checkout, { time: 1.2, inputs: { screen: "paying", theme: "dark", locale: "ja", tip: 15 } });
-  const spans = intervals(checkout, (f) => f.visible(checkout.refs.sheet.spinner), { inputs: { screen: "paying" } });
+  const spans = intervals(checkout, shown(checkout.refs.sheet.spinner), { inputs: { screen: "paying" } }).during;
   const caps = capabilities(checkout);
   const decoded = decodeScene(JSON.parse(JSON.stringify(checkout.ir)));
   expect(report.outcomes.length).toBeGreaterThan(0);
