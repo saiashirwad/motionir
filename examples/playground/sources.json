@@ -1,0 +1,1183 @@
+{
+  "launch": {
+    "intro": {
+      "file": "examples/launch.ts",
+      "line": 75,
+      "column": 24
+    },
+    "subtitle": {
+      "file": "examples/launch.ts",
+      "line": 76,
+      "column": 27
+    },
+    "features.0": {
+      "file": "examples/launch.ts",
+      "line": 77,
+      "column": 35
+    },
+    "features.1": {
+      "file": "examples/launch.ts",
+      "line": 77,
+      "column": 35
+    },
+    "features.2": {
+      "file": "examples/launch.ts",
+      "line": 77,
+      "column": 35
+    },
+    "features.3": {
+      "file": "examples/launch.ts",
+      "line": 77,
+      "column": 35
+    },
+    "stats": {
+      "file": "examples/launch.ts",
+      "line": 78,
+      "column": 24
+    },
+    "cta": {
+      "file": "examples/launch.ts",
+      "line": 79,
+      "column": 22
+    },
+    "glow": {
+      "file": "examples/launch.ts",
+      "line": 80,
+      "column": 23
+    },
+    "locale": {
+      "file": "examples/launch.ts",
+      "line": 81,
+      "column": 25
+    },
+    "theme": {
+      "file": "examples/launch.ts",
+      "line": 82,
+      "column": 24
+    },
+    "backdrop": {
+      "file": "examples/launch.ts",
+      "line": 84,
+      "column": 10
+    },
+    "safe-area": {
+      "file": "examples/launch.ts",
+      "line": 85,
+      "column": 10
+    },
+    "mark": {
+      "file": "examples/launch.ts",
+      "line": 90,
+      "column": 14
+    },
+    "pulse-line": {
+      "file": "examples/launch.ts",
+      "line": 91,
+      "column": 14
+    },
+    "wordmark": {
+      "file": "examples/launch.ts",
+      "line": 92,
+      "column": 14
+    },
+    "logo": {
+      "file": "examples/launch.ts",
+      "line": 87,
+      "column": 10
+    },
+    "hero-card": {
+      "file": "examples/launch.ts",
+      "line": 100,
+      "column": 14
+    },
+    "headline.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "headline.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "headline.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "headline.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "sub.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "sub.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "sub.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "sub.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "lede": {
+      "file": "examples/launch.ts",
+      "line": 104,
+      "column": 14
+    },
+    "hero": {
+      "file": "examples/launch.ts",
+      "line": 97,
+      "column": 10
+    },
+    "f0.panel": {
+      "file": "examples/launch.ts",
+      "line": 65,
+      "column": 14
+    },
+    "f0.icon": {
+      "file": "examples/launch.ts",
+      "line": 66,
+      "column": 14
+    },
+    "f0.title.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f0.title.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f0.title.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f0.title.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f0.body.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f0.body.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f0.body.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f0.body.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f0.card": {
+      "file": "examples/launch.ts",
+      "line": 62,
+      "column": 10
+    },
+    "f1.panel": {
+      "file": "examples/launch.ts",
+      "line": 65,
+      "column": 14
+    },
+    "f1.icon": {
+      "file": "examples/launch.ts",
+      "line": 66,
+      "column": 14
+    },
+    "f1.title.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f1.title.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f1.title.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f1.title.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f1.body.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f1.body.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f1.body.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f1.body.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f1.card": {
+      "file": "examples/launch.ts",
+      "line": 62,
+      "column": 10
+    },
+    "f2.panel": {
+      "file": "examples/launch.ts",
+      "line": 65,
+      "column": 14
+    },
+    "f2.icon": {
+      "file": "examples/launch.ts",
+      "line": 66,
+      "column": 14
+    },
+    "f2.title.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f2.title.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f2.title.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f2.title.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f2.body.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f2.body.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f2.body.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f2.body.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f2.card": {
+      "file": "examples/launch.ts",
+      "line": 62,
+      "column": 10
+    },
+    "f3.panel": {
+      "file": "examples/launch.ts",
+      "line": 65,
+      "column": 14
+    },
+    "f3.icon": {
+      "file": "examples/launch.ts",
+      "line": 66,
+      "column": 14
+    },
+    "f3.title.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f3.title.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f3.title.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f3.title.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f3.body.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f3.body.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f3.body.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "f3.body.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "f3.card": {
+      "file": "examples/launch.ts",
+      "line": 62,
+      "column": 10
+    },
+    "stats-bg": {
+      "file": "examples/launch.ts",
+      "line": 129,
+      "column": 14
+    },
+    "stats-number": {
+      "file": "examples/launch.ts",
+      "line": 130,
+      "column": 14
+    },
+    "stats-note": {
+      "file": "examples/launch.ts",
+      "line": 131,
+      "column": 14
+    },
+    "cta-bg": {
+      "file": "examples/launch.ts",
+      "line": 139,
+      "column": 14
+    },
+    "cta-label.en": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "cta-label.de": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "cta-label.ja": {
+      "file": "examples/launch.ts",
+      "line": 48,
+      "column": 16
+    },
+    "cta-label.text": {
+      "file": "examples/launch.ts",
+      "line": 44,
+      "column": 10
+    },
+    "url": {
+      "file": "examples/launch.ts",
+      "line": 143,
+      "column": 14
+    },
+    "caption-bar": {
+      "file": "examples/launch.ts",
+      "line": 151,
+      "column": 14
+    },
+    "line0": {
+      "file": "examples/launch.ts",
+      "line": 159,
+      "column": 16
+    },
+    "line1": {
+      "file": "examples/launch.ts",
+      "line": 159,
+      "column": 16
+    },
+    "line2": {
+      "file": "examples/launch.ts",
+      "line": 159,
+      "column": 16
+    },
+    "line3": {
+      "file": "examples/launch.ts",
+      "line": 159,
+      "column": 16
+    },
+    "captions": {
+      "file": "examples/launch.ts",
+      "line": 148,
+      "column": 10
+    },
+    "stage": {
+      "file": "examples/launch.ts",
+      "line": 74,
+      "column": 15
+    }
+  },
+  "checkout": {
+    "intro": {
+      "file": "examples/checkout.ts",
+      "line": 83,
+      "column": 24
+    },
+    "items.0": {
+      "file": "examples/checkout.ts",
+      "line": 84,
+      "column": 24
+    },
+    "items.1": {
+      "file": "examples/checkout.ts",
+      "line": 84,
+      "column": 24
+    },
+    "items.2": {
+      "file": "examples/checkout.ts",
+      "line": 84,
+      "column": 24
+    },
+    "bars.0": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "bars.1": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "bars.2": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "bars.3": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "bars.4": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "bars.5": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "bars.6": {
+      "file": "examples/checkout.ts",
+      "line": 85,
+      "column": 23
+    },
+    "spin": {
+      "file": "examples/checkout.ts",
+      "line": 86,
+      "column": 23
+    },
+    "burst": {
+      "file": "examples/checkout.ts",
+      "line": 87,
+      "column": 24
+    },
+    "screen": {
+      "file": "examples/checkout.ts",
+      "line": 88,
+      "column": 25
+    },
+    "promo": {
+      "file": "examples/checkout.ts",
+      "line": 89,
+      "column": 24
+    },
+    "day": {
+      "file": "examples/checkout.ts",
+      "line": 90,
+      "column": 22
+    },
+    "backdrop": {
+      "file": "examples/checkout.ts",
+      "line": 92,
+      "column": 10
+    },
+    "device": {
+      "file": "examples/checkout.ts",
+      "line": 97,
+      "column": 14
+    },
+    "display": {
+      "file": "examples/checkout.ts",
+      "line": 98,
+      "column": 14
+    },
+    "clock": {
+      "file": "examples/checkout.ts",
+      "line": 99,
+      "column": 14
+    },
+    "bag-title": {
+      "file": "examples/checkout.ts",
+      "line": 104,
+      "column": 18
+    },
+    "shoes.thumb": {
+      "file": "examples/checkout.ts",
+      "line": 46,
+      "column": 14
+    },
+    "shoes.name": {
+      "file": "examples/checkout.ts",
+      "line": 47,
+      "column": 14
+    },
+    "shoes.qty": {
+      "file": "examples/checkout.ts",
+      "line": 48,
+      "column": 14
+    },
+    "shoes.price": {
+      "file": "examples/checkout.ts",
+      "line": 49,
+      "column": 14
+    },
+    "shoes.item": {
+      "file": "examples/checkout.ts",
+      "line": 43,
+      "column": 10
+    },
+    "cap.thumb": {
+      "file": "examples/checkout.ts",
+      "line": 46,
+      "column": 14
+    },
+    "cap.name": {
+      "file": "examples/checkout.ts",
+      "line": 47,
+      "column": 14
+    },
+    "cap.qty": {
+      "file": "examples/checkout.ts",
+      "line": 48,
+      "column": 14
+    },
+    "cap.price": {
+      "file": "examples/checkout.ts",
+      "line": 49,
+      "column": 14
+    },
+    "cap.item": {
+      "file": "examples/checkout.ts",
+      "line": 43,
+      "column": 10
+    },
+    "bottle.thumb": {
+      "file": "examples/checkout.ts",
+      "line": 46,
+      "column": 14
+    },
+    "bottle.name": {
+      "file": "examples/checkout.ts",
+      "line": 47,
+      "column": 14
+    },
+    "bottle.qty": {
+      "file": "examples/checkout.ts",
+      "line": 48,
+      "column": 14
+    },
+    "bottle.price": {
+      "file": "examples/checkout.ts",
+      "line": 49,
+      "column": 14
+    },
+    "bottle.item": {
+      "file": "examples/checkout.ts",
+      "line": 43,
+      "column": 10
+    },
+    "divider": {
+      "file": "examples/checkout.ts",
+      "line": 109,
+      "column": 18
+    },
+    "promo-bg": {
+      "file": "examples/checkout.ts",
+      "line": 113,
+      "column": 22
+    },
+    "promo-text": {
+      "file": "examples/checkout.ts",
+      "line": 114,
+      "column": 22
+    },
+    "total-label": {
+      "file": "examples/checkout.ts",
+      "line": 118,
+      "column": 18
+    },
+    "total-full": {
+      "file": "examples/checkout.ts",
+      "line": 119,
+      "column": 18
+    },
+    "total-promo": {
+      "file": "examples/checkout.ts",
+      "line": 120,
+      "column": 18
+    },
+    "pay-bg": {
+      "file": "examples/checkout.ts",
+      "line": 124,
+      "column": 22
+    },
+    "pay-label": {
+      "file": "examples/checkout.ts",
+      "line": 125,
+      "column": 22
+    },
+    "pay-spinner": {
+      "file": "examples/checkout.ts",
+      "line": 126,
+      "column": 22
+    },
+    "pay": {
+      "file": "examples/checkout.ts",
+      "line": 121,
+      "column": 18
+    },
+    "declined-bg": {
+      "file": "examples/checkout.ts",
+      "line": 137,
+      "column": 22
+    },
+    "declined-text": {
+      "file": "examples/checkout.ts",
+      "line": 138,
+      "column": 22
+    },
+    "declined-hint": {
+      "file": "examples/checkout.ts",
+      "line": 139,
+      "column": 22
+    },
+    "declined": {
+      "file": "examples/checkout.ts",
+      "line": 134,
+      "column": 18
+    },
+    "bag": {
+      "file": "examples/checkout.ts",
+      "line": 101,
+      "column": 14
+    },
+    "check-bg": {
+      "file": "examples/checkout.ts",
+      "line": 150,
+      "column": 18
+    },
+    "check": {
+      "file": "examples/checkout.ts",
+      "line": 151,
+      "column": 18
+    },
+    "thanks": {
+      "file": "examples/checkout.ts",
+      "line": 152,
+      "column": 18
+    },
+    "order": {
+      "file": "examples/checkout.ts",
+      "line": 153,
+      "column": 18
+    },
+    "bit0.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit1.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit2.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit3.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit4.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit5.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit6.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit7.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit8.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit9.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit10.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit11.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit12.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "bit13.bit": {
+      "file": "examples/checkout.ts",
+      "line": 60,
+      "column": 10
+    },
+    "confetti": {
+      "file": "examples/checkout.ts",
+      "line": 154,
+      "column": 18
+    },
+    "success": {
+      "file": "examples/checkout.ts",
+      "line": 147,
+      "column": 14
+    },
+    "phone": {
+      "file": "examples/checkout.ts",
+      "line": 94,
+      "column": 10
+    },
+    "panel": {
+      "file": "examples/checkout.ts",
+      "line": 167,
+      "column": 14
+    },
+    "insights-title": {
+      "file": "examples/checkout.ts",
+      "line": 168,
+      "column": 14
+    },
+    "insights-total": {
+      "file": "examples/checkout.ts",
+      "line": 169,
+      "column": 14
+    },
+    "insights-delta": {
+      "file": "examples/checkout.ts",
+      "line": 170,
+      "column": 14
+    },
+    "highlight": {
+      "file": "examples/checkout.ts",
+      "line": 171,
+      "column": 14
+    },
+    "bar0.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar0.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "bar1.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar1.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "bar2.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar2.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "bar3.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar3.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "bar4.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar4.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "bar5.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar5.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "bar6.column": {
+      "file": "examples/checkout.ts",
+      "line": 73,
+      "column": 10
+    },
+    "bar6.day": {
+      "file": "examples/checkout.ts",
+      "line": 79,
+      "column": 10
+    },
+    "average": {
+      "file": "examples/checkout.ts",
+      "line": 179,
+      "column": 14
+    },
+    "tooltip-bg": {
+      "file": "examples/checkout.ts",
+      "line": 183,
+      "column": 18
+    },
+    "tooltip-text": {
+      "file": "examples/checkout.ts",
+      "line": 184,
+      "column": 18
+    },
+    "tooltip": {
+      "file": "examples/checkout.ts",
+      "line": 180,
+      "column": 14
+    },
+    "insights": {
+      "file": "examples/checkout.ts",
+      "line": 164,
+      "column": 10
+    },
+    "stage": {
+      "file": "examples/checkout.ts",
+      "line": 82,
+      "column": 15
+    }
+  },
+  "deploy": {
+    "intro": {
+      "file": "examples/deploy.ts",
+      "line": 68,
+      "column": 24
+    },
+    "progress": {
+      "file": "examples/deploy.ts",
+      "line": 69,
+      "column": 27
+    },
+    "toast-in": {
+      "file": "examples/deploy.ts",
+      "line": 70,
+      "column": 26
+    },
+    "reveal.0": {
+      "file": "examples/deploy.ts",
+      "line": 71,
+      "column": 48
+    },
+    "reveal.1": {
+      "file": "examples/deploy.ts",
+      "line": 71,
+      "column": 48
+    },
+    "reveal.2": {
+      "file": "examples/deploy.ts",
+      "line": 71,
+      "column": 48
+    },
+    "reveal.3": {
+      "file": "examples/deploy.ts",
+      "line": 71,
+      "column": 48
+    },
+    "spin": {
+      "file": "examples/deploy.ts",
+      "line": 72,
+      "column": 23
+    },
+    "outcome": {
+      "file": "examples/deploy.ts",
+      "line": 73,
+      "column": 26
+    },
+    "env": {
+      "file": "examples/deploy.ts",
+      "line": 74,
+      "column": 22
+    },
+    "zoom": {
+      "file": "examples/deploy.ts",
+      "line": 75,
+      "column": 23
+    },
+    "backdrop": {
+      "file": "examples/deploy.ts",
+      "line": 77,
+      "column": 10
+    },
+    "title": {
+      "file": "examples/deploy.ts",
+      "line": 79,
+      "column": 10
+    },
+    "chip": {
+      "file": "examples/deploy.ts",
+      "line": 83,
+      "column": 14
+    },
+    "preview-label": {
+      "file": "examples/deploy.ts",
+      "line": 84,
+      "column": 14
+    },
+    "production-label": {
+      "file": "examples/deploy.ts",
+      "line": 85,
+      "column": 14
+    },
+    "rail": {
+      "file": "examples/deploy.ts",
+      "line": 93,
+      "column": 14
+    },
+    "bar": {
+      "file": "examples/deploy.ts",
+      "line": 94,
+      "column": 14
+    },
+    "install.dot": {
+      "file": "examples/deploy.ts",
+      "line": 54,
+      "column": 14
+    },
+    "install.spinner": {
+      "file": "examples/deploy.ts",
+      "line": 56,
+      "column": 14
+    },
+    "install.label": {
+      "file": "examples/deploy.ts",
+      "line": 61,
+      "column": 14
+    },
+    "install.step": {
+      "file": "examples/deploy.ts",
+      "line": 51,
+      "column": 10
+    },
+    "build.dot": {
+      "file": "examples/deploy.ts",
+      "line": 54,
+      "column": 14
+    },
+    "build.spinner": {
+      "file": "examples/deploy.ts",
+      "line": 56,
+      "column": 14
+    },
+    "build.label": {
+      "file": "examples/deploy.ts",
+      "line": 61,
+      "column": 14
+    },
+    "build.step": {
+      "file": "examples/deploy.ts",
+      "line": 51,
+      "column": 10
+    },
+    "test.dot": {
+      "file": "examples/deploy.ts",
+      "line": 54,
+      "column": 14
+    },
+    "test.failed": {
+      "file": "examples/deploy.ts",
+      "line": 55,
+      "column": 27
+    },
+    "test.spinner": {
+      "file": "examples/deploy.ts",
+      "line": 56,
+      "column": 14
+    },
+    "test.label": {
+      "file": "examples/deploy.ts",
+      "line": 61,
+      "column": 14
+    },
+    "test.step": {
+      "file": "examples/deploy.ts",
+      "line": 51,
+      "column": 10
+    },
+    "deploy.dot": {
+      "file": "examples/deploy.ts",
+      "line": 54,
+      "column": 14
+    },
+    "deploy.spinner": {
+      "file": "examples/deploy.ts",
+      "line": 56,
+      "column": 14
+    },
+    "deploy.label": {
+      "file": "examples/deploy.ts",
+      "line": 61,
+      "column": 14
+    },
+    "deploy.step": {
+      "file": "examples/deploy.ts",
+      "line": 51,
+      "column": 10
+    },
+    "banner-bg": {
+      "file": "examples/deploy.ts",
+      "line": 102,
+      "column": 18
+    },
+    "banner-text": {
+      "file": "examples/deploy.ts",
+      "line": 103,
+      "column": 18
+    },
+    "banner": {
+      "file": "examples/deploy.ts",
+      "line": 99,
+      "column": 14
+    },
+    "pipeline": {
+      "file": "examples/deploy.ts",
+      "line": 90,
+      "column": 10
+    },
+    "screenshot": {
+      "file": "examples/deploy.ts",
+      "line": 114,
+      "column": 14
+    },
+    "frame": {
+      "file": "examples/deploy.ts",
+      "line": 115,
+      "column": 14
+    },
+    "badge-bg": {
+      "file": "examples/deploy.ts",
+      "line": 119,
+      "column": 18
+    },
+    "badge-text": {
+      "file": "examples/deploy.ts",
+      "line": 120,
+      "column": 18
+    },
+    "badge": {
+      "file": "examples/deploy.ts",
+      "line": 116,
+      "column": 14
+    },
+    "preview": {
+      "file": "examples/deploy.ts",
+      "line": 111,
+      "column": 10
+    },
+    "logs": {
+      "file": "examples/deploy.ts",
+      "line": 127,
+      "column": 10
+    },
+    "toast-bg": {
+      "file": "examples/deploy.ts",
+      "line": 132,
+      "column": 14
+    },
+    "toast-text": {
+      "file": "examples/deploy.ts",
+      "line": 133,
+      "column": 14
+    },
+    "toast": {
+      "file": "examples/deploy.ts",
+      "line": 129,
+      "column": 10
+    },
+    "stage": {
+      "file": "examples/deploy.ts",
+      "line": 67,
+      "column": 15
+    }
+  }
+}
