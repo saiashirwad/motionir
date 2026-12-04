@@ -46,7 +46,7 @@ export const panelBar = (h: H, model: Model, context: Context) => {
     ["clocks", counts.clocks],
     ["properties", counts.properties],
   ];
-  const failed = context.proofs.filter((item) => item.kind !== "pass").length;
+  const failed = context.proofs.filter((item) => item.status === "fail").length;
   const filterCounts: ReadonlyArray<readonly [ProofFilter, number]> = [
     ["all", context.proofs.length],
     ["failed", failed],

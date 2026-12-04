@@ -1,20 +1,20 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { ClockId, Event, Id, InputId, Property, Trace } from "../../../src/model.ts";
+import { Event, Inputs, Property, Trace } from "../trace.ts";
 import { ProofFilter, Tab } from "../proofs.ts";
 
 export const Control = Schema.Literals(["button", "field"]);
 export type Control = typeof Control.Type;
 
 export const ValueTarget = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("property"), node: Id, property: Property }),
-  Schema.Struct({ kind: Schema.Literal("clock"), clock: ClockId }),
+  Schema.Struct({ kind: Schema.Literal("property"), node: Schema.String, property: Property }),
+  Schema.Struct({ kind: Schema.Literal("clock"), clock: Schema.String }),
 ]);
 export type ValueTarget = typeof ValueTarget.Type;
 
 export const Message = UiSchema.TaggedEnum({
   Ticked: { time: Schema.Finite },
-  Moved: { time: Schema.Finite, playing: Schema.Boolean, events: Schema.Array(Event) },
+  Moved: { time: Schema.Finite, playing: Schema.Boolean, inputs: Inputs, events: Schema.Array(Event) },
   PressedToggle: {},
   PressedRestart: {},
   Scrubbed: { time: Schema.Finite },
@@ -26,18 +26,18 @@ export const Message = UiSchema.TaggedEnum({
   Stepped: { by: Schema.Literals(["previous", "next"]) },
   SelectedProof: { index: Schema.NullOr(Schema.Finite) },
   HoveredProof: { index: Schema.NullOr(Schema.Finite) },
-  PointedNode: { node: Schema.NullOr(Id) },
-  PickedChoice: { input: InputId, value: Schema.String },
-  QueriedChoice: { input: InputId, query: Schema.String },
-  SetRange: { input: InputId, value: Schema.Finite },
-  SelectOpened: { input: InputId },
+  PointedNode: { node: Schema.NullOr(Schema.String) },
+  PickedChoice: { input: Schema.String, value: Schema.String },
+  QueriedChoice: { input: Schema.String, query: Schema.String },
+  SetRange: { input: Schema.String, value: Schema.Finite },
+  SelectOpened: { input: Schema.String },
   SelectClosed: {},
   FocusedValue: { target: ValueTarget },
   ClosedValue: {},
   PressedCopyPath: {},
   FocusedControl: { control: Control },
   BlurredControl: {},
-  FocusedNode: { node: Id },
+  FocusedNode: { node: Schema.String },
   ExpandedNodes: {},
   Replayed: { trace: Trace },
   PressedCopy: {},

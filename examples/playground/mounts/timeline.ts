@@ -1,14 +1,15 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { ClockId, Event, Id, Property } from "../../../src/model.ts";
-import { createTimeline, type TimelineMode } from "../../../src/timeline.ts";
-import type { Checked } from "../../../src/validate.ts";
+import type { Scene } from "motionir";
+import { createTimeline, type TimelineMode } from "../timeline.ts";
+import { Event, Inputs, Property } from "../trace.ts";
 import { palette } from "./palette.ts";
 
 export const TimelineArgs = Schema.Struct({
   time: Schema.Finite,
+  inputs: Inputs,
   events: Schema.Array(Event),
-  focused: Schema.Array(Id),
+  focused: Schema.Array(Schema.String),
   active: Schema.Boolean,
   restarts: Schema.Finite,
   reveal: Schema.Finite,
@@ -17,8 +18,8 @@ export type TimelineArgs = typeof TimelineArgs.Type;
 
 export const TimelinePick = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("scrub"), time: Schema.Finite }),
-  Schema.Struct({ kind: Schema.Literal("property"), node: Id, property: Property }),
-  Schema.Struct({ kind: Schema.Literal("clock"), clock: ClockId }),
+  Schema.Struct({ kind: Schema.Literal("property"), node: Schema.String, property: Property }),
+  Schema.Struct({ kind: Schema.Literal("clock"), clock: Schema.String }),
 ]);
 export type TimelinePick = typeof TimelinePick.Type;
 
@@ -31,7 +32,7 @@ const elementsOf = (panel: HTMLElement) => {
   return { ruler, rows, scroller, spacer };
 };
 
-export const timeline = (scene: Checked, mode: TimelineMode) =>
+export const timeline = (scene: Scene, mode: TimelineMode) =>
   Mount.makeStream(
     "Timeline",
     { args: TimelineArgs },
@@ -41,7 +42,7 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
           const { ruler, rows, scroller, spacer } = elementsOf(panel);
           const instance = createTimeline(ruler, rows, scene, mode, palette(), scroller.clientWidth, scroller.clientHeight);
           spacer.style.height = `${instance.height}px`;
-          let latest = { time: args.time, events: args.events };
+          let latest = { time: args.time, inputs: args.inputs, events: args.events };
           let width = scroller.clientWidth;
           let height = scroller.clientHeight;
           let restarts = args.restarts;
@@ -122,7 +123,7 @@ export const timeline = (scene: Checked, mode: TimelineMode) =>
           );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
-              latest = { time: next.time, events: next.events };
+              latest = { time: next.time, inputs: next.inputs, events: next.events };
               if (next.restarts !== restarts) {
                 restarts = next.restarts;
                 instance.reset();

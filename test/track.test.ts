@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test";
+import type { Property, Values } from "motionir";
+import { at } from "motionir/query";
+import { arbitrary, random } from "./support/arbitrary.ts";
+import { lin, motionOf } from "./support/internal.ts";
+import { clockTime, horizon, referenceFrame, valueOf, type Env } from "./support/reference.ts";
+
+const properties: ReadonlyArray<Property> = ["offset", "rotate", "scale", "opacity", "size", "fill", "radius", "strokeWidth", "strokeColor", "visible", "content"];
+
+const parts = (value: unknown): ReadonlyArray<number> => (typeof value === "number" ? [value] : (value as ReadonlyArray<number>));
+
+const close = (a: unknown, b: unknown, tolerance = 1e-9): boolean => {
+  if (typeof a === "boolean" || typeof a === "string") return a === b;
+  const [x, y] = [parts(a), parts(b)];
+  return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]!) <= tolerance * Math.max(1, Math.abs(v)));
+};
+
+const seeds = Array.from({ length: 120 }, (_, i) => i + 1);
+
+describe("tracks reproduce the reference evaluator", () => {
+  test("Track.at matches valueOf at random times, knots and near knots", () => {
+    const mismatches: string[] = [];
+    for (const seed of seeds) {
+      const { ir, bases } = arbitrary(seed);
+      const r = random(seed * 7919);
+      for (const base of bases) {
+        const timeline = motionOf(ir).timeline(base);
+        const until = timeline.until;
+        const env: Env = { ir, trace: { ...base, time: until } };
+        for (const id of Object.keys(ir.nodes)) {
+          for (const property of properties) {
+            const track = timeline.track(id, property);
+            const knots = Array.from(track.knots).filter((k) => Number.isFinite(k) && k <= until);
+            const times = [0, until, ...Array.from({ length: 24 }, () => r.between(-0.5, until)), ...knots, ...knots.flatMap((k) => [k - 1e-7, k + 1e-7])];
+            for (const t of times) {
+              if (t > until) continue;
+              const want = valueOf(env, id, property, t);
+              const got = track.at(t);
+              if (!close(got, want)) mismatches.push(`seed ${seed} ${id}.${property} t=${t}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+            }
+          }
+        }
+        for (const clock of Object.keys(ir.clocks)) {
+          for (const t of [0, until, ...Array.from({ length: 10 }, () => r.between(-0.5, until))]) {
+            const got = timeline.timing(clock).at(t);
+            const want = clockTime(env, clock, t);
+            if (!close(got, want)) mismatches.push(`seed ${seed} clock ${clock} t=${t}: got ${got} want ${want}`);
+          }
+        }
+      }
+    }
+    expect(mismatches.slice(0, 10)).toEqual([]);
+  });
+
+  test("frames match the reference frame, including past the horizon", () => {
+    const mismatches: string[] = [];
+    for (const seed of seeds.slice(0, 60)) {
+      const { ir, bases } = arbitrary(seed);
+      const r = random(seed * 104729);
+      const scene = { ir, refs: {}, sources: {}, checks: [] };
+      for (const base of bases) {
+        const end = horizon(ir, base.events);
+        for (const time of [0, end, end + 1.3, ...Array.from({ length: 6 }, () => r.between(0, end + 0.5))]) {
+          const mine = at(scene, { ...base, time });
+          const theirs = referenceFrame(ir, { ...base, time });
+          for (const id of Object.keys(ir.nodes)) {
+            const [a, b] = [mine.node(id), theirs.node(id)];
+            const ok =
+              close(a.world, b.world, 1e-8) &&
+              a.visible === b.visible &&
+              close(a.opacity, b.opacity) &&
+              (a.bounds === undefined) === (b.bounds === undefined) &&
+              (a.bounds === undefined || (close(a.bounds.min, b.bounds!.min, 1e-8) && close(a.bounds.max, b.bounds!.max, 1e-8)));
+            if (!ok) mismatches.push(`seed ${seed} ${id} t=${time}`);
+          }
+        }
+      }
+    }
+    expect(mismatches.slice(0, 10)).toEqual([]);
+  });
+});
+
+describe("track enclosures", () => {
+  test("over(cell) encloses dense samples of the track", () => {
+    const misses: string[] = [];
+    for (const seed of seeds.slice(0, 80)) {
+      const { ir, bases } = arbitrary(seed);
+      const r = random(seed * 31337);
+      for (const base of bases.slice(0, 2)) {
+        const timeline = motionOf(ir).timeline(base);
+        const until = Math.max(timeline.until, 0.5);
+        for (const id of Object.keys(ir.nodes)) {
+          for (const property of properties) {
+            if (property === "visible" || property === "content") continue;
+            const track = timeline.track(id, property);
+            for (let n = 0; n < 3; n++) {
+              const from = r.between(0, until);
+              const to = r.chance(0.5) ? Math.min(until, from + r.between(0, 0.05)) : r.between(from, until);
+              if (!(to > from)) continue;
+              const cell = lin.cell(from, to);
+              const enclosure = track.over(cell) as lin.Lin | ReadonlyArray<lin.Lin>;
+              const forms = Array.isArray(enclosure) ? enclosure : [enclosure as lin.Lin];
+              const ranges = forms.map((form) => lin.range(cell, form));
+              for (let s = 1; s < 200; s++) {
+                const t = from + ((to - from) * s) / 200;
+                const v = parts(track.at(t) as Values[typeof property]);
+                v.forEach((x, i) => {
+                  const [lo, hi] = ranges[i]!;
+                  const slack = 1e-9 * Math.max(1, Math.abs(x));
+                  if (!(x >= lo - slack && x <= hi + slack)) misses.push(`seed ${seed} ${id}.${property}[${i}] t=${t} value ${x} outside [${lo}, ${hi}]`);
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(misses.slice(0, 10)).toEqual([]);
+  });
+
+  test("eased siblings share symbols, so their difference is tight", () => {
+    const ir = {
+      size: [100, 100] as const,
+      duration: 2,
+      root: "root",
+      nodes: { root: { kind: "group", children: ["a", "b"] } as const, a: { kind: "rect" } as const, b: { kind: "rect" } as const },
+      bindings: {
+        root: { offset: { kind: "keys", clock: "time", keys: [{ at: 0, value: [0, 0], ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 } }, { at: 2, value: [200, 50], ease: { kind: "linear" } }] } },
+        a: { offset: { kind: "keys", clock: "time", keys: [{ at: 0, value: [0, 0], ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 } }, { at: 2, value: [200, 50], ease: { kind: "linear" } }] } },
+        b: { offset: { kind: "keys", clock: "time", keys: [{ at: 0, value: [10, 0], ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 } }, { at: 2, value: [210, 50], ease: { kind: "linear" } }] } },
+      },
+      clocks: {},
+      inputs: {},
+    } as const;
+    const timeline = motionOf(ir as never).timeline({ inputs: {}, events: [] });
+    const cell = lin.cell(0.2, 1.4);
+    const [ax] = timeline.track("a", "offset").over(cell);
+    const [bx] = timeline.track("b", "offset").over(cell);
+    const [lo, hi] = lin.range(cell, lin.sub(bx, ax));
+    expect(lo).toBeCloseTo(10, 9);
+    expect(hi).toBeCloseTo(10, 9);
+    const [alone] = lin.range(cell, ax);
+    expect(lin.range(cell, ax)[1] - alone).toBeGreaterThan(50);
+  });
+});

@@ -1,25 +1,20 @@
 import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { clockTime, valueAt } from "../../../src/evaluate.ts";
-import type { Animatable, Color, Property } from "../../../src/model.ts";
+import { at } from "motionir/query";
+import { format } from "../timeline.ts";
 import { close } from "./icons.ts";
 import { Message } from "./message.ts";
 import { sourceLabel } from "./source.ts";
 import type { Context, Model } from "./state.ts";
 import { traceOf } from "./stage.ts";
 
-const format = (value: Animatable[Property]) =>
-  typeof value === "number" ? value.toFixed(2)
-  : (value as Color).length === 4 ? `#${(value as Color).slice(0, 3).map((channel) => Math.round(channel * 255).toString(16).padStart(2, "0")).join("")}`
-  : `${value[0]!.toFixed(1)}, ${value[1]!.toFixed(1)}`;
-
 const valueCard = (h: Html.H<Message>, model: Model, context: Context) => {
   const target = model.target;
   if (target === null) return null;
-  const trace = traceOf(model);
+  const frame = at(context.scene, traceOf(model));
   const label = target.kind === "property" ? `${target.node}.${target.property}` : target.clock;
   const shown =
-    target.kind === "property" ? format(valueAt(context.scene, target.node, target.property, trace)) : `${clockTime(context.scene, target.clock, trace).toFixed(2)}s`;
+    target.kind === "property" ? format(frame.value(target.node, target.property)) : `${frame.clock(target.clock).toFixed(2)}s`;
   const location = context.sources[target.kind === "property" ? target.node : target.clock];
   return h.div.class("value-card").children(
     h.div.class("value-card-head").children(

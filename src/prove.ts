@@ -1,191 +1,279 @@
-import { curve, properties } from "./evaluate.ts";
-import { Schema } from "effect";
-import { Interval, rule, type Context, type Finding } from "./lint.ts";
-import { NodeId, Property, type Event, type Id, type Subject, type Trace } from "./model.ts";
-import { boundsAt, intersects, opacityAt, type Box } from "./space.ts";
-import { inputsOf } from "./tables.ts";
-import type { Checked } from "./validate.ts";
+import { reads, type Bool } from "./expr.ts";
+import { horizon } from "./evaluate.ts";
+import { scenarios } from "./explore.ts";
+import type { SceneIR, Trace } from "./ir.ts";
+import { motionOf } from "./motion.ts";
+import { lower, nodesOf, type CheckSpec, type Obligation, type SpecOf } from "./rules.ts";
+import { horizonOf, initialRegion, refine, regionView, variants, witness, type ChoiceState, type Origin, type Region } from "./region.ts";
+import { holdsAt, solve, type Solved } from "./solve.ts";
+import { sweep } from "./sweep.ts";
+import type { Check, Coverage, Frame, Head, Interval, Outcome, Report, Scene, Severity, Violation } from "./types.ts";
+import { traceView } from "./view.ts";
 
-export { Interval };
+export {
+  abs,
+  add,
+  and,
+  between,
+  bool,
+  bottom,
+  centerX,
+  centerY,
+  chars,
+  clock,
+  contrast,
+  delay,
+  gap,
+  ge,
+  gt,
+  has,
+  height,
+  iff,
+  implies,
+  is,
+  le,
+  left,
+  lit,
+  lt,
+  max,
+  min,
+  mul,
+  neg,
+  not,
+  now,
+  opacity,
+  or,
+  pick,
+  prop,
+  right,
+  says,
+  scaleX,
+  scaleY,
+  shown,
+  sq,
+  sub,
+  top,
+  width,
+} from "./expr.ts";
+export type { Bool, Channel, Num, NumLike } from "./expr.ts";
+export { always, apart, inside, legible, onStage, overlaps, readableSize, sampled, speedLimit, within, type Span } from "./rules.ts";
+export type { CheckSpec } from "./rules.ts";
+export type { Check, Counterexample, Coverage, Guarantee, Interval, Outcome, Report, Severity, Violation } from "./types.ts";
 
-const subdivisions = 8;
-const precision = 1e-3;
-
-export function moments(motion: Checked): ReadonlyArray<number> {
-  const end = motion.kind === "still" ? 0 : motion.duration;
-  const marks = new Set([0, end]);
-  for (const node of Object.keys(motion.nodes)) {
-    for (const property of properties) {
-      const found = curve(motion, node, property);
-      if (found.kind === "track" && found.driver.kind === "time") for (const piece of found.pieces) marks.add(piece.from).add(piece.to);
-    }
-  }
-  for (const input of Object.values(inputsOf(motion))) {
-    if (input.kind === "choice") for (const choice of Object.values(input.values)) marks.add(Math.min(end, choice.transition));
-  }
-  const sorted = [...marks].filter((t) => t >= 0 && t <= end).sort((a, b) => a - b);
-  return sorted.flatMap((t, i) => {
-    const next = sorted[i + 1];
-    return next === undefined ? [t] : Array.from({ length: subdivisions }, (_, k) => t + ((next - t) * k) / subdivisions);
-  });
+export function check(label: string, spec: CheckSpec, options?: { readonly severity?: Severity }): Check {
+  return { label, severity: options?.severity ?? "error", spec };
 }
 
-export function when(motion: Checked, holds: (trace: Trace) => boolean, events: ReadonlyArray<Event> = []): ReadonlyArray<Interval> {
-  const at = (time: number) => holds({ time, events });
-  const times = moments(motion);
-  const edge = (a: number, b: number) => {
-    const truth = at(a);
-    while (b - a > precision) {
-      const middle = (a + b) / 2;
-      if (at(middle) === truth) a = middle;
-      else b = middle;
-    }
-    return b;
+type Body = Outcome extends infer O ? (O extends Head ? Omit<O, keyof Head> : never) : never;
+
+type Found =
+  | { readonly status: "pass"; readonly scope: Coverage }
+  | { readonly status: "unknown"; readonly message: string }
+  | { readonly status: "fail"; readonly violation: Violation; readonly trace: Trace; readonly solved: Solved };
+
+const frameAt = (ir: SceneIR, trace: Trace): Frame => motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
+
+const candidates = 8;
+
+const regionCap = 2e4;
+
+const overlap = 2;
+
+const tries = 4;
+
+const concretised = 16;
+
+const replays = 48;
+
+const replayBudget = 2e4;
+
+const cellBudget = 2e5;
+
+const regionBudget = 2e4;
+
+function witnesses(fails: ReadonlyArray<Interval>): ReadonlyArray<number> {
+  const ranked = fails.toSorted((a, b) => b.to - b.from - (a.to - a.from));
+  const longest = ranked[0];
+  const middles = ranked.slice(0, candidates).map(({ from, to }) => (from + to) / 2);
+  const extra = longest === undefined || longest.to === longest.from ? [] : [0.25, 0.75, 0.125, 0.875].map((u) => longest.from + (longest.to - longest.from) * u);
+  return [...middles, ...extra];
+}
+
+function concrete(ir: SceneIR, obligation: Obligation, trace: Trace, end: number): Found | undefined {
+  const { holds } = obligation;
+  const base = { inputs: trace.inputs, events: trace.events };
+  const timeline = motionOf(ir).timeline(base, Math.max(horizon(ir, trace.events), end));
+  const solved = solve(traceView(timeline), holds, 0, timeline.until, { budget: replayBudget });
+  const times = [trace.time, ...witnesses(solved.fails)];
+  for (const time of times) {
+    const frame = timeline.frame(time);
+    if (holdsAt(frame, holds)) continue;
+    return { status: "fail", violation: obligation.explain(frame), trace: { ...trace, time }, solved };
+  }
+  return undefined;
+}
+
+function choose(ir: SceneIR, region: Region, blame: ReadonlyMap<string, number>, inputs: ReadonlyArray<string>): ReadonlyArray<Region> | undefined {
+  const finite = [...blame].filter(([, weight]) => Number.isFinite(weight)).sort((a, b) => b[1] - a[1]);
+  const hard = [...blame].filter(([, weight]) => !Number.isFinite(weight)).map(([dim]) => dim);
+  let remaining = finite.reduce((sum, [, weight]) => sum + weight, 0);
+  for (const [dim, weight] of finite) {
+    const made = refine(ir, region, dim, overlap);
+    if (made !== undefined) return made;
+    if (hard.length === 0 && weight >= remaining / 2) return undefined;
+    remaining -= weight;
+  }
+  for (const dim of hard) {
+    const made = refine(ir, region, dim, overlap);
+    if (made !== undefined) return made;
+  }
+  if (blame.size > 0) return undefined;
+  for (const id of inputs) {
+    const made = refine(ir, region, `input:${id}`, overlap, true);
+    if (made !== undefined) return made;
+  }
+  return undefined;
+}
+
+function complexity(region: Region): number {
+  let count = 0;
+  for (const state of Object.values(region.choices)) {
+    for (let at: ChoiceState | Origin = state; at.kind === "moving"; at = at.from) count++;
+  }
+  return count;
+}
+
+function discharge(ir: SceneIR, obligation: Obligation): Found {
+  const { holds } = obligation;
+  const inputs = reads(ir, holds).inputs;
+  const end = horizonOf(ir, inputs);
+  const motion = motionOf(ir);
+  type Item = { readonly region: Region; readonly spans: ReadonlyArray<Interval> };
+  const levels: Item[][] = [[{ region: initialRegion(ir, inputs), spans: [{ from: 0, to: end }] }]];
+  const next = (): Item | undefined => {
+    for (const level of levels) if (level.length > 0) return level.pop();
+    return undefined;
   };
-  const intervals: Interval[] = [];
-  let open: number | undefined = at(times[0] ?? 0) ? (times[0] ?? 0) : undefined;
-  for (const [i, t] of times.entries()) {
-    const next = times[i + 1];
-    if (next === undefined) break;
-    if (at(t) === at(next)) continue;
-    const change = edge(t, next);
-    if (open === undefined) open = change;
-    else {
-      intervals.push({ from: open, to: change });
-      open = undefined;
+  let regions = 0;
+  let terminals = 0;
+  let spent = 0;
+  let replayed = 0;
+  const attempt = (trace: Trace): Found | undefined => (replayed++ < replays ? concrete(ir, obligation, trace, end) : undefined);
+  let bounded = false;
+  for (let item = next(); item !== undefined; item = next()) {
+    const { region, spans } = item;
+    if (++regions > regionCap) return { status: "unknown", message: `undecided after splitting inputs into ${regionCap} regions` };
+    const view = regionView(motion, region);
+    const fails: Interval[] = [];
+    const open: Interval[] = [];
+    const blame = new Map<string, number>();
+    for (const span of spans) {
+      const solved = solve(view, holds, span.from, span.to, { budget: regionBudget });
+      spent += solved.cells;
+      fails.push(...solved.fails);
+      open.push(...solved.unknown);
+      for (const [dim, weight] of solved.blame) blame.set(dim, (blame.get(dim) ?? 0) + weight);
     }
-  }
-  if (open !== undefined) intervals.push({ from: open, to: times.at(-1) ?? 0 });
-  return intervals;
-}
-
-const stage = (motion: Checked): Box => ({ min: [0, 0], max: motion.size });
-
-export function visible(motion: Checked, node: Id, events: ReadonlyArray<Event> = []): ReadonlyArray<Interval> {
-  return when(
-    motion,
-    (trace) => {
-      const box = boundsAt(motion, node, trace);
-      return opacityAt(motion, node, trace) > 0 && box !== undefined && intersects(box, stage(motion));
-    },
-    events,
-  );
-}
-
-export function overlaps(motion: Checked, a: Id, b: Id, events: ReadonlyArray<Event> = []): ReadonlyArray<Interval> {
-  return when(
-    motion,
-    (trace) => {
-      const boxA = boundsAt(motion, a, trace);
-      const boxB = boundsAt(motion, b, trace);
-      return boxA !== undefined && boxB !== undefined && intersects(boxA, boxB) && opacityAt(motion, a, trace) > 0 && opacityAt(motion, b, trace) > 0;
-    },
-    events,
-  );
-}
-
-const contains = (outer: Box, inner: Box) =>
-  inner.min[0] >= outer.min[0] - 1e-6 && inner.min[1] >= outer.min[1] - 1e-6 && inner.max[0] <= outer.max[0] + 1e-6 && inner.max[1] <= outer.max[1] + 1e-6;
-
-function everywhere<Data>(
-  context: Context,
-  nodes: ReadonlyArray<Id>,
-  failing: (events: ReadonlyArray<Event>) => ReadonlyArray<Interval>,
-  finding: { readonly at: Subject; readonly related: ReadonlyArray<Subject>; readonly data: Data },
-): ReadonlyArray<Finding<Data>> {
-  for (const events of context.scenarios(nodes)) {
-    const during = failing(events);
-    const first = during[0];
-    if (first !== undefined) return [{ ...finding, evidence: { kind: "counterexample", trace: { time: (first.from + first.to) / 2, events }, during } }];
-  }
-  return [];
-}
-
-export const apart = rule("apart", {
-  options: Schema.Struct({ a: NodeId, b: NodeId }),
-  check: (context, { a, b }) =>
-    everywhere(context, [a, b], (events) => overlaps(context.motion, a, b, events), { at: { kind: "node", node: a }, related: [{ kind: "node", node: b }], data: { a, b } }),
-  describe: ({ a, b }) => `${a} overlaps ${b}`,
-});
-
-export const inside = rule("inside", {
-  options: Schema.Struct({ node: NodeId, container: NodeId }),
-  check: (context, { node, container }) =>
-    everywhere(
-      context,
-      [node, container],
-      (events) =>
-        when(
-          context.motion,
-          (trace) => {
-            const inner = boundsAt(context.motion, node, trace);
-            const outer = boundsAt(context.motion, container, trace);
-            return inner !== undefined && outer !== undefined && opacityAt(context.motion, node, trace) > 0 && !contains(outer, inner);
-          },
-          events,
-        ),
-      { at: { kind: "node", node }, related: [{ kind: "node", node: container }], data: { node, container } },
-    ),
-  describe: ({ node, container }) => `${node} spills out of ${container}`,
-});
-
-export const onStage = rule("on-stage", {
-  options: Schema.Struct({ node: NodeId }),
-  check: (context, { node }) =>
-    everywhere(
-      context,
-      [node],
-      (events) =>
-        when(
-          context.motion,
-          (trace) => {
-            const box = boundsAt(context.motion, node, trace);
-            return box !== undefined && opacityAt(context.motion, node, trace) > 0 && intersects(box, stage(context.motion)) && !contains(stage(context.motion), box);
-          },
-          events,
-        ),
-      { at: { kind: "node", node }, related: [], data: { node } },
-    ),
-  describe: ({ node }) => `${node} is cut off by the stage edge`,
-});
-
-const limits = Schema.Struct({ node: NodeId, property: Property.pick(["opacity", "rotate"]), min: Schema.Finite, max: Schema.Finite });
-const reached = Schema.Struct({ ...limits.fields, value: Schema.Finite });
-
-export const within = rule("within", {
-  options: limits,
-  data: reached,
-  check: (context, options) => {
-    const { node, property, min, max } = options;
-    const found = context.curve(node, property);
-    const fail = (trace: Trace, value: number, during: ReadonlyArray<Interval>): ReadonlyArray<Finding<typeof reached.Type>> => [
-      { at: { kind: "property", node, property }, related: [], data: { ...options, value }, evidence: { kind: "counterexample", trace, during } },
-    ];
-    const outside = (value: number) => value < min || value > max;
-    switch (found.kind) {
-      case "rest":
-        return outside(found.value) ? fail({ time: 0, events: [] }, found.value, []) : [];
-      case "choice": {
-        const input = inputsOf(context.motion)[found.input];
-        for (const [value, v] of Object.entries(found.values)) {
-          if (!outside(v)) continue;
-          const transition = input?.kind === "choice" ? (input.values[value]?.transition ?? 0) : 0;
-          return fail({ time: transition, events: [{ kind: "choose", at: 0, input: found.input, value }] }, v, []);
-        }
-        return [];
+    if (spent > cellBudget) return { status: "unknown", message: `undecided after ${spent} solver cells over ${regions} regions` };
+    if (fails.length > 0) {
+      for (const time of witnesses(fails)) {
+        const found = attempt(witness(ir, region, time));
+        if (found !== undefined) return found;
       }
-      case "track": {
-        for (const piece of found.pieces) {
-          for (const [x, v] of [[piece.from, piece.start], [piece.to, piece.end]] as const) {
-            if (!outside(v)) continue;
-            return found.driver.kind === "time"
-              ? fail({ time: x, events: [] }, v, [{ from: x, to: x }])
-              : fail({ time: 0, events: [{ kind: "set", at: 0, input: found.driver.input, value: x }] }, v, []);
+      open.push(...fails);
+    }
+    if (open.length === 0) continue;
+    for (const { from, to } of open.toSorted((a, b) => b.to - b.from - (a.to - a.from)).slice(0, 2)) {
+      const trace = witness(ir, region, (from + to) / 2);
+      if (holdsAt(frameAt(ir, trace), holds)) continue;
+      const found = attempt(trace);
+      if (found !== undefined) return found;
+    }
+    const children = choose(ir, region, blame, inputs);
+    if (children === undefined) {
+      if (terminals++ < concretised) {
+        for (const time of witnesses(open).slice(0, tries)) {
+          for (const trace of variants(ir, region, time, tries * 2)) {
+            const found = attempt(trace);
+            if (found !== undefined) return found;
           }
         }
-        return [];
       }
+      bounded = true;
+      continue;
     }
-  },
-  describe: ({ node, property, value, min, max }) => `${node}.${property} reaches ${Number(value.toFixed(3))}, outside ${min}–${max}`,
-});
+    const sorted = open.toSorted((a, b) => a.from - b.from);
+    for (const child of children.toReversed()) {
+      const level = complexity(child);
+      while (levels.length <= level) levels.push([]);
+      levels[level]!.push({ region: child, spans: sorted });
+    }
+  }
+  return { status: "pass", scope: bounded ? "bounded" : "all" };
+}
+
+function proved(ir: SceneIR, spec: Exclude<CheckSpec, SpecOf<"sampled">>): readonly [Body, ReadonlyArray<string>?] {
+  let unknown: string | undefined;
+  let bounded = false;
+  for (const obligation of lower(ir, spec)) {
+    const found = discharge(ir, obligation);
+    if (found.status === "fail") {
+      const { violation, trace, solved } = found;
+      const body: Body = {
+        status: "fail",
+        guarantee: "proved",
+        message: violation.message,
+        ...(violation.data === undefined ? {} : { data: violation.data }),
+        counterexample: { trace, during: solved.fails, precision: solved.precision },
+      };
+      return [body, violation.nodes ?? obligation.nodes];
+    }
+    if (found.status === "unknown") unknown ??= found.message;
+    else if (found.scope === "bounded") bounded = true;
+  }
+  if (unknown !== undefined) return [{ status: "unknown", message: unknown }];
+  return [bounded ? { status: "pass", guarantee: "proved", scope: "bounded", overlap } : { status: "pass", guarantee: "proved", scope: "all" }];
+}
+
+function sampledBody(ir: SceneIR, spec: SpecOf<"sampled">): Body {
+  const fails = (frame: Frame) => !spec.test(frame);
+  for (const scenario of scenarios(ir, new Set(spec.inputs ?? Object.keys(ir.inputs)))) {
+    const during = sweep(ir, scenario, fails);
+    if (during.length === 0) continue;
+    const trace = witnesses(during)
+      .map((time): Trace => ({ time, inputs: scenario.inputs, events: scenario.events }))
+      .find((each) => fails(frameAt(ir, each)));
+    if (trace === undefined) continue;
+    return { status: "fail", guarantee: "sampled", message: "predicate is false", counterexample: { trace, during, precision: Infinity } };
+  }
+  return { status: "pass", guarantee: "sampled", scope: "bounded" };
+}
+
+function run(ir: SceneIR, item: Check): Outcome {
+  const { label, severity, spec } = item;
+  const head: Head = { label, kind: spec.kind, severity, nodes: nodesOf(spec) };
+  try {
+    const [body, nodes = head.nodes] = spec.kind === "sampled" ? [sampledBody(ir, spec)] : proved(ir, spec);
+    return { ...head, nodes, ...body };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ...head, status: "fail", guarantee: spec.kind === "sampled" ? "sampled" : "proved", message };
+  }
+}
+
+function violationIn(ir: SceneIR, spec: CheckSpec, frame: Frame): Violation | undefined {
+  if (spec.kind === "sampled") return spec.test(frame) ? undefined : { message: "predicate is false" };
+  for (const obligation of lower(ir, spec)) if (!holdsAt(frame, obligation.holds)) return obligation.explain(frame);
+  return undefined;
+}
+
+export function violationAt(scene: Scene, check: Check, trace: Trace): Violation | undefined {
+  return violationIn(scene.ir, check.spec, frameAt(scene.ir, trace));
+}
+
+export function prove(scene: Scene, extra: ReadonlyArray<Check> = []): Report {
+  const outcomes = [...scene.checks, ...extra].map((item) => run(scene.ir, item));
+  const ok = !outcomes.some((o) => o.severity === "error" && o.status !== "pass");
+  const allProved = outcomes.every((o) => o.status !== "unknown" && o.guarantee === "proved" && (o.status !== "pass" || o.scope === "all"));
+  return { ok, proved: allProved, outcomes };
+}

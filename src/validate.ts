@@ -1,295 +1,221 @@
-import { Result, Schema, SchemaIssue } from "effect";
-import { audit, rule, type Diagnostic, type Structure, type Use } from "./lint.ts";
-import { ClockId, InputId, Motion, NodeId, Subject, timeline, type Id, type Property } from "./model.ts";
-import { clocksOf, inputsOf, tracksIn, tracksOf } from "./tables.ts";
+import { time, type Binding, type Ease, type Property, type SceneIR } from "./ir.ts";
+import type { Issue } from "./types.ts";
 
-declare const checked: unique symbol;
+const has = (table: object, key: string): boolean => Object.hasOwn(table, key);
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const issue = (path: string, message: string): Issue => ({ path, message });
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-export type Checked<M extends Motion = Motion> = M & { readonly [checked]: true };
+const properties: ReadonlyArray<Property> = [
+  "offset",
+  "rotate",
+  "scale",
+  "opacity",
+  "size",
+  "fill",
+  "radius",
+  "strokeWidth",
+  "strokeColor",
+  "visible",
+  "content",
+];
 
-export type Validation<M extends Motion = Motion> =
-  | { readonly kind: "valid"; readonly motion: Checked<M> }
-  | { readonly kind: "invalid"; readonly diagnostics: ReadonlyArray<Diagnostic> };
+const vector = (value: unknown, length: number): value is ReadonlyArray<number> =>
+  Array.isArray(value) && value.length === length && value.every(finite);
 
-const has = (table: object, id: string) => Object.hasOwn(table, id);
-const isClock = (motion: Motion, id: ClockId) => id === timeline || has(clocksOf(motion), id);
-
-const none = Schema.Struct({});
-
-const tree = rule("tree", {
-  options: none,
-  data: Schema.Union([
-    Schema.Struct({ problem: Schema.Literal("unknown-root"), root: NodeId }),
-    Schema.Struct({ problem: Schema.Literal("unknown-child"), child: NodeId }),
-    Schema.Struct({ problem: Schema.Literal("second-parent"), child: NodeId }),
-    Schema.Struct({ problem: Schema.Literal("unreachable") }),
-  ]),
-  *check({ motion }: Structure) {
-    if (!has(motion.nodes, motion.root)) {
-      yield { at: { kind: "motion" }, related: [], data: { problem: "unknown-root", root: motion.root }, evidence: { kind: "static" } };
-      return;
-    }
-    const seen = new Set<Id>([motion.root]);
-    const stack: Id[] = [motion.root];
-    for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
-      const node = motion.nodes[id];
-      if (node?.kind !== "group") continue;
-      for (const child of node.children) {
-        if (!has(motion.nodes, child)) {
-          yield { at: { kind: "node", node: id }, related: [], data: { problem: "unknown-child", child }, evidence: { kind: "static" } };
-        } else if (seen.has(child)) {
-          yield { at: { kind: "node", node: child }, related: [], data: { problem: "second-parent", child }, evidence: { kind: "static" } };
-        } else {
-          seen.add(child);
-          stack.push(child);
-        }
-      }
-    }
-    for (const node of Object.keys(motion.nodes)) {
-      if (!seen.has(node)) yield { at: { kind: "node", node }, related: [], data: { problem: "unreachable" }, evidence: { kind: "static" } };
-    }
-  },
-  describe: (data) =>
-    data.problem === "unknown-root" ? `unknown root ${data.root}`
-    : data.problem === "unknown-child" ? `unknown child ${data.child}`
-    : data.problem === "second-parent" ? "has more than one parent"
-    : "is not reachable from the root",
-});
-
-const clocks = rule("clocks", {
-  options: none,
-  data: Schema.Union([
-    Schema.Struct({ problem: Schema.Literal("reserved") }),
-    Schema.Struct({ problem: Schema.Literal("unknown-input"), input: InputId }),
-    Schema.Struct({ problem: Schema.Literal("not-a-range"), input: InputId, found: Schema.String }),
-    Schema.Struct({ problem: Schema.Literal("unknown-parent"), parent: ClockId }),
-    Schema.Struct({ problem: Schema.Literal("period"), period: Schema.Number }),
-  ]),
-  *check({ motion }: Structure) {
-    if (motion.kind === "still") return;
-    if (has(motion.clocks, timeline)) {
-      yield { at: { kind: "clock", clock: timeline }, related: [], data: { problem: "reserved" }, evidence: { kind: "static" } };
-    }
-    for (const [clock, found] of Object.entries(motion.clocks)) {
-      const at: Subject = { kind: "clock", clock };
-      if (found.kind === "input") {
-        const input = inputsOf(motion)[found.input];
-        const related: Subject[] = [{ kind: "input", input: found.input }];
-        if (input === undefined) yield { at, related, data: { problem: "unknown-input", input: found.input }, evidence: { kind: "static" } };
-        else if (input.kind !== "range") {
-          yield { at, related, data: { problem: "not-a-range", input: found.input, found: input.kind }, evidence: { kind: "static" } };
-        }
-        continue;
-      }
-      if (!isClock(motion, found.parent)) {
-        yield { at, related: [], data: { problem: "unknown-parent", parent: found.parent }, evidence: { kind: "static" } };
-      }
-      if (found.kind === "loop" && !(found.period > 0)) {
-        yield { at, related: [], data: { problem: "period", period: found.period }, evidence: { kind: "static" } };
-      }
-    }
-  },
-  describe: (data) =>
-    data.problem === "reserved" ? `${timeline} is reserved for the motion's timeline`
-    : data.problem === "unknown-input" ? `unknown input ${data.input}`
-    : data.problem === "not-a-range" ? `input ${data.input} is a ${data.found}, expected a range`
-    : data.problem === "unknown-parent" ? `unknown parent ${data.parent}`
-    : "period must be positive",
-});
-
-const clockCycles = rule("clock-cycles", {
-  options: none,
-  data: Schema.Struct({ clock: ClockId }),
-  *check({ motion }: Structure) {
-    const table = clocksOf(motion);
-    for (const clock of Object.keys(table)) {
-      const seen = new Set<ClockId>();
-      let found = table[clock];
-      while (found !== undefined && found.kind !== "input" && !seen.has(found.parent)) {
-        if (found.parent === clock) {
-          yield { at: { kind: "clock", clock }, related: [], data: { clock }, evidence: { kind: "static" } };
-          break;
-        }
-        seen.add(found.parent);
-        found = table[found.parent];
-      }
-    }
-  },
-  describe: () => "is its own ancestor",
-});
-
-const inputs = rule("inputs", {
-  options: none,
-  data: Schema.Union([
-    Schema.Struct({ problem: Schema.Literal("range-order"), min: Schema.Number, max: Schema.Number }),
-    Schema.Struct({ problem: Schema.Literal("initial-outside"), initial: Schema.Number, min: Schema.Number, max: Schema.Number }),
-    Schema.Struct({ problem: Schema.Literal("initial-not-a-value"), initial: Schema.String }),
-    Schema.Struct({ problem: Schema.Literal("unknown-node"), node: NodeId }),
-  ]),
-  *check({ motion }: Structure) {
-    for (const [input, found] of Object.entries(inputsOf(motion))) {
-      const at: Subject = { kind: "input", input };
-      if (found.kind === "range") {
-        const { min, max, initial } = found;
-        if (!(min <= max)) yield { at, related: [], data: { problem: "range-order", min, max }, evidence: { kind: "static" } };
-        else if (!(initial >= min && initial <= max)) {
-          yield { at, related: [], data: { problem: "initial-outside", initial, min, max }, evidence: { kind: "static" } };
-        }
-        continue;
-      }
-      if (!has(found.values, found.initial)) {
-        yield { at, related: [], data: { problem: "initial-not-a-value", initial: found.initial }, evidence: { kind: "static" } };
-      }
-      for (const [value, choice] of Object.entries(found.values)) {
-        for (const node of Object.keys(choice.set)) {
-          if (!has(motion.nodes, node)) {
-            yield {
-              at: { kind: "choice", input, value },
-              related: [{ kind: "node", node }],
-              data: { problem: "unknown-node", node },
-              evidence: { kind: "static" },
-            };
-          }
-        }
-      }
-    }
-  },
-  describe: (data) =>
-    data.problem === "range-order" ? "min is above max"
-    : data.problem === "initial-outside" ? "initial is outside min and max"
-    : data.problem === "initial-not-a-value" ? `initial ${data.initial} is not one of its values`
-    : `unknown node ${data.node}`,
-});
-
-const tracks = rule("tracks", {
-  options: none,
-  data: Schema.Union([
-    Schema.Struct({ problem: Schema.Literal("not-a-node") }),
-    Schema.Struct({ problem: Schema.Literal("unknown-clock"), clock: ClockId }),
-    Schema.Struct({ problem: Schema.Literal("no-keys") }),
-    Schema.Struct({ problem: Schema.Literal("key-order") }),
-  ]),
-  *check({ motion }: Structure) {
-    for (const [node, properties] of Object.entries(tracksOf(motion))) {
-      if (!has(motion.nodes, node)) {
-        yield { at: { kind: "node", node }, related: [], data: { problem: "not-a-node" }, evidence: { kind: "static" } };
-      }
-      for (const [property, track] of tracksIn(properties)) {
-        const at: Subject = { kind: "property", node, property };
-        if (!isClock(motion, track.clock)) {
-          yield { at, related: [], data: { problem: "unknown-clock", clock: track.clock }, evidence: { kind: "static" } };
-        }
-        if (track.keys.length === 0) yield { at, related: [], data: { problem: "no-keys" }, evidence: { kind: "static" } };
-        if (track.keys.some((key, i) => i > 0 && !(key.at > track.keys[i - 1]!.at))) {
-          yield { at, related: [], data: { problem: "key-order" }, evidence: { kind: "static" } };
-        }
-      }
-    }
-  },
-  describe: (data) =>
-    data.problem === "not-a-node" ? "has tracks but is not a node"
-    : data.problem === "unknown-clock" ? `unknown clock ${data.clock}`
-    : data.problem === "no-keys" ? "has no keys"
-    : "keys must be in increasing order",
-});
-
-const singleOwner = rule("single-owner", {
-  options: none,
-  data: Schema.Struct({ owners: Schema.Array(Subject) }),
-  *check({ motion }: Structure) {
-    const owners = new Map<string, { readonly node: Id; readonly property: Property; readonly by: Map<string, Subject> }>();
-    const own = (node: Id, property: Property, owner: Subject) => {
-      const key = JSON.stringify([node, property]);
-      const entry = owners.get(key) ?? { node, property, by: new Map() };
-      entry.by.set(JSON.stringify(owner), owner);
-      owners.set(key, entry);
-    };
-    for (const [node, properties] of Object.entries(tracksOf(motion))) {
-      for (const [property, track] of tracksIn(properties)) own(node, property, { kind: "clock", clock: track.clock });
-    }
-    for (const [input, found] of Object.entries(inputsOf(motion))) {
-      if (found.kind !== "choice") continue;
-      for (const choice of Object.values(found.values)) {
-        for (const [node, pose] of Object.entries(choice.set)) {
-          for (const property of Object.keys(pose) as Property[]) own(node, property, { kind: "input", input });
-        }
-      }
-    }
-    for (const { node, property, by } of owners.values()) {
-      if (by.size > 1) {
-        yield { at: { kind: "property", node, property }, related: [...by.values()], data: { owners: [...by.values()] }, evidence: { kind: "static" } };
-      }
-    }
-  },
-  describe: () => "has more than one owner",
-});
-
-const contents = rule("contents", {
-  options: none,
-  data: Schema.Union([
-    Schema.Struct({ problem: Schema.Literal("short-path"), points: Schema.Number }),
-    Schema.Struct({ problem: Schema.Literal("negative-radius"), radius: Schema.Number }),
-    Schema.Struct({ problem: Schema.Literal("negative-stroke"), width: Schema.Number }),
-    Schema.Struct({ problem: Schema.Literal("font-size"), fontSize: Schema.Number }),
-    Schema.Struct({ problem: Schema.Literal("rest-without-node") }),
-  ]),
-  *check({ motion }: Structure) {
-    for (const [node, found] of Object.entries(motion.nodes)) {
-      const at: Subject = { kind: "node", node };
-      if (found.kind === "path" && found.points.length < 2) {
-        yield { at, related: [], data: { problem: "short-path", points: found.points.length }, evidence: { kind: "static" } };
-      }
-      if (found.kind === "rect" && !(found.radius >= 0)) {
-        yield { at, related: [], data: { problem: "negative-radius", radius: found.radius }, evidence: { kind: "static" } };
-      }
-      if (found.kind === "text" && !(found.fontSize > 0)) {
-        yield { at, related: [], data: { problem: "font-size", fontSize: found.fontSize }, evidence: { kind: "static" } };
-      }
-      if ("stroke" in found && found.stroke.kind === "solid" && !(found.stroke.width >= 0)) {
-        yield { at, related: [], data: { problem: "negative-stroke", width: found.stroke.width }, evidence: { kind: "static" } };
-      }
-    }
-    for (const node of Object.keys(motion.rest)) {
-      if (!has(motion.nodes, node)) {
-        yield { at: { kind: "node", node }, related: [], data: { problem: "rest-without-node" }, evidence: { kind: "static" } };
-      }
-    }
-  },
-  describe: (data) =>
-    data.problem === "short-path" ? "a path needs at least two points"
-    : data.problem === "negative-radius" ? "radius must not be negative"
-    : data.problem === "negative-stroke" ? "stroke width must not be negative"
-    : data.problem === "font-size" ? "font size must be positive"
-    : "has a rest pose but is not a node",
-});
-
-export const structure: ReadonlyArray<Use<Structure>> = [tree(), contents(), clocks(), clockCycles(), inputs(), tracks(), singleOwner()];
-
-export function validate<M extends Motion>(input: M): Validation<M>;
-export function validate(input: unknown): Validation;
-export function validate(input: unknown): Validation {
-  const decoded = Schema.decodeUnknownResult(Motion)(input, { errors: "all" });
-  if (Result.isFailure(decoded)) {
-    return {
-      kind: "invalid",
-      diagnostics: SchemaIssue.makeFormatterStandardSchemaV1()(decoded.failure.issue).issues.map(({ path = [], message }): Diagnostic => {
-        const where = path.map((key) => String(typeof key === "object" ? key.key : key)).join(".");
-        return {
-          at: { kind: "motion" },
-          related: [],
-          data: { path: where },
-          evidence: { kind: "static" },
-          rule: "schema",
-          label: "schema",
-          severity: "error",
-          options: undefined,
-          message: where === "" ? message : `${where}: ${message}`,
-        };
-      }),
-    };
+function valueMessage(property: Property, value: unknown): string | undefined {
+  switch (property) {
+    case "offset":
+    case "scale":
+      return vector(value, 2) ? undefined : `${property} must be two finite numbers`;
+    case "size":
+      return !vector(value, 2) ? "size must be two finite numbers" : value.some((n) => n < 0) ? "size components must not be negative" : undefined;
+    case "fill":
+    case "strokeColor":
+      return vector(value, 4) ? undefined : `${property} must be four finite numbers`;
+    case "visible":
+      return typeof value === "boolean" ? undefined : "visible must be a boolean";
+    case "content":
+      return typeof value === "string" ? undefined : "content must be a string";
+    default:
+      return finite(value) ? undefined : `${property} must be a finite number`;
   }
-  const diagnostics = audit(decoded.success, structure).flatMap((outcome) => outcome.diagnostics);
-  return diagnostics.some((diagnostic) => diagnostic.severity === "error")
-    ? { kind: "invalid", diagnostics }
-    : { kind: "valid", motion: decoded.success as Checked };
+}
+
+function easeIssues(path: string, ease: Ease | undefined): ReadonlyArray<Issue> {
+  if (!isRecord(ease)) return [issue(path, "ease must be an object")];
+  if (ease.kind === "linear" || ease.kind === "step") return [];
+  if (ease.kind !== "cubic") return [issue(path, "unknown ease kind")];
+  if (![ease.x1, ease.y1, ease.x2, ease.y2].every(finite)) return [issue(path, "cubic ease needs four finite numbers")];
+  return ease.x1 >= 0 && ease.x1 <= 1 && ease.x2 >= 0 && ease.x2 <= 1 ? [] : [issue(path, "cubic ease x1 and x2 must be within [0, 1]")];
+}
+
+const isDriver = (ir: SceneIR, id: string): boolean => id === time || has(ir.clocks, id) || ir.inputs[id]?.kind === "range";
+
+function bindingIssues(ir: SceneIR, path: string, property: Property, binding: Binding<unknown>): ReadonlyArray<Issue> {
+  if (!isRecord(binding)) return [issue(path, "binding must be an object")];
+  switch (binding.kind) {
+    case "const": {
+      const message = valueMessage(property, binding.value);
+      return message === undefined ? [] : [issue(path, message)];
+    }
+    case "keys": {
+      const out: Issue[] = [];
+      if (typeof binding.clock !== "string" || !isDriver(ir, binding.clock)) out.push(issue(path, `unknown clock or range ${String(binding.clock)}`));
+      if (!Array.isArray(binding.keys) || binding.keys.length === 0) return [...out, issue(path, "keys must not be empty")];
+      binding.keys.forEach((key, i) => {
+        const at = `${path}.keys.${i}`;
+        if (!finite(key?.at)) out.push(issue(at, "at must be a finite number"));
+        else if (i > 0 && finite(binding.keys[i - 1]?.at) && key.at < binding.keys[i - 1]!.at) out.push(issue(at, "keys must be sorted by at"));
+        const message = valueMessage(property, key?.value);
+        if (message !== undefined) out.push(issue(at, message));
+        out.push(...easeIssues(at, key?.ease));
+      });
+      return out;
+    }
+    case "match": {
+      const input = ir.inputs[binding.input];
+      if (input === undefined) return [issue(path, `unknown input ${binding.input}`)];
+      if (input.kind !== "choice") return [issue(path, `match input ${binding.input} is not a choice`)];
+      const cases = isRecord(binding.cases) ? Object.entries(binding.cases) : [];
+      const out = cases.flatMap(([value, each]) => [
+        ...(input.values.includes(value) ? [] : [issue(`${path}.cases.${value}`, `${value} is not a value of ${binding.input}`)]),
+        ...bindingIssues(ir, `${path}.cases.${value}`, property, each),
+      ]);
+      return binding.default === undefined ? out : [...out, ...bindingIssues(ir, `${path}.default`, property, binding.default)];
+    }
+    default:
+      return [issue(path, "unknown binding kind")];
+  }
+}
+
+function headerIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  const out: Issue[] = [];
+  if (!vector(ir.size, 2) || ir.size.some((n) => n <= 0)) out.push(issue("size", "size must be two positive finite numbers"));
+  if (!finite(ir.duration) || ir.duration < 0) out.push(issue("duration", "duration must be a finite number >= 0"));
+  return out;
+}
+
+function idIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  const tables = { nodes: ir.nodes, clocks: ir.clocks, inputs: ir.inputs };
+  const out: Issue[] = [];
+  const owner = new Map<string, string>();
+  for (const [name, table] of Object.entries(tables)) {
+    for (const id of Object.keys(table)) {
+      if (id === time) out.push(issue(`${name}.${id}`, `${time} is a reserved id`));
+      const first = owner.get(id);
+      if (first === undefined) owner.set(id, name);
+      else out.push(issue(`${name}.${id}`, `id is already declared in ${first}`));
+    }
+  }
+  return out;
+}
+
+function treeIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  const root = ir.nodes[ir.root];
+  if (root === undefined) return [issue("root", `unknown root ${ir.root}`)];
+  if (root.kind !== "group") return [issue(`nodes.${ir.root}`, "root must be a group")];
+  const out: Issue[] = [];
+  const parents = new Map<string, string>();
+  const visit = (id: string, path: ReadonlyArray<string>): void => {
+    const node = ir.nodes[id];
+    if (node?.kind !== "group") return;
+    const seen = new Set<string>();
+    for (const child of node.children) {
+      if (!has(ir.nodes, child)) out.push(issue(`nodes.${id}`, `unknown child ${child}`));
+      else if (seen.has(child)) out.push(issue(`nodes.${id}`, `duplicate child ${child}`));
+      else if (path.includes(child)) out.push(issue(`nodes.${id}`, `cycle through ${child}`));
+      else if (parents.has(child)) out.push(issue(`nodes.${child}`, "has more than one parent"));
+      else {
+        parents.set(child, id);
+        visit(child, [...path, child]);
+      }
+      seen.add(child);
+    }
+  };
+  visit(ir.root, [ir.root]);
+  for (const id of Object.keys(ir.nodes)) {
+    if (id !== ir.root && !parents.has(id)) out.push(issue(`nodes.${id}`, "is not reachable from the root"));
+  }
+  return out;
+}
+
+function nodeIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  return Object.entries(ir.nodes).flatMap(([id, node]): ReadonlyArray<Issue> => {
+    const path = `nodes.${id}`;
+    switch (node.kind) {
+      case "text":
+        return [
+          ...(finite(node.fontSize) && node.fontSize > 0 ? [] : [issue(path, "fontSize must be a positive finite number")]),
+          ...(finite(node.weight) ? [] : [issue(path, "weight must be a finite number")]),
+        ];
+      case "path":
+        return node.points.every((p) => vector(p, 2)) ? [] : [issue(path, "points must be pairs of finite numbers")];
+      default:
+        return [];
+    }
+  });
+}
+
+function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  const out: Issue[] = [];
+  for (const [id, clock] of Object.entries(ir.clocks)) {
+    const path = `clocks.${id}`;
+    if (!isDriver(ir, clock.parent)) out.push(issue(path, `unknown clock or range ${String(clock.parent)}`));
+    if (clock.kind === "span") {
+      if (!finite(clock.start)) out.push(issue(path, "start must be a finite number"));
+      if (!finite(clock.duration) || clock.duration < 0) out.push(issue(path, "duration must be a finite number >= 0"));
+    } else if (!finite(clock.period) || clock.period <= 0) out.push(issue(path, "period must be a finite number > 0"));
+    const seen = new Set<string>([id]);
+    for (let at = ir.clocks[clock.parent]; at !== undefined; at = ir.clocks[at.parent]) {
+      if (seen.has(at.parent)) {
+        if (at.parent === id) out.push(issue(path, "clock parents form a cycle"));
+        break;
+      }
+      seen.add(at.parent);
+    }
+  }
+  return out;
+}
+
+function inputIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  return Object.entries(ir.inputs).flatMap(([id, input]): ReadonlyArray<Issue> => {
+    const path = `inputs.${id}`;
+    if (input.kind === "range") {
+      if (![input.min, input.max, input.initial].every(finite)) return [issue(path, "min, max and initial must be finite numbers")];
+      return [
+        ...(input.min > input.max ? [issue(path, "min must not exceed max")] : []),
+        ...(input.initial < input.min || input.initial > input.max ? [issue(path, "initial must be within min and max")] : []),
+      ];
+    }
+    const out: Issue[] = [];
+    if (input.values.length === 0) out.push(issue(path, "values must not be empty"));
+    if (new Set(input.values).size !== input.values.length) out.push(issue(path, "values must be unique"));
+    if (!input.values.includes(input.initial)) out.push(issue(path, `initial ${input.initial} is not one of the values`));
+    if (!finite(input.transition) || input.transition < 0) out.push(issue(path, "transition must be a finite number >= 0"));
+    return [...out, ...easeIssues(path, input.ease)];
+  });
+}
+
+function bindingTableIssues(ir: SceneIR): ReadonlyArray<Issue> {
+  return Object.entries(ir.bindings).flatMap(([id, bindings]): ReadonlyArray<Issue> => {
+    if (!has(ir.nodes, id)) return [issue(`bindings.${id}`, "binding for unknown node")];
+    return Object.entries(bindings).flatMap(([property, binding]) =>
+      properties.includes(property as Property)
+        ? bindingIssues(ir, `bindings.${id}.${property}`, property as Property, binding as Binding<unknown>)
+        : [issue(`bindings.${id}.${property}`, "unknown property")],
+    );
+  });
+}
+
+export function validateIR(ir: SceneIR): ReadonlyArray<Issue> {
+  return [
+    ...headerIssues(ir),
+    ...idIssues(ir),
+    ...treeIssues(ir),
+    ...nodeIssues(ir),
+    ...clockIssues(ir),
+    ...inputIssues(ir),
+    ...bindingTableIssues(ir),
+  ];
 }

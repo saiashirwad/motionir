@@ -12,15 +12,15 @@ svjeez builds an animation's full description before it plays: every value at ev
 - The IR states meaning, not what one target can do. Each target draws, bakes, approximates or drops a feature, and says which.
 - Facts are lookups over intervals of time, not sampled frames: where a node is, when it is visible, what overlaps.
 - Properties can be proven over all time, states and input ranges, with a counterexample when they fail.
-- Separate tables (nodes, clocks, lanes) that refer to each other by id, not one nested tree.
+- Separate tables (nodes, bindings, clocks, inputs) that refer to each other by id, not one nested tree.
 - Tagged unions, not types with many optional fields.
 - Time is a graph of named clocks. A live input value is a clock too.
 - State is finite choices. Transitions are derived by diffing states by node id.
 - One stable id per node. Source locations are kept apart, as debug info.
 
-## Kinds
+## Scenes
 
-A **Drawing** is what is drawn, at rest. A **Motion** is a **Still**, an **Animation** (a Drawing over time) or an **Interactive** (an Animation that responds to input). A target that plays one kind plays the kinds below it. A **Hole** is a node whose box is known and whose contents come from the host.
+Every motion is one **Scene**: a drawing over time that may respond to input. Stills, animations and interactives are not separate kinds; a scene reports its **capabilities** (animated, interactive, loops, holes, images) and a target says which it supports. A **Hole** is a node whose box is known and whose contents come from the host.
 
 ## Non-goals
 

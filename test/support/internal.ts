@@ -1,0 +1,12 @@
+export * as lin from "../../src/lin.ts";
+export { motionOf, type Motion, type Timeline } from "../../src/motion.ts";
+export type { Enclosure, Shape, Track } from "../../src/track.ts";
+export { ease } from "../../src/evaluate.ts";
+export { signalsOf, type Edges, type Signals } from "../../src/signal.ts";
+export * as expr from "../../src/expr.ts";
+export { holdsAt, numAt, solve, verdictAt, type Solved, type Verdict } from "../../src/solve.ts";
+export { scenarios } from "../../src/explore.ts";
+export { traceView, type Possible, type View } from "../../src/view.ts";
+export { lower, type Obligation } from "../../src/rules.ts";
+export { legibleAt, oracle } from "./oracle.ts";
+export { horizonOf } from "../../src/region.ts";

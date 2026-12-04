@@ -1,6 +1,6 @@
 import { Mount } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import type { Vec } from "../../../src/model.ts";
+import type { Trace, Vec } from "motionir";
 import type { Size } from "../mounts/observe.ts";
 import { Message } from "./message.ts";
 import type { Context, Model } from "./state.ts";
@@ -10,10 +10,10 @@ export const fit = ([w, h]: Vec, main: Size) => {
   return { width: Math.floor(w * ratio), height: Math.floor(h * ratio) };
 };
 
-export const traceOf = (model: Model) => ({ time: model.time, events: model.events });
+export const traceOf = (model: Model): Trace => ({ time: model.time, inputs: model.inputs, events: model.events });
 
 export const stageView = (h: Html.H<Message>, model: Model, context: Context) => {
-  const fitted = model.main === null ? null : fit(context.scene.size, model.main);
+  const fitted = model.main === null ? null : fit(context.scene.ir.size, model.main);
   return h.main
     .class("stage-area")
     .onMount(context.observeSize().pipe(Mount.map((size) => Message.ResizedMain(size))))

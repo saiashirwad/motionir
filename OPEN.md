@@ -2,8 +2,7 @@
 
 Nothing here is decided.
 
-- How a scene is authored. The builder syntax is undecided.
-- The API. Verbs like query, check, prove, transform and emit are directions, not signatures.
+- The API beyond `scene`, `query` and `prove`. Verbs like transform and emit are directions, not signatures.
 - Node contents: geometry, paint, stroke, text, clip, mask, effects, color schemes.
 - Which properties are animatable.
 - Combining several choice inputs, and choices too large for one variant each.
@@ -17,7 +16,7 @@ Nothing here is decided.
 ## Ideas
 
 - Lottie export as the second target, for its reach.
-- A small player for Interactive motions.
+- A small player for interactive scenes.
 - Behavior diffs in pull requests.
 - Rule packs: accessibility, brand, size and frame budgets.
 - Comparing every target's output with an independent reference evaluator.

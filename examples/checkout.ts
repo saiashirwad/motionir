@@ -1,218 +1,284 @@
-import {
-  after,
-  choice,
-  easing,
-  ellipse,
-  group,
-  hex,
-  keys,
-  loop,
-  motion,
-  path,
-  range,
-  rect,
-  scope,
-  span,
-  stagger,
-  text,
-  when,
-  type ChoiceRef,
-  type ClockRef,
-} from "../src/build.ts";
-import { audit } from "../src/lint.ts";
-import type { Color, Event, Vec } from "../src/model.ts";
-import { apart, onStage, overlaps, visible, within, type Interval } from "../src/prove.ts";
+import { easing, hex, keys, scene, type Binding, type Color, type Driver, type NodeRef } from "motionir";
+import { apart, inside, legible, onStage, shown, within } from "motionir/prove";
+import { at, curve, intervals } from "motionir/query";
+import { capabilities } from "motionir/schema";
 import type { Demo } from "./demo.ts";
-import { legible } from "./rules.ts";
+import { box, spans } from "./format.ts";
 
-const ink = hex("#0a0a0a");
-const muted = hex("#a1a1aa");
-const line = hex("#eaeaea");
+const ink = { light: hex("#0a0a0a"), dark: hex("#fafafa") };
+const muted = { light: hex("#63636b"), dark: hex("#a1a1aa") };
+const line = { light: hex("#eaeaea"), dark: hex("#3f3f46") };
+const green = { light: hex("#15803d"), dark: hex("#4ade80") };
+const display = { light: hex("#ffffff"), dark: hex("#18181b") };
 const white = hex("#ffffff");
-const blue = hex("#0070f3");
-const green = hex("#16a34a");
-const red = hex("#e5484d");
+const blue = hex("#1d4ed8");
 
-type Screen = "bag" | "paying" | "done" | "declined";
+const items = [
+  { name: "Runner 2", price: "$64.00", color: hex("#f97316") },
+  { name: "Trail cap", price: "$22.00", color: hex("#0ea5e9") },
+  { name: "Flask", price: "$34.00", color: hex("#a855f7") },
+] as const;
 
-const only = <T>(screen: ChoiceRef<Screen>, shown: ReadonlyArray<Screen>, on: T, off: T) =>
-  when(screen, Object.fromEntries((["bag", "paying", "done", "declined"] as const).map((s) => [s, shown.includes(s) ? on : off])) as Record<Screen, T>);
+const heights = [60, 92, 48, 120, 76, 150, 104] as const;
+const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const palette = [blue, hex("#16a34a"), hex("#f5a623"), hex("#7928ca")] as const;
 
-function* item(index: number, name: string, price: string, color: Color, reveal: ClockRef) {
-  const y = -112 + index * 62;
-  yield* group(
-    "item",
-    function* () {
-      yield* rect("thumb", { size: [44, 44], radius: 10, offset: [-84, 0], fill: color });
-      yield* text("name", name, { offset: [-12, -9], fontSize: 14, weight: 500, fill: ink });
-      yield* text("qty", "Qty 1", { offset: [-34, 11], fontSize: 12, fill: muted });
-      yield* text("price", price, { offset: [80, -9], fontSize: 14, weight: 500, fill: ink });
-    },
-    { offset: keys(reveal, [0, [16, y], easing.out], [0.35, [0, y]]), opacity: keys(reveal, [0, 0], [0.35, 1]) },
-  );
-}
+const pop = (clock: Driver) => keys(clock, [0, false], [0.01, true]);
 
-function* particle(index: number, burst: ClockRef, screen: ChoiceRef<Screen>) {
-  const angle = (index / 14) * Math.PI * 2 + 0.4;
-  const reach = 120 + (index % 4) * 45;
-  const end: Vec = [Math.cos(angle) * reach, Math.sin(angle) * reach - 40];
-  const palette = [blue, green, hex("#f5a623"), hex("#7928ca")];
-  yield* rect("bit", {
-    size: [8, 14],
-    radius: 2,
-    fill: palette[index % palette.length]!,
-    offset: keys(burst, [0, [0, -40], easing.out], [1.6, end]),
-    rotate: keys(burst, [0, 0], [1.6, 180 + index * 40]),
-    opacity: only(screen, ["done"], 1, 0),
-  });
-}
+export const checkout = scene({ size: [720, 480], duration: 6 }, (s) => {
+  const intro = s.span("intro", { start: 0, duration: 0.5 });
+  const rows = s.stagger("rows", { count: 3, start: { after: intro }, duration: 0.35, step: 0.12 });
+  const columns = s.stagger("columns", { count: 7, start: { after: intro, gap: 0.2 }, duration: 0.5, step: 0.08 });
+  const spin = s.loop("spin", { period: 0.9 });
+  const burst = s.loop("burst", { period: 2 });
+  const screen = s.choice("screen", ["bag", "paying", "done", "declined"], { transition: 0.3 });
+  const promo = s.choice("promo", ["none", "applied"], { transition: 0.25 });
+  const theme = s.choice("theme", ["light", "dark"]);
+  const day = s.range("day", { min: 0, max: 6, initial: 5 });
 
-function* bar(index: number, height: number, grow: ClockRef) {
-  const x = -120 + index * 40;
-  const base = 120;
-  yield* rect("column", {
-    size: keys(grow, [0, [22, 0], easing.out], [0.5, [22, height]]),
-    offset: keys(grow, [0, [x, base], easing.out], [0.5, [x, base - height / 2]]),
-    radius: 4,
-    fill: index === 5 ? blue : hex("#d4d4d8"),
-  });
-  yield* text("day", "MTWTFSS"[index]!, { offset: [x, base + 16], fontSize: 11, fill: muted });
-}
+  const themed = (colors: { readonly light: Color; readonly dark: Color }): Binding<Color> => theme.match(colors);
 
-const built = motion("stage", { size: [720, 480], duration: 6 }, function* () {
-  const intro = yield* span("intro", 0, 0.5);
-  const items = yield* stagger("items", { count: 3, start: after(intro), duration: 0.35, step: 0.12 });
-  const bars = yield* stagger("bars", { count: 7, start: after(intro, 0.2), duration: 0.5, step: 0.08 });
-  const spin = yield* loop("spin", 0.9);
-  const burst = yield* loop("burst", 2);
-  const screen = yield* choice("screen", ["bag", "paying", "done", "declined"], 0.3);
-  const promo = yield* choice("promo", ["none", "applied"], 0.25);
-  const day = yield* range("day", 0, 6, 5);
+  s.rect("backdrop", { size: [720, 480], offset: [360, 240], fill: theme.match({ light: hex("#f4f4f5"), dark: hex("#0a0a0a") }) });
 
-  yield* rect("backdrop", { size: [720, 480], offset: [360, 240], fill: hex("#f4f4f5") });
-
-  yield* group(
+  const phone = s.group(
     "phone",
-    function* () {
-      yield* rect("device", { size: [264, 456], radius: 40, fill: ink });
-      yield* rect("display", { size: [244, 436], radius: 30, fill: white });
-      yield* text("clock", "9:41", { offset: [-84, -198], fontSize: 12, weight: 600, fill: ink });
+    (g) => {
+      const device = g.rect("device", { size: [264, 456], radius: 40, fill: theme.match({ light: hex("#0a0a0a"), dark: hex("#27272a") }) });
+      const screenBg = g.rect("display", { size: [244, 436], radius: 30, fill: themed(display) });
+      const clock = g.text("clock", { content: "9:41", offset: [-84, -198], fontSize: 12, weight: 600, fill: themed(ink) });
 
-      yield* group(
+      const bag = g.group(
         "bag",
-        function* () {
-          yield* text("bag-title", "Your bag", { offset: [-58, -164], fontSize: 20, weight: 600, fill: ink });
-          const [first, second, third] = items;
-          yield* scope("shoes", () => item(0, "Runner 2", "$64.00", hex("#f97316"), first));
-          yield* scope("cap", () => item(1, "Trail cap", "$22.00", hex("#0ea5e9"), second));
-          yield* scope("bottle", () => item(2, "Flask", "$34.00", hex("#a855f7"), third));
-          yield* path("divider", [[-106, 62], [106, 62]], { stroke: { color: line, width: 1 } });
-          yield* group(
+        (b) => {
+          const bagText: NodeRef<"text">[] = [];
+          const copy = (id: string, props: Parameters<typeof b.text>[1]) => {
+            const node = b.text(id, props);
+            bagText.push(node);
+            return node;
+          };
+          copy("title", { content: "Your bag", offset: [-58, -164], fontSize: 20, weight: 600, fill: themed(ink) });
+          const listed = items.map((item, i) => {
+            const y = -112 + i * 52;
+            return b.group(
+              `item${i}`,
+              (r) => {
+                r.rect("thumb", { size: [44, 44], radius: 10, offset: [-84, 0], fill: item.color });
+                const name = r.text("name", { content: item.name, offset: [-12, -9], fontSize: 14, weight: 500, fill: themed(ink) });
+                const qty = r.text("qty", { content: "Qty 1", offset: [-34, 11], fontSize: 12, fill: themed(muted) });
+                const price = r.text("price", { content: item.price, offset: [80, -9], fontSize: 14, weight: 500, fill: themed(ink) });
+                r.check(`Item ${i + 1} text is legible`, legible({ nodes: [name, qty, price], background: screenBg }));
+                r.check(`Item ${i + 1} text never collides`, apart(name, qty, price));
+                return r.node;
+              },
+              { offset: keys(rows[i]!, [0, [16, y], easing.out], [0.35, [0, y]]), visible: pop(rows[i]!) },
+            );
+          });
+          b.check("Bag items never overlap", apart(...listed));
+          b.path("divider", { points: [[-106, 36], [106, 36]], stroke: { color: themed(line), width: 1 } });
+
+          const couponBg = b.group(
             "promo",
-            function* () {
-              yield* rect("promo-bg", { radius: 10, fill: hex("#f0fdf4"), size: when(promo, { none: [212, 0], applied: [212, 44] }) });
-              yield* text("promo-text", "SPRING20  −$24.00", { fontSize: 13, weight: 500, fill: green, opacity: when(promo, { none: 0, applied: 1 }) });
-            },
-            { offset: [0, 96] },
-          );
-          yield* text("total-label", "Total", { offset: [-84, 118], fontSize: 14, fill: ink });
-          yield* text("total-full", "$120.00", { offset: [76, 118], fontSize: 16, weight: 600, fill: ink, opacity: when(promo, { none: 1, applied: 0 }) });
-          yield* text("total-promo", "$96.00", { offset: [80, 118], fontSize: 16, weight: 600, fill: green, opacity: when(promo, { none: 0, applied: 1 }) });
-          yield* group(
-            "pay",
-            function* () {
-              yield* rect("pay-bg", { size: [212, 48], radius: 24, fill: only(screen, ["paying"], hex("#52525b"), ink) });
-              yield* text("pay-label", "Pay now", { fontSize: 15, weight: 600, fill: white, opacity: only(screen, ["paying"], 0, 1) });
-              yield* path("pay-spinner", [[0, -9], [6, -7], [9, -1], [8, 5]], {
-                stroke: { color: white, width: 2 },
-                rotate: keys(spin, [0, 0], [0.9, 360]),
-                opacity: only(screen, ["paying"], 1, 0),
+            (p) => {
+              const bg = p.rect("bg", {
+                radius: 10,
+                fill: theme.match({ light: hex("#f0fdf4"), dark: hex("#052e16") }),
+                size: promo.match({ applied: [212, 40] }, { default: [212, 0] }),
               });
+              const text = p.text("text", { content: "SPRING20  −$24.00", fontSize: 13, weight: 500, fill: themed(green), visible: promo.is("applied") });
+              p.check("Promo text is legible", legible({ nodes: [text], background: bg }));
+              return bg;
             },
-            { offset: [0, 176] },
+            { offset: [0, 66] },
           );
-          yield* group(
-            "declined",
-            function* () {
-              yield* rect("declined-bg", { size: [212, 52], radius: 12, fill: hex("#fef2f2"), stroke: { color: hex("#fecaca"), width: 1 } });
-              yield* text("declined-text", "Card declined", { offset: [0, -8], fontSize: 13, weight: 600, fill: red });
-              yield* text("declined-hint", "Try another card", { offset: [0, 10], fontSize: 12, fill: hex("#f87171") });
-            },
-            { offset: only(screen, ["declined"], [0, 150], [0, 120]), opacity: only(screen, ["declined"], 1, 0) },
-          );
+          const totalLabel = copy("total-label", { content: "Total", offset: [-84, 100], fontSize: 14, fill: themed(ink) });
+          const total = copy("total", {
+            content: promo.match({ applied: "$96.00" }, { default: "$120.00" }),
+            offset: [76, 100],
+            fontSize: 16,
+            weight: 600,
+            fill: theme.match({
+              light: promo.match({ applied: green.light }, { default: ink.light }),
+              dark: promo.match({ applied: green.dark }, { default: ink.dark }),
+            }),
+          });
+          b.check("Promo row clears the total", apart(couponBg, totalLabel, total));
+          b.check("Bag text is legible", legible({ nodes: bagText, background: screenBg }));
+          return b.node;
         },
-        { opacity: only(screen, ["bag", "paying", "declined"], 1, 0), offset: only(screen, ["done"], [-24, 0], [0, 0]) },
+        { visible: screen.is("bag", "paying", "declined"), offset: screen.match({ done: [-24, 0] }, { default: [0, 0] }) },
       );
 
-      yield* group(
-        "success",
-        function* () {
-          yield* ellipse("check-bg", { size: [88, 88], offset: [0, -40], fill: hex("#dcfce7") });
-          yield* path("check", [[-16, -40], [-4, -28], [18, -54]], { stroke: { color: green, width: 4 } });
-          yield* text("thanks", "Thanks, Ada!", { offset: [0, 30], fontSize: 20, weight: 600, fill: ink });
-          yield* text("order", "Order #4821 is confirmed", { offset: [0, 56], fontSize: 13, fill: muted });
-          yield* group("confetti", function* () {
-            for (let i = 0; i < 14; i++) yield* scope(`bit${i}`, () => particle(i, burst, screen));
+      const pay = g.group(
+        "pay",
+        (p) => {
+          const bg = p.rect("bg", {
+            size: [212, 48],
+            radius: 24,
+            fill: screen.match({ paying: hex("#52525b") }, { default: theme.match({ light: hex("#0a0a0a"), dark: blue }) }),
           });
+          const label = p.text("label", {
+            content: screen.match({ paying: "Processing" }, { default: "Pay now" }),
+            offset: screen.match({ paying: [16, 0] }, { default: [0, 0] }),
+            fontSize: 15,
+            weight: 600,
+            fill: white,
+          });
+          const spinner = p.path("spinner", {
+            points: [[0, -9], [6, -7], [9, -1], [8, 5]],
+            offset: [-58, 0],
+            stroke: { color: white, width: 2 },
+            rotate: keys(spin, [0, 0], [0.9, 360]),
+            visible: screen.is("paying"),
+          });
+          p.check("Pay label fits the button", inside(label, bg));
+          p.check("Pay spinner fits the button", inside(spinner, bg));
+          p.check("Pay spinner clears the label", apart(spinner, label));
+          p.check("Pay spinner turns within 0–360°", within(spinner, "rotate", [0, 360]));
+          p.check("Pay label is legible", legible({ nodes: [label], background: bg }));
+          return bg;
         },
-        { opacity: only(screen, ["done"], 1, 0), offset: only(screen, ["done"], [0, 0], [24, 0]) },
+        { offset: [0, 190], visible: screen.is("bag", "paying", "declined") },
       );
+
+      const declined = g.group(
+        "declined",
+        (d) => {
+          const bg = d.rect("bg", {
+            size: [212, 44],
+            radius: 12,
+            fill: theme.match({ light: hex("#fef2f2"), dark: hex("#7f1d1d") }),
+            stroke: { width: 1, color: theme.match({ light: hex("#fecaca"), dark: hex("#991b1b") }) },
+          });
+          const title = d.text("title", {
+            content: "Card declined",
+            offset: [0, -8],
+            fontSize: 13,
+            weight: 600,
+            fill: theme.match({ light: hex("#b91c1c"), dark: hex("#fecaca") }),
+          });
+          const hint = d.text("hint", {
+            content: "Try another card",
+            offset: [0, 10],
+            fontSize: 12,
+            fill: theme.match({ light: hex("#991b1b"), dark: hex("#f87171") }),
+          });
+          d.check("Declined title fits the banner", inside(title, bg));
+          d.check("Declined hint fits the banner", inside(hint, bg));
+          d.check("Declined title is legible", legible({ nodes: [title], background: bg }));
+          d.check("INTENTIONAL BUG: declined hint is unreadable in the dark theme", legible({ nodes: [hint], background: bg }));
+          return { group: d.node, bg };
+        },
+        { offset: [0, 140], visible: screen.is("declined") },
+      );
+      g.check("Declined banner clears Pay", apart(declined.bg, pay));
+
+      const success = g.group(
+        "success",
+        (c) => {
+          c.ellipse("badge", { size: [88, 88], offset: [0, -40], fill: theme.match({ light: hex("#dcfce7"), dark: hex("#14532d") }) });
+          c.path("check", { points: [[-16, -40], [-4, -28], [18, -54]], stroke: { color: themed(green), width: 4 } });
+          const thanks = c.text("thanks", { content: "Thanks, Ada!", offset: [0, 30], fontSize: 20, weight: 600, fill: themed(ink) });
+          const order = c.text("order", { content: "Order #4821 is confirmed", offset: [0, 56], fontSize: 13, fill: themed(muted) });
+          const confetti = c.group("confetti", (k) => {
+            Array.from({ length: 14 }, (_, i) => {
+              const angle = (i / 14) * Math.PI * 2 + 0.4;
+              const reach = 60 + (i % 4) * 15;
+              k.rect(`bit${i}`, {
+                size: [8, 14],
+                radius: 2,
+                fill: palette[i % palette.length]!,
+                offset: keys(burst, [0, [0, -40], easing.out], [1.6, [Math.cos(angle) * reach, Math.sin(angle) * reach - 40]]),
+                rotate: keys(burst, [0, 0], [1.6, 180 + i * 40]),
+              });
+            });
+          });
+          c.check("Success text is legible", legible({ nodes: [thanks, order], background: screenBg }));
+          c.check("Confetti stays on the display", inside(confetti, screenBg));
+          return c.node;
+        },
+        { visible: screen.is("done"), offset: screen.match({ done: [0, 0] }, { default: [24, 0] }) },
+      );
+
+      g.check("Status bar is legible", legible({ nodes: [clock], background: screenBg }));
+      return { group: g.node, device, screenBg, bag, pay, declined, success };
     },
     { offset: [196, 240], opacity: keys(intro, [0, 0], [0.5, 1]) },
   );
+  s.check("Phone stays on stage", onStage(phone.device));
 
-  yield* group(
+  const insights = s.group(
     "insights",
-    function* () {
-      yield* rect("panel", { size: [340, 440], radius: 20, fill: white, stroke: { color: line, width: 1 } });
-      yield* text("insights-title", "Spending this week", { offset: [-84, -186], fontSize: 14, fill: muted });
-      yield* text("insights-total", "$412.80", { offset: [-104, -154], fontSize: 28, weight: 600, fill: ink });
-      yield* text("insights-delta", "+12% vs last week", { offset: [-80, -124], fontSize: 12, fill: green });
-      yield* rect("highlight", {
+    (g) => {
+      const panel = g.rect("panel", { size: [340, 440], radius: 20, fill: themed(display), stroke: { color: themed(line), width: 1 } });
+      const texts = [
+        g.text("title", { content: "Spending this week", offset: [-84, -186], fontSize: 14, fill: themed(muted) }),
+        g.text("total", { content: "$412.80", offset: [-104, -154], fontSize: 28, weight: 600, fill: themed(ink) }),
+        g.text("delta", { content: "+12% vs last week", offset: [-80, -124], fontSize: 12, fill: themed(green) }),
+      ];
+      const highlight = g.rect("highlight", {
         size: [34, 200],
         radius: 8,
         fill: hex("#0070f314"),
-        offset: keys(day, ...Array.from({ length: 7 }, (_, i) => [i, [-120 + i * 40, 30], easing.step] as const)),
+        offset: keys(day, ...days.map((_, i) => [i, [-120 + i * 40, 30], easing.step] as const)),
       });
-      const heights = [60, 92, 48, 120, 76, 150, 104];
-      for (const [index, clock] of bars.entries()) yield* scope(`bar${index}`, () => bar(index, heights[index]!, clock));
-      yield* path("average", [[-136, 30], [136, 30]], { stroke: { color: hex("#0070f366"), width: 1 } });
-      yield* group(
+      const bars = heights.map((height, i) => {
+        const x = -120 + i * 40;
+        return g.group(`bar${i}`, (b) => {
+          const column = b.rect("column", {
+            size: keys(columns[i]!, [0, [22, 0], easing.out], [0.5, [22, height]]),
+            offset: keys(columns[i]!, [0, [x, 120], easing.out], [0.5, [x, 120 - height / 2]]),
+            radius: 4,
+            fill: i === 5 ? blue : theme.match({ light: hex("#d4d4d8"), dark: hex("#3f3f46") }),
+          });
+          texts.push(b.text("day", { content: "MTWTFSS"[i]!, offset: [x, 136], fontSize: 12, fill: themed(muted) }));
+          return column;
+        });
+      });
+      g.path("average", { points: [[-136, 30], [136, 30]], stroke: { color: hex("#0070f366"), width: 1 } });
+      const tip = g.group(
         "tooltip",
-        function* () {
-          yield* rect("tooltip-bg", { size: [92, 30], radius: 8, fill: ink });
-          yield* text("tooltip-text", "Tap a day", { fontSize: 12, weight: 500, fill: white });
+        (t) => {
+          const bg = t.rect("bg", { size: [92, 30], radius: 8, fill: hex("#0a0a0a") });
+          const text = t.text("text", {
+            content: keys(day, ...days.map((name, i) => [i, name, easing.step] as const)),
+            fontSize: 12,
+            weight: 500,
+            fill: white,
+          });
+          t.check("Tooltip text is legible", legible({ nodes: [text], background: bg }));
+          return { group: t.node, bg, text };
         },
-        { offset: keys(day, ...Array.from({ length: 7 }, (_, i) => [i, [-120 + i * 40, -96], easing.step] as const)) },
+        { offset: keys(day, ...days.map((_, i) => [i, [-120 + i * 40, -96], easing.step] as const)) },
       );
+      g.check("Tooltip stays inside the panel", inside(tip.group, panel));
+      g.check("Tooltip clears the figures", apart(tip.group, texts[2]!));
+      g.check("Insights text is legible", legible({ nodes: texts, background: panel }));
+      return { group: g.node, panel, highlight, tip, bars };
     },
     { offset: [530, 240], opacity: keys(intro, [0, 0], [0.5, 1]) },
   );
+  s.check("Insights fit on stage", onStage(insights.panel));
+  s.check("Phone clears the insights", apart(phone.device, insights.panel));
+
+  return { phone, insights, screen, promo, theme, day };
 });
 
-const { refs } = built;
-const span_ = ({ from, to }: Interval) => `${from.toFixed(2)}–${to.toFixed(2)}s`;
-const on = (input: string, value: string): Event[] => [{ kind: "choose", at: 0, input, value }];
+const { refs } = checkout;
 
 export const demo: Demo = {
   title: "Checkout",
-  motion: built.motion,
-  sources: built.sources,
-  audit: (scene) =>
-    audit(scene, [
-      apart({ a: refs.shoes.item, b: refs.cap.item }).as("Bag items never overlap"),
-      within({ node: refs["pay-spinner"], property: "rotate", min: 0, max: 360 }).as("Pay spinner turns within 0–360°"),
-      onStage({ node: refs.insights }).as("Insights fit on stage"),
-      apart({ a: refs.declined, b: refs["pay-bg"] }).as("Declined banner clears Pay"),
-      apart({ a: refs["promo-bg"], b: refs["total-label"] }).as("Promo row clears the total"),
-      onStage({ node: refs.confetti }).as("Confetti stays on stage"),
-      onStage({ node: refs.tooltip }).as("Tooltip stays on stage"),
-      legible({ background: refs.display }).in(refs.phone).as("Text contrast"),
-    ]),
-  facts: (scene) => [
-    ["Bag visible", visible(scene, refs.bag).map(span_).join(", ") || "never"],
-    ["Banner × Pay when declined", overlaps(scene, refs.declined, refs["pay-bg"], on("screen", "declined")).map(span_).join(", ") || "apart"],
-    ["Inputs", "screen, promo, day"],
-    ["Nodes", String(Object.keys(scene.nodes).length)],
-  ],
+  scene: checkout,
+  facts: () => {
+    const turn = curve(checkout, "phone/pay/spinner", "rotate", { inputs: { screen: "paying" } });
+    const paying = { inputs: { screen: "paying" } };
+    return [
+      ["spinner visible while paying", spans(intervals(checkout, shown("phone/pay/spinner"), paying).during)],
+      ["spinner visible while shopping", spans(intervals(checkout, shown("phone/pay/spinner")).during)],
+      ["bag bounds at 1.2s", box(at(checkout, { time: 1.2, inputs: { screen: "bag" } }).bounds(refs.phone.bag))],
+      ["pay fill while paying", at(checkout, { time: 1, inputs: { screen: "paying" } }).value(refs.phone.pay, "fill").map((n) => n.toFixed(2)).join(",")],
+      ["tooltip on day 2", String(at(checkout, { time: 1, inputs: { day: 2 } }).node(refs.insights.tip.text).content)],
+      ["spinner rotation while paying", `${turn.pieces.length} pieces, exact ${turn.exact}`],
+      ["capabilities", Object.entries(capabilities(checkout)).map(([k, v]) => `${k}=${v}`).join(" ")],
+    ];
+  },
 };

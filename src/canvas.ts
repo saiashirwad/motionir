@@ -1,25 +1,27 @@
-import { poseAt } from "./evaluate.ts";
-import type { Color, Id, Stroke, Trace } from "./model.ts";
-import { local } from "./space.ts";
-import type { Checked } from "./validate.ts";
+import { normalize } from "./evaluate.ts";
+import { frameOf } from "./motion.ts";
+import type { Color } from "./ir.ts";
+import type { FrameInput, Scene } from "./types.ts";
 
 const css = ([r, g, b, a]: Color) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
 
-export function draw(context: CanvasRenderingContext2D, motion: Checked, trace: Trace, images: ReadonlyMap<string, HTMLImageElement> = new Map()): void {
-  const visit = (id: Id) => {
-    const node = motion.nodes[id];
+export function draw(context: CanvasRenderingContext2D, scene: Scene, input: FrameInput, images: ReadonlyMap<string, HTMLImageElement> = new Map()): void {
+  const { ir } = scene;
+  const frame = frameOf(ir, normalize(input));
+  const visit = (id: string) => {
+    const node = ir.nodes[id];
     if (node === undefined) return;
-    const pose = poseAt(motion, id, trace);
-    if (pose.opacity <= 0) return;
+    const state = frame.node(id);
+    if (!state.visible) return;
     context.save();
-    context.transform(...local(pose));
-    context.globalAlpha *= pose.opacity;
-    const [w, h] = pose.size;
-    context.fillStyle = css(pose.fill);
-    const outline = (stroke: Stroke) => {
-      if (stroke.kind === "none") return;
-      context.strokeStyle = css(stroke.color);
-      context.lineWidth = stroke.width;
+    context.transform(...state.local);
+    context.globalAlpha *= state.localOpacity;
+    const [w, h] = state.size;
+    context.fillStyle = css(state.fill);
+    const outline = () => {
+      if (state.stroke.width <= 0) return;
+      context.strokeStyle = css(state.stroke.color);
+      context.lineWidth = state.stroke.width;
       context.stroke();
     };
     switch (node.kind) {
@@ -28,31 +30,30 @@ export function draw(context: CanvasRenderingContext2D, motion: Checked, trace: 
         break;
       case "rect":
         context.beginPath();
-        context.roundRect(-w / 2, -h / 2, w, h, node.radius);
+        context.roundRect(-w / 2, -h / 2, w, h, state.radius);
         context.fill();
-        outline(node.stroke);
+        outline();
         break;
       case "ellipse":
         context.beginPath();
         context.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
         context.fill();
-        outline(node.stroke);
+        outline();
         break;
-      case "path": {
+      case "path":
         context.beginPath();
         node.points.forEach(([x, y], i) => (i === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
         if (node.closed) {
           context.closePath();
           context.fill();
         }
-        outline(node.stroke);
+        outline();
         break;
-      }
       case "text":
         context.font = `${node.weight} ${node.fontSize}px ${node.font}`;
         context.textAlign = "center";
         context.textBaseline = "middle";
-        context.fillText(node.content, 0, 0);
+        context.fillText(state.content ?? "", 0, 0);
         break;
       case "image": {
         const loaded = images.get(node.src);
@@ -60,12 +61,9 @@ export function draw(context: CanvasRenderingContext2D, motion: Checked, trace: 
         break;
       }
       case "hole":
-        context.setLineDash([6, 4]);
-        context.strokeStyle = "rgba(127, 127, 127, 0.8)";
-        context.strokeRect(-w / 2, -h / 2, w, h);
         break;
     }
     context.restore();
   };
-  visit(motion.root);
+  visit(ir.root);
 }

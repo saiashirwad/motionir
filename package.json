@@ -2,6 +2,13 @@
   "name": "motionir",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./query": "./src/query.ts",
+    "./prove": "./src/prove.ts",
+    "./schema": "./src/schema.ts",
+    "./canvas": "./src/canvas.ts"
+  },
   "scripts": {
     "check": "tsc && bun test",
     "playground": "bun --port 4321 examples/playground/index.html",
