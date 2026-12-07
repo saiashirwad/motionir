@@ -17,21 +17,32 @@ const bundle = async (entry: string) => {
   return result.outputs[0]!.text();
 };
 
+const coreEntries = [
+  "packages/motionir/src/index.ts",
+  "packages/motionir/src/expr.ts",
+  "packages/motionir/src/query.ts",
+  "packages/motionir/src/prove.ts",
+  "packages/motionir/src/canvas.ts",
+  "packages/motionir/src/target.ts",
+  "packages/svg/src/index.ts",
+  "packages/lottie/src/index.ts",
+] as const;
+
 describe("entrypoints bundle for the browser", () => {
-  for (const entry of ["src/index.ts", "src/expr.ts", "src/query.ts", "src/prove.ts", "src/canvas.ts", "src/schema.ts", "examples/playground/main.ts"]) {
+  for (const entry of [...coreEntries, "packages/motionir/src/schema.ts", "examples/playground/main.ts"]) {
     test(entry, async () => {
       expect((await bundle(entry)).length).toBeGreaterThan(0);
     });
   }
 });
 
-describe("effect stays out of the core bundles", () => {
+describe("effect stays out of the core and target bundles", () => {
   test("the schema bundle carries effect", async () => {
-    const text = await bundle("src/schema.ts");
+    const text = await bundle("packages/motionir/src/schema.ts");
     expect(text).toContain("SchemaAST");
   });
 
-  for (const entry of ["src/index.ts", "src/expr.ts", "src/query.ts", "src/prove.ts", "src/canvas.ts"]) {
+  for (const entry of coreEntries) {
     test(entry, async () => {
       const text = await bundle(entry);
       expect(text).not.toContain("SchemaAST");

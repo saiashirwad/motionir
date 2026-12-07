@@ -1,10 +1,10 @@
-import { reads, type Predicate } from "../../src/ast.ts";
-import { own, type Base } from "../../src/evaluate.ts";
-import type { Binding, SceneIR, Trace } from "../../src/ir.ts";
-import { motionOf } from "../../src/motion.ts";
-import { lower } from "../../src/rules.ts";
-import { holdsAt, solve } from "../../src/solve.ts";
-import { traceView } from "../../src/view.ts";
+import { reads, type Predicate } from "../../packages/motionir/src/ast.ts";
+import { own, type Base } from "../../packages/motionir/src/evaluate.ts";
+import type { Binding, SceneIR, Trace } from "../../packages/motionir/src/ir.ts";
+import { motionOf } from "../../packages/motionir/src/motion.ts";
+import { lower } from "../../packages/motionir/src/rules.ts";
+import { holdsAt, solve } from "../../packages/motionir/src/solve.ts";
+import { traceView } from "../../packages/motionir/src/view.ts";
 
 export type Scenario = Base;
 

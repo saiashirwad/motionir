@@ -1,15 +1,19 @@
 # motionir
 
-An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez). An early prototype. Agents write a scene, programs query and prove things about it, and renderers draw it. The scene is plain JSON: every value at every moment is described, not sampled, so facts are lookups over intervals of time and properties can be proven over all time and inputs, with a counterexample when they fail.
+An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez). An early prototype. Agents write a scene, programs query and prove things about it, and target compilers lower it into Canvas, SVG, or Lottie. The scene is plain JSON: every value at every moment is described, not sampled, so facts are lookups over intervals of time and properties can be proven over all time and inputs, with a counterexample when they fail.
 
-## Subpaths
+## Packages
 
-- `motionir`: author scenes (`scene`, `keyframes`, `time`, `easing`, `cubic`, `hex`, `solid`, `linear`, `radial`, `conic`, `path`), `capabilities`, `SceneError`, and the IR types
-- `motionir/expr`: composable predicates and rules (`onStage`, `inside`, `apart`, `within`, `legible`, `readableSize`, `speedLimit`, `overlaps`, `gap`, `shown`, `has`, `is`, `says`, `contrast`, `and`, `or`, `not`, `now`, `clock`, `prop`, `left`, `right`, `top`, `bottom`, `width`, `height`, `centerX`, `centerY`, `opacity`, `scaleX`, `scaleY`, `chars`, `pick`, `delay`, plus fluent arithmetic, comparison and logic methods)
-- `motionir/query`: `at`, `intervals`, `track` (all accept `Scene` or `SceneIR`)
-- `motionir/prove`: `prove`, `check`
-- `motionir/schema`: `SceneIRSchema`, `decodeIR`; the only module that uses `effect`
-- `motionir/canvas`: `draw` to a Canvas 2D context
+- `motionir` (`packages/motionir`): core IR, authoring DSL, expression language, interval query engine, prover, schema, Canvas 2D renderer, and the shared target contract
+  - `motionir`: author scenes (`scene`, `keyframes`, `time`, `easing`, `cubic`, `hex`, `solid`, `linear`, `radial`, `conic`, `path`), `capabilities`, `SceneError`, and the IR types
+  - `motionir/expr`: composable predicates and rules (`onStage`, `inside`, `apart`, `within`, `legible`, `readableSize`, `speedLimit`, `overlaps`, `gap`, `shown`, `has`, `is`, `says`, `contrast`, `and`, `or`, `not`, `now`, `clock`, `prop`, `left`, `right`, `top`, `bottom`, `width`, `height`, `centerX`, `centerY`, `opacity`, `scaleX`, `scaleY`, `chars`, `pick`, `delay`, plus fluent arithmetic, comparison and logic methods)
+  - `motionir/query`: `at`, `intervals`, `track` (all accept `Scene` or `SceneIR`)
+  - `motionir/prove`: `prove`, `check`
+  - `motionir/schema`: `SceneIRSchema`, `decodeIR`; the only module that uses `effect`
+  - `motionir/canvas`: `draw` to a Canvas 2D context
+  - `motionir/target`: shared compiler contract (`Target`, `EmitOptions`, `EmitReport`, `EmitResult`, `Handling`, `FeatureNote`, `TargetError`)
+- `@motionir/svg` (`packages/svg`): declarative SVG + SMIL compiler (`emit`, `target`, `supports`)
+- `@motionir/lottie` (`packages/lottie`): Lottie / Bodymovin v5 JSON compiler (`emit`, `target`, `supports`)
 
 ## Author
 
@@ -39,19 +43,26 @@ const checks = [
 ];
 ```
 
-## Query and prove
+## Query, prove, and emit
 
 ```ts
+import { emit as emitLottie } from "@motionir/lottie";
+import { emit as emitSvg } from "@motionir/svg";
 import { overlaps } from "motionir/expr";
-import { at, intervals } from "motionir/query";
 import { prove } from "motionir/prove";
+import { at, intervals } from "motionir/query";
 
 const frame = at(card, { time: 1, params: { mode: "wide" } });
 frame.bounds("tag");
 intervals(card, overlaps("tag", "panel")).during;
 
 const report = prove(card, checks);
+
+const svg = emitSvg(card, { params: { mode: "wide" }, strict: true });
+const lottie = emitLottie(card, { params: { mode: "wide" }, fps: 60, strict: true });
 ```
+
+Each target implements the `motionir/target` contract: every lowered feature is either drawn natively (`native`), baked to samples (`baked`), approximated (`approximated`), or dropped (`dropped`), and reported in `result.report`. Pass `{ strict: true }` to throw `TargetError` when any feature would be dropped.
 
 Checks are composable expressions over time, not sampled predicates. `prove` lowers each check to obligations and works out which params each one reads. It then proves each obligation over regions of param state rather than enumerated scenarios: a choice starts free (any value, any history), and a region splits it by value, into settled or in-flight, by how long ago it was chosen, and by what it was moving from; a range starts as its whole `[min, max]` span and is bisected. An interval solver bounds the expression over spans of time within each region and splits time only where that helps, so a pass holds at every instant (to within 1e-6), not just at samples.
 
@@ -65,8 +76,8 @@ A scene's `ir` is plain JSON tables: `size`, `duration`, `root`, `layers`, `bind
 
 ## Commands
 
-- `bun run check`: typecheck and run the tests
-- `bun run tour [launch|checkout|deploy]`: print facts and proofs for an example
+- `bun run check`: typecheck and run all workspace tests
+- `bun run tour [launch|checkout|deploy]`: print facts, proofs, and SVG/Lottie emit summaries for an example
 - `bun run playground`: serve the playground at http://localhost:4321
 - `bun run sources`: regenerate the playground's source map
 

@@ -23,7 +23,8 @@
     ]
   },
   "include": [
-    "src",
+    "packages/*/src",
+    "packages/*/test",
     "examples",
     "scripts",
     "test"

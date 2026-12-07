@@ -1,26 +1,24 @@
 {
-  "name": "motionir",
+  "name": "motionir-workspace",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./expr": "./src/expr.ts",
-    "./query": "./src/query.ts",
-    "./prove": "./src/prove.ts",
-    "./schema": "./src/schema.ts",
-    "./canvas": "./src/canvas.ts"
-  },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "check": "tsc && bun test",
     "playground": "bun --port 4321 examples/playground/index.html",
     "sources": "bun scripts/build-sources.ts",
     "tour": "bun examples/tour.ts"
   },
+  "dependencies": {
+    "@motionir/lottie": "workspace:*",
+    "@motionir/svg": "workspace:*",
+    "motionir": "workspace:*"
+  },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "effect": "4.2.0",
     "typescript": "^7.0.2"
-  },
-  "dependencies": {
-    "effect": "4.2.0"
   }
 }

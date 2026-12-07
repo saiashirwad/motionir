@@ -1,6 +1,8 @@
+import { emit as emitLottie } from "@motionir/lottie";
+import { emit as emitSvg } from "@motionir/svg";
 import { capabilities } from "motionir";
-import { decodeIR } from "motionir/schema";
 import { prove, type Outcome } from "motionir/prove";
+import { decodeIR } from "motionir/schema";
 import { demos } from "./demos.ts";
 
 const name = Bun.argv[2] ?? "launch";
@@ -58,3 +60,13 @@ for (const [label, value] of demo.facts()) console.log(`${label}: ${value}`);
 const again = decodeIR(JSON.parse(JSON.stringify(demo.scene.ir)));
 const same = Bun.deepEquals(again, demo.scene.ir);
 console.log(`json round trip: ${same ? "identical" : "different"}`);
+
+const svg = emitSvg(demo.scene);
+const lottie = emitLottie(demo.scene);
+const lottieJson = JSON.stringify(lottie.output);
+console.log(
+  `svg emit: ${(svg.output.length / 1024).toFixed(1)} KB, ok=${svg.report.ok}, baked=${svg.report.counts.baked}, approx=${svg.report.counts.approximated}, dropped=${svg.report.counts.dropped}`,
+);
+console.log(
+  `lottie emit: ${lottie.output.layers.length} layers, ${(lottieJson.length / 1024).toFixed(1)} KB, ok=${lottie.report.ok}, baked=${lottie.report.counts.baked}, approx=${lottie.report.counts.approximated}, dropped=${lottie.report.counts.dropped}`,
+);

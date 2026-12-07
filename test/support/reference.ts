@@ -1,9 +1,9 @@
-import { time as global } from "../../src/ir.ts";
-import type { Binding, Color, Ease, Event, Keyframe, Param, Property, PropertyMap, SceneIR, Trace, Vec } from "../../src/ir.ts";
-import { mixPaint, textSizeOf, transparentPaint } from "../../src/evaluate.ts";
-import type { Box, FrameBase, FrameInput, LayerState, Matrix } from "../../src/types.ts";
-import { apply, centered, covers, coversEllipse, coversRoundedRect, intersect, intersects, invert, local, multiply, pathBounds, transform, union } from "../../src/space.ts";
-import { clipsOf, isContainer, parentsOf } from "../../src/tree.ts";
+import { time as global } from "../../packages/motionir/src/ir.ts";
+import type { Binding, Color, Ease, Event, Keyframe, Param, Property, PropertyMap, SceneIR, Trace, Vec } from "../../packages/motionir/src/ir.ts";
+import { mixPaint, textSizeOf, transparentPaint } from "../../packages/motionir/src/evaluate.ts";
+import type { Box, FrameBase, FrameInput, LayerState, Matrix } from "../../packages/motionir/src/types.ts";
+import { apply, centered, covers, coversEllipse, coversRoundedRect, intersect, intersects, invert, local, multiply, pathBounds, transform, union } from "../../packages/motionir/src/space.ts";
+import { clipsOf, isContainer, parentsOf } from "../../packages/motionir/src/tree.ts";
 
 interface Tracker {
   layer(id: string): void;

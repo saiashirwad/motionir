@@ -1,10 +1,10 @@
-import type { Rule, RuleKind } from "../../src/ast.ts";
-import { paintColors, paintMaxAlpha } from "../../src/evaluate.ts";
-import { shiftFrame } from "../../src/frame.ts";
-import type { Color, SceneIR, Vec } from "../../src/ir.ts";
-import { contains, covers } from "../../src/space.ts";
-import { isContainer, leavesOf, lineage } from "../../src/tree.ts";
-import type { Box, FrameBase } from "../../src/types.ts";
+import type { Rule, RuleKind } from "../../packages/motionir/src/ast.ts";
+import { paintColors, paintMaxAlpha } from "../../packages/motionir/src/evaluate.ts";
+import { shiftFrame } from "../../packages/motionir/src/frame.ts";
+import type { Color, SceneIR, Vec } from "../../packages/motionir/src/ir.ts";
+import { contains, covers } from "../../packages/motionir/src/space.ts";
+import { isContainer, leavesOf, lineage } from "../../packages/motionir/src/tree.ts";
+import type { Box, FrameBase } from "../../packages/motionir/src/types.ts";
 
 const tolerance = 1e-6;
 

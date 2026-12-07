@@ -1,7 +1,7 @@
-import type { Binding, Clock, Color, Ease, Event, Keyframe, Layer, Paint, Param, Property, PropertyMap, SceneIR } from "../../src/ir.ts";
-import { validateIR } from "../../src/validate.ts";
-import * as E from "../../src/ast.ts";
-import type { Base } from "../../src/evaluate.ts";
+import type { Binding, Clock, Color, Ease, Event, Keyframe, Layer, Paint, Param, Property, PropertyMap, SceneIR } from "../../packages/motionir/src/ir.ts";
+import { validateIR } from "../../packages/motionir/src/validate.ts";
+import * as E from "../../packages/motionir/src/ast.ts";
+import type { Base } from "../../packages/motionir/src/evaluate.ts";
 
 export interface Random {
   next(): number;
