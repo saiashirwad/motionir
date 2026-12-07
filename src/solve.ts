@@ -1,12 +1,14 @@
 import { own } from "./evaluate.ts";
-import { channels, footprint, layersOf, lineage, slack as tolerance, type Bool, type Num, type Side } from "./expr.ts";
+import { channels, footprint, slack as tolerance, type Bool, type Num, type Side } from "./ast.ts";
+import { shiftFrame } from "./frame.ts";
 import type { Continuous, SceneIR } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";
 import { dimOf } from "./region.ts";
 import type { View } from "./view.ts";
 import { signalsOf, type Signals } from "./signal.ts";
-import type { Frame, Interval } from "./types.ts";
+import { layersOf, lineage } from "./tree.ts";
+import type { FrameBase, Interval } from "./types.ts";
 
 export interface Verdict {
   readonly wt: boolean;
@@ -319,7 +321,7 @@ const exactGt = (d: number, slack: number): Verdict =>
 
 const nowhere: Edges<number> = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
 
-function boxesAt(frame: Frame): (id: string) => Edges<number> {
+function boxesAt(frame: FrameBase): (id: string) => Edges<number> {
   const ir = frame.scene;
   const memo = new Map<string, Edges<number>>();
   const of = (id: string): Edges<number> => {
@@ -344,7 +346,7 @@ function boxesAt(frame: Frame): (id: string) => Edges<number> {
   return of;
 }
 
-function pointDomain(frame: Frame): Domain<number> {
+function pointDomain(frame: FrameBase): Domain<number> {
   const ir = frame.scene;
   const boxes = boxesAt(frame);
   const D: Domain<number> = {
@@ -379,20 +381,20 @@ function pointDomain(frame: Frame): Domain<number> {
     channel: transfer,
     ge: (d, slack) => (d === undefined ? open : exactGe(d, slack)),
     gt: (d, slack) => (d === undefined ? open : exactGt(d, slack)),
-    shift: (by) => pointDomain(frame.shift(-by)),
+    shift: (by) => pointDomain(shiftFrame(frame, -by)),
   };
   return D;
 }
 
-export function verdictAt(frame: Frame, holds: Bool): Verdict {
+export function verdictAt(frame: FrameBase, holds: Bool): Verdict {
   return decide(pointDomain(frame), holds, 1);
 }
 
-export function holdsAt(frame: Frame, holds: Bool): boolean {
+export function holdsAt(frame: FrameBase, holds: Bool): boolean {
   return verdictAt(frame, holds).st;
 }
 
-export function numAt(frame: Frame, value: Num): number {
+export function numAt(frame: FrameBase, value: Num): number {
   return evaluate(pointDomain(frame), value)!;
 }
 

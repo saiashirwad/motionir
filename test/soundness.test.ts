@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { easing, hex, keys, scene, time, type Scene } from "motionir";
-import { apart, check, ge, gt, inside, left, legible, lt, not, onStage, prove, sub, violationAt, within, type Check } from "motionir/prove";
+import { apart, inside, left, legible, not, onStage, within } from "motionir/expr";
+import { check, prove, type Check } from "motionir/prove";
 import { at } from "motionir/query";
-import { checkout } from "../examples/checkout.ts";
-import { deploy } from "../examples/deploy.ts";
-import { launch } from "../examples/launch.ts";
+import { checkout, checkoutChecks } from "../examples/checkout.ts";
+import { deploy, deployChecks } from "../examples/deploy.ts";
+import { launch, launchChecks } from "../examples/launch.ts";
 import { holdsAt, lower, motionOf, solve, traceView, verdictAt } from "./support/internal.ts";
 
 const fast = scene({ size: [400, 200], duration: 1 }, (s) => {
@@ -20,20 +21,24 @@ const blink = scene({ size: [400, 200], duration: 2 }, (s) => {
 
 const fading = scene({ size: [200, 200], duration: 2 }, (s) => {
   s.rect("frame", { size: [100, 100], offset: [100, 100] });
-  s.group("g", (g) => g.rect("only", { size: [20, 20], opacity: keys(time, [0, 1], [1, 0]) }), { offset: [100, 100] });
-  s.group("rising", (g) => g.rect("only", { size: [20, 20] }), { offset: [100, 100], opacity: keys(time, [0, 0], [1, 1]) });
+  s.group("g", { offset: [100, 100] }, (g) => {
+    g.rect("only", { size: [20, 20], opacity: keys(time, [0, 1], [1, 0]) });
+  });
+  s.group("rising", { offset: [100, 100], opacity: keys(time, [0, 0], [1, 1]) }, (g) => {
+    g.rect("only", { size: [20, 20] });
+  });
 });
 
 const touching = scene({ size: [400, 400], duration: 2 }, (s) => {
   s.group(
     "g",
-    (g) => {
-      g.rect("a", { size: [20, 10], offset: [-10, 0] });
-      g.rect("b", { size: [20, 10], offset: [10, 0] });
-    },
     {
       offset: keys(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
       scale: keys(time, [0, [0.5, 0.5], easing.out], [2, [2.5, 1.5]]),
+    },
+    (g) => {
+      g.rect("a", { size: [20, 10], offset: [-10, 0] });
+      g.rect("b", { size: [20, 10], offset: [10, 0] });
     },
   );
 });
@@ -48,7 +53,6 @@ describe("prove is sound", () => {
   test("a 1 ms overlap between two fast rects is caught", () => {
     const found = failure(fast, check("apart", apart("a", "b")));
     const [during] = found.counterexample!.during;
-    expect(found.guarantee).toBe("proved");
     expect(Math.abs(during!.from - 0.4995)).toBeLessThan(1e-6);
     expect(Math.abs(during!.to - 0.5005)).toBeLessThan(1e-6);
     expect(at(fast, found.counterexample!.trace).overlaps("a", "b")).toBe(true);
@@ -81,7 +85,7 @@ describe("prove is sound", () => {
     const solved = solve(traceView(timeline), obligation!.holds, 0, timeline.until, { budget: 200 });
     expect(solved.fails).toEqual([]);
     expect(solved.complete).toBe(true);
-    expect(prove(touching, [check("apart", apart("g/a", "g/b"))]).outcomes[0]).toMatchObject({ status: "pass", guarantee: "proved" });
+    expect(prove(touching, [check("apart", apart("g/a", "g/b"))]).outcomes[0]).toMatchObject({ status: "pass", scope: "all" });
   });
 
   test("a group whose only child fades out still decides", () => {
@@ -97,26 +101,28 @@ describe("prove is sound", () => {
 
   test("NaN comparisons are false at a point and never pass a cell, under any negation", () => {
     const empty = scene({ size: [100, 100], duration: 1 }, (s) => {
-      s.group("g", (g) => g.rect("r", { size: [10, 10], visible: false }));
+      s.group("g", (g) => {
+        g.rect("r", { size: [10, 10], visible: false });
+      });
       s.rect("x", { size: [10, 10], offset: keys(time, [0, [0, 0]], [1, [50, 0]]) });
     });
-    const nan = sub(left("g"), left("g"));
+    const nan = left("g").sub(left("g"));
     const timeline = motionOf(empty.ir).timeline({ inputs: {}, events: [] });
-    for (const holds of [ge(nan, 0), lt(nan, 0), gt(nan, 0), not(ge(nan, 0)), not(lt(nan, 0))]) {
+    for (const holds of [nan.ge(0), nan.lt(0), nan.gt(0), not(nan.ge(0)), not(nan.lt(0))]) {
       expect(holdsAt(timeline.frame(0.5), holds)).toBe(false);
       expect(verdictAt(timeline.frame(0.5), holds).wt).toBe(false);
       const solved = solve(traceView(timeline), holds, 0, 1);
       expect(solved.fails.length + solved.unknown.length).toBeGreaterThan(0);
-      expect(prove(empty, [check("nan", { kind: "always", holds, nodes: ["g"] })]).outcomes[0]!.status).not.toBe("pass");
+      expect(prove(empty, [check("nan", holds)]).outcomes[0]!.status).not.toBe("pass");
     }
   });
 });
 
 describe("counterexamples replay", () => {
   const fixtures: ReadonlyArray<readonly [Scene, ReadonlyArray<Check>]> = [
-    [checkout, []],
-    [launch, []],
-    [deploy, []],
+    [checkout, checkoutChecks],
+    [launch, launchChecks],
+    [deploy, deployChecks],
     [fast, [check("apart", apart("a", "b"))]],
     [blink, [check("apart", apart("a", "b")), check("within", within("a", "offset", [[0, 0], [100, 100]]))]],
     [fading, [check("apart", apart("g", "rising"))]],
@@ -131,16 +137,15 @@ describe("counterexamples replay", () => {
 
   test("every failing outcome replays through the point evaluator", () => {
     let replayed = 0;
-    for (const [target, extra] of fixtures) {
-      const report = prove(target, extra);
-      const checks = [...target.checks, ...extra];
-      report.outcomes.forEach((outcome, index) => {
+    for (const [target, checks] of fixtures) {
+      const report = prove(target, checks);
+      for (const outcome of report.outcomes) {
         expect(outcome.status).not.toBe("unknown");
-        if (outcome.status !== "fail") return;
+        if (outcome.status !== "fail") continue;
         const trace = outcome.counterexample!.trace;
-        expect(violationAt(target, checks[index]!, trace)).toBeDefined();
+        expect(at(target, trace).holds(outcome.check.holds)).toBe(false);
         replayed++;
-      });
+      }
     }
     expect(replayed).toBe(6);
   });
@@ -148,10 +153,10 @@ describe("counterexamples replay", () => {
 
 describe("speed", () => {
   test("checkout proves in under 100 ms warm", () => {
-    prove(checkout);
+    prove(checkout, checkoutChecks);
     const times = Array.from({ length: 5 }, () => {
       const started = performance.now();
-      prove(checkout);
+      prove(checkout, checkoutChecks);
       return performance.now() - started;
     }).sort((a, b) => a - b);
     console.log(`checkout prove: ${times[2]!.toFixed(1)} ms warm`);

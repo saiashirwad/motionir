@@ -1,4 +1,5 @@
-import { decodeScene, encodeScene, capabilities } from "motionir/schema";
+import { capabilities } from "motionir";
+import { decodeIR } from "motionir/schema";
 import { prove, type Outcome } from "motionir/prove";
 import { demos } from "./demos.ts";
 
@@ -30,13 +31,13 @@ console.log(
 );
 
 const started = performance.now();
-const report = prove(demo.scene);
+const report = prove(demo.scene, demo.checks);
 const elapsed = performance.now() - started;
 
 for (const outcome of report.outcomes) {
   if (outcome.status === "pass") {
     const scope = outcome.scope === "all" ? "all scenarios" : `bounded${outcome.overlap === undefined ? "" : `, overlap ${outcome.overlap}`}`;
-    console.log(`✓ ${outcome.label} (${outcome.guarantee}, ${scope})`);
+    console.log(`✓ ${outcome.label} (${scope})`);
     continue;
   }
   if (outcome.status === "unknown") {
@@ -44,7 +45,7 @@ for (const outcome of report.outcomes) {
     console.log(`  ${outcome.severity}: ${outcome.message}`);
     continue;
   }
-  console.log(`✗ ${outcome.label} (${outcome.guarantee})`);
+  console.log(`✗ ${outcome.label}`);
   console.log(`  ${outcome.severity}: ${outcome.message}`);
   console.log(compact(outcome));
 }
@@ -54,6 +55,6 @@ console.log(`checked ${report.outcomes.length} checks in ${Math.round(elapsed)}m
 
 for (const [label, value] of demo.facts()) console.log(`${label}: ${value}`);
 
-const again = decodeScene(JSON.parse(JSON.stringify(encodeScene(demo.scene))));
-const same = Bun.deepEquals(again.ir, demo.scene.ir);
+const again = decodeIR(JSON.parse(JSON.stringify(demo.scene.ir)));
+const same = Bun.deepEquals(again, demo.scene.ir);
 console.log(`json round trip: ${same ? "identical" : "different"}`);

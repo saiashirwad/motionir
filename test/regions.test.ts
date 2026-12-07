@@ -1,25 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, time, type Event, type Scene, type SceneIR } from "motionir";
-import { always, apart, check, inside, legible, prove, violationAt, within, type CheckSpec, type Outcome } from "motionir/prove";
-import { checkout } from "../examples/checkout.ts";
-import { deploy } from "../examples/deploy.ts";
-import { launch } from "../examples/launch.ts";
+import { easing, hex, keys, scene, time, type Event, type Scene, type SceneLike } from "motionir";
+import { apart, inside, legible, within, type Predicate } from "motionir/expr";
+import { check, prove, type Outcome } from "motionir/prove";
+import { at } from "motionir/query";
+import { checkout, checkoutChecks } from "../examples/checkout.ts";
+import { deploy, deployChecks } from "../examples/deploy.ts";
+import { launch, launchChecks } from "../examples/launch.ts";
 import { arbitrary, nodeExpr, random } from "./support/arbitrary.ts";
 import { enumerate } from "./support/enumerate.ts";
 import { expr, horizonOf, motionOf, verdictAt } from "./support/internal.ts";
 
 type Failed = Extract<Outcome, { status: "fail" }>;
 
-const outcome = (target: Scene, spec: CheckSpec): Outcome => prove(target, [check("c", spec)]).outcomes.at(-1)!;
+const outcome = (target: SceneLike, spec: Predicate): Outcome => prove(target, [check("c", spec)]).outcomes.at(-1)!;
 
-const failure = (target: Scene, spec: CheckSpec): Failed => {
+const failure = (target: SceneLike, spec: Predicate): Failed => {
   const found = outcome(target, spec);
   if (found.status !== "fail") throw new Error(`expected a failure, got ${found.status}`);
-  expect(violationAt(target, check("c", spec), found.counterexample!.trace)).toBeDefined();
+  expect(at(target, found.counterexample!.trace).holds(spec)).toBe(false);
   return found;
 };
 
-const missedBefore = (target: Scene, spec: Exclude<CheckSpec, { readonly kind: "sampled" }>) => expect(enumerate(target.ir, spec).status).toBe("pass");
+const missedBefore = (target: Scene, spec: Predicate) => expect(enumerate(target.ir, spec).status).toBe("pass");
 
 describe("ranges are spans", () => {
   const slider = scene({ size: [300, 100], duration: 1 }, (s) => {
@@ -69,8 +71,8 @@ describe("choices move at any time", () => {
       const across = s.choice("across", ["left", "right"], { transition: 0.4 });
       const down = s.choice("down", ["top", "bottom"], { transition: 0.4 });
       s.rect("post", { size: [20, 20], offset: [100, 100] });
-      s.group("lane", (g) => g.rect("puck", { size: [20, 20], offset: down.match({ top: [0, 0], bottom: [0, 200] }) }), {
-        offset: across.match({ left: [0, 0], right: [200, 0] }),
+      s.group("lane", { offset: across.match({ left: [0, 0], right: [200, 0] }) }, (g) => {
+        g.rect("puck", { size: [20, 20], offset: down.match({ top: [0, 0], bottom: [0, 200] }) });
       });
       return { across, down };
     });
@@ -96,8 +98,6 @@ describe("choices move at any time", () => {
     expect(fraction).toBeLessThan(0.9);
   });
 });
-
-const bare = (ir: SceneIR): Scene => ({ ir, refs: {}, sources: {}, checks: [] });
 
 const delayed = (holds: expr.Bool): boolean => JSON.stringify(holds).includes('"delay"');
 
@@ -138,7 +138,7 @@ describe("a pass over every scenario holds on random traces", () => {
         const stream = seed * 7919 + n;
         const holds = nodeExpr(random(stream), ir, 1e-6);
         const loose = nodeExpr(random(stream), ir, 2e-6);
-        const found = prove(bare(ir), [check("c", always(holds))]).outcomes[0]!;
+        const found = prove(ir, [check("c", holds)]).outcomes[0]!;
         if (found.status !== "pass" || found.scope !== "all") continue;
         covered++;
         const end = horizonOf(ir, expr.reads(ir, holds).inputs);
@@ -154,10 +154,10 @@ describe("a pass over every scenario holds on random traces", () => {
           for (let j = r.int(0, 4); j > 0; j--) {
             const id = r.pick(Object.keys(ir.inputs));
             const input = ir.inputs[id]!;
-            const at = r.chance(0.5) ? Math.max(0, last + r.between(-0.3, 0.3)) : r.between(0, end);
-            last = at;
-            if (input.kind === "choice") events.push({ kind: "choose", at, input: id, value: r.pick(input.values) });
-            else if (sets) events.push({ kind: "set", at, input: id, value: r.between(input.min - 1, input.max + 1) });
+            const atTime = r.chance(0.5) ? Math.max(0, last + r.between(-0.3, 0.3)) : r.between(0, end);
+            last = atTime;
+            if (input.kind === "choice") events.push({ kind: "choose", at: atTime, input: id, value: r.pick(input.values) });
+            else if (sets) events.push({ kind: "set", at: atTime, input: id, value: r.between(input.min - 1, input.max + 1) });
           }
           const timeline = motionOf(ir).timeline({ inputs, events }, end + 1);
           const times = [...Array.from({ length: 160 }, (_, i) => (end * i) / 159), ...events.flatMap((event) => [event.at + 1e-4, event.at + 0.02, event.at + 0.1])];
@@ -173,10 +173,10 @@ describe("a pass over every scenario holds on random traces", () => {
 
 describe("every failure the scenario enumeration finds is still found", () => {
   const black = hex("#000000");
-  const fixtures: ReadonlyArray<readonly [string, Scene, ReadonlyArray<CheckSpec>]> = [
-    ["launch", launch, launch.checks.map((item) => item.spec)],
-    ["checkout", checkout, checkout.checks.map((item) => item.spec)],
-    ["deploy", deploy, deploy.checks.map((item) => item.spec)],
+  const fixtures: ReadonlyArray<readonly [string, SceneLike, ReadonlyArray<Predicate>]> = [
+    ["launch", launch, launchChecks.map((item) => item.holds)],
+    ["checkout", checkout, checkoutChecks.map((item) => item.holds)],
+    ["deploy", deploy, deployChecks.map((item) => item.holds)],
     [
       "sliding",
       scene({ size: [300, 200] }, (s) => {
@@ -189,18 +189,18 @@ describe("every failure the scenario enumeration finds is still found", () => {
     ],
     ...Array.from({ length: 24 }, (_, i) => {
       const { ir } = arbitrary(500 + i);
-      return [`random ${500 + i}`, bare(ir), [0, 1, 2].map((n) => always(nodeExpr(random(i * 31 + n), ir, 1e-6)))] as const;
+      return [`random ${500 + i}`, ir, [0, 1, 2].map((n) => nodeExpr(random(i * 31 + n), ir, 1e-6))] as const;
     }),
   ];
 
   test.each(fixtures)("%s", (_, target, specs) => {
+    const ir = "ir" in target ? target.ir : target;
     const missed: string[] = [];
     let found = 0;
     for (const [index, spec] of specs.entries()) {
-      if (spec.kind === "sampled") continue;
-      if (enumerate(target.ir, spec).status !== "fail") continue;
+      if (enumerate(ir, spec).status !== "fail") continue;
       found++;
-      const now = prove(bare(target.ir), [check("c", spec)]).outcomes[0]!;
+      const now = prove(ir, [check("c", spec)]).outcomes[0]!;
       if (now.status !== "fail") missed.push(`check ${index} (${spec.kind}) is ${now.status}`);
     }
     expect(missed).toEqual([]);

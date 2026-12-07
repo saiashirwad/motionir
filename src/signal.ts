@@ -1,5 +1,5 @@
 import { own } from "./evaluate.ts";
-import { parentsOf } from "./frame.ts";
+import { parentsOf } from "./tree.ts";
 import { add, cosSin, fresh, hull as span, lit, max, min, mul, neg, range, scale, type Cell, type Lin } from "./lin.ts";
 import { hull } from "./space.ts";
 import type { View } from "./view.ts";

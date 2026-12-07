@@ -18,7 +18,7 @@ const bundle = async (entry: string) => {
 };
 
 describe("entrypoints bundle for the browser", () => {
-  for (const entry of ["src/index.ts", "src/query.ts", "src/prove.ts", "src/canvas.ts", "src/schema.ts", "examples/playground/main.ts"]) {
+  for (const entry of ["src/index.ts", "src/expr.ts", "src/query.ts", "src/prove.ts", "src/canvas.ts", "src/schema.ts", "examples/playground/main.ts"]) {
     test(entry, async () => {
       expect((await bundle(entry)).length).toBeGreaterThan(0);
     });
@@ -31,7 +31,7 @@ describe("effect stays out of the core bundles", () => {
     expect(text).toContain("SchemaAST");
   });
 
-  for (const entry of ["src/index.ts", "src/query.ts", "src/prove.ts", "src/canvas.ts"]) {
+  for (const entry of ["src/index.ts", "src/expr.ts", "src/query.ts", "src/prove.ts", "src/canvas.ts"]) {
     test(entry, async () => {
       const text = await bundle(entry);
       expect(text).not.toContain("SchemaAST");

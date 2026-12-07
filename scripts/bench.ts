@@ -5,11 +5,11 @@ const runs = Number(Bun.argv[2] ?? 10);
 
 for (const [name, demo] of Object.entries(demos)) {
   const started = performance.now();
-  prove(demo.scene);
+  prove(demo.scene, demo.checks);
   const cold = performance.now() - started;
   const times = Array.from({ length: runs }, () => {
     const begin = performance.now();
-    prove(demo.scene);
+    prove(demo.scene, demo.checks);
     return performance.now() - begin;
   }).sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)]!;

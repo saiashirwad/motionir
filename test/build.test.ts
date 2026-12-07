@@ -1,23 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { after, easing, hex, keys, scene, SceneError, type ChoiceRef, type ClockRef, type Scope } from "motionir";
-import { onStage } from "motionir/prove";
+import { easing, hex, keys, scene, SceneError, type ChoiceRef, type ClockRef, type Scope } from "motionir";
 
 const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
   const intro = s.span("intro", { start: 0, duration: 0.4 });
-  const rows = s.stagger("rows", { count: 3, start: { after: intro }, duration: 0.35, step: 0.1 });
+  const rows = s.stagger("rows", { count: 3, after: intro, duration: 0.35, step: 0.1 });
   const spin = s.loop("spin", { period: 0.9 });
   const screen = s.choice("screen", ["bag", "paying", "done"], { transition: 0.25 });
   const theme = s.choice("theme", ["light", "dark"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
-  const sheet = s.group("sheet", (g) => {
-    const card = g.rect("bg", { size: [212, 48], radius: 10, fill: theme.match({ light: hex("#ffffff"), dark: hex("#18181b") }), stroke: { width: 1, color: hex("#e4e4e7") } });
-    const label = g.text("title", { content: screen.match({ done: "Paid" }, { default: "Pay" }), fontSize: 14 });
-    g.ellipse("spinner", { size: [18, 18], rotate: keys(spin, [0, 0], [0.9, 360]), visible: screen.is("paying") });
-    g.rect("bar", { size: keys(tip, [0, [10, 4]], [20, [200, 4]]) });
-    return { group: g.node, card, label, row: rows[0]! };
-  }, { offset: keys(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]), opacity: keys(intro, [0, 0], [0.4, 1]) });
+  const sheet = s.group(
+    "sheet",
+    { offset: keys(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]), opacity: keys(intro, [0, 0], [0.4, 1]) },
+    (g) => {
+      const card = g.rect("bg", { size: [212, 48], radius: 10, fill: theme.match({ light: "#ffffff", dark: "#18181b" }), stroke: { width: 1, color: "#e4e4e7" } });
+      const label = g.text("title", { content: screen.match({ done: "Paid" }, { default: "Pay" }), fontSize: 14 });
+      g.ellipse("spinner", { size: [18, 18], rotate: keys(spin, [0, 0], [0.9, 360]), visible: screen.is("paying") });
+      g.rect("bar", { size: keys(tip, [0, [10, 4]], [20, [200, 4]]) });
+      return { card, label, row: rows[0]! };
+    },
+  );
   const plain = s.group("plain", (g) => { g.rect("x", { size: [4, 4] }); });
-  return { sheet, plain, screen, theme, tip };
+  return { sheet, plain, screen, theme, tip, intro, rows };
 });
 
 describe("ids and prefixing", () => {
@@ -32,7 +35,7 @@ describe("ids and prefixing", () => {
       r.group("a", (a) => {
         const c = a.span("c", { duration: 1 });
         const i = a.choice("i", ["x", "y"]);
-        a.group("b", (b) => b.rect("r", { opacity: keys(c, [0, 0], [1, 1]), visible: i.is("x") }));
+        a.group("b", (b) => { b.rect("r", { opacity: keys(c, [0, 0], [1, 1]), visible: i.is("x") }); });
       }),
     );
     expect(Object.keys(s.ir.nodes)).toEqual(["root", "a", "a/b", "a/b/r"]);
@@ -52,11 +55,11 @@ describe("group return rules", () => {
     expect(demo.refs.plain).toEqual({ ref: "node", id: "plain", kind: "group" });
   });
 
-  test("a group returning a value yields that value", () => {
-    expect(demo.refs.sheet.group).toEqual({ ref: "node", id: "sheet", kind: "group" });
+  test("a group returning members merges them onto its node ref", () => {
+    expect({ ref: demo.refs.sheet.ref, id: demo.refs.sheet.id, kind: demo.refs.sheet.kind }).toEqual({ ref: "node", id: "sheet", kind: "group" });
     expect(demo.refs.sheet.card).toEqual({ ref: "node", id: "sheet/bg", kind: "rect" });
     expect(demo.refs.sheet.label.kind).toBe("text");
-    expect(demo.refs.sheet.row).toEqual({ ref: "clock", id: "rows/0" });
+    expect(demo.refs.sheet.row.id).toBe("rows/0");
   });
 
   test("refs are typed", () => {
@@ -76,7 +79,7 @@ describe("sources", () => {
       ["spin", 's.loop("spin"'],
       ["screen", 's.choice("screen"'],
       ["tip", 's.range("tip"'],
-      ["sheet", 's.group("sheet"'],
+      ["sheet", 's.group('],
       ["sheet/bg", 'g.rect("bg"'],
       ["sheet/spinner", 'g.ellipse("spinner"'],
       ["plain/x", 'g.rect("x"'],
@@ -93,18 +96,6 @@ describe("sources", () => {
   });
 });
 
-describe("checks", () => {
-  test("s.check collects checks with default severity", () => {
-    const spec = onStage("x");
-    const s = scene({ size: [10, 10] }, (r) => {
-      r.check("one", spec);
-      r.group("g", (g) => g.check("two", spec, { severity: "warning" }));
-    });
-    expect(s.checks.map((c) => [c.label, c.severity])).toEqual([["one", "error"], ["two", "warning"]]);
-    expect(s.checks[0]!.spec).toBe(spec);
-  });
-});
-
 describe("clock math", () => {
   test("after and stagger resolve to seconds", () => {
     expect(demo.ir.clocks.intro).toEqual({ kind: "span", parent: "time", start: 0, duration: 0.4 });
@@ -114,14 +105,34 @@ describe("clock math", () => {
     expect(starts[2]).toBeCloseTo(0.6);
   });
 
-  test("after helper with gap", () => {
+  test("flat after with gap", () => {
     const s = scene({ size: [10, 10], duration: 3 }, (r) => {
       const a = r.span("a", { start: 1, duration: 2 });
-      r.span("b", { start: after(a, 0.5), duration: 1 });
+      r.span("b", { after: a, gap: 0.5, duration: 1 });
       r.loop("l", { period: 1, parent: a });
     });
     expect(s.ir.clocks.b).toEqual({ kind: "span", parent: "time", start: 3.5, duration: 1 });
     expect(s.ir.clocks.l).toEqual({ kind: "loop", parent: "a", period: 1 });
+  });
+
+  test("clock.started and clock.active produce exact step bindings", () => {
+    expect(demo.refs.intro.started).toEqual({ kind: "const", value: true });
+    expect(demo.refs.intro.active).toEqual({
+      kind: "keys",
+      clock: "time",
+      keys: [
+        { at: 0, value: true, ease: easing.step },
+        { at: 0.4, value: false, ease: easing.linear },
+      ],
+    });
+    expect(demo.refs.rows[0]!.started).toEqual({
+      kind: "keys",
+      clock: "time",
+      keys: [
+        { at: 0, value: false, ease: easing.step },
+        { at: 0.4, value: true, ease: easing.linear },
+      ],
+    });
   });
 
   test("range drives keys directly", () => {
@@ -164,10 +175,18 @@ describe("match and is", () => {
 });
 
 describe("props", () => {
-  test("stroke maps to strokeWidth and strokeColor, plain values become const", () => {
+  test("stroke maps to strokeWidth and strokeColor, hex strings normalize to Color tuples", () => {
     const b = demo.ir.bindings["sheet/bg"]!;
     expect(b.strokeWidth).toEqual({ kind: "const", value: 1 });
     expect(b.strokeColor).toEqual({ kind: "const", value: hex("#e4e4e7") });
+    expect(b.fill).toEqual({
+      kind: "match",
+      input: "theme",
+      cases: {
+        light: { kind: "const", value: hex("#ffffff") },
+        dark: { kind: "const", value: hex("#18181b") },
+      },
+    });
     expect(b.size).toEqual({ kind: "const", value: [212, 48] });
     expect(b.radius).toEqual({ kind: "const", value: 10 });
     expect("stroke" in b).toBe(false);
@@ -216,12 +235,26 @@ describe("errors", () => {
     expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("root"); }))[0]?.path).toBe("nodes.root");
   });
 
+  test("group return key collision with NodeRef", () => {
+    expect(issues(() => scene({ size: [1, 1] }, (s) => s.group("g", () => ({ id: "oops" }))))[0]?.path).toBe("nodes.g");
+  });
+
+  test("span specifying both start and after", () => {
+    const out = issues(() =>
+      scene({ size: [1, 1] }, (s) => {
+        const a = s.span("a", { duration: 1 });
+        s.span("b", { start: 1, after: a, duration: 1 });
+      }),
+    );
+    expect(out[0]?.path).toBe("clocks.b");
+  });
+
   test("after referencing a clock with another parent", () => {
     const out = issues(() =>
       scene({ size: [1, 1] }, (s) => {
         const l = s.loop("l", { period: 1 });
         const a = s.span("a", { duration: 1, parent: l });
-        s.span("b", { start: after(a), duration: 1 });
+        s.span("b", { after: a, duration: 1 });
       }),
     );
     expect(out[0]?.path).toBe("clocks.b");
@@ -231,7 +264,7 @@ describe("errors", () => {
     const out = issues(() =>
       scene({ size: [1, 1] }, (s) => {
         const l = s.loop("l", { period: 1 });
-        s.span("b", { start: after(l), duration: 1 });
+        s.span("b", { after: l, duration: 1 });
       }),
     );
     expect(out[0]?.path).toBe("clocks.b");

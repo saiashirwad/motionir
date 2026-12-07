@@ -1,12 +1,12 @@
 import { normalize } from "./evaluate.ts";
-import { frameOf } from "./motion.ts";
 import type { Color } from "./ir.ts";
-import type { FrameInput, Scene } from "./types.ts";
+import { frameOf } from "./motion.ts";
+import { irOf, type FrameInput, type SceneLike } from "./types.ts";
 
 const css = ([r, g, b, a]: Color) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
 
-export function draw(context: CanvasRenderingContext2D, scene: Scene, input: FrameInput, images: ReadonlyMap<string, HTMLImageElement> = new Map()): void {
-  const { ir } = scene;
+export function draw(context: CanvasRenderingContext2D, scene: SceneLike, input: FrameInput, images: ReadonlyMap<string, HTMLImageElement> = new Map()): void {
+  const ir = irOf(scene);
   const frame = frameOf(ir, normalize(input));
   const visit = (id: string) => {
     const node = ir.nodes[id];

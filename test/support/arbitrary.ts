@@ -1,6 +1,6 @@
 import type { Binding, Clock, Ease, Event, Input, Key, Node, Property, SceneIR, Values } from "../../src/ir.ts";
 import { validateIR } from "../../src/validate.ts";
-import * as E from "../../src/expr.ts";
+import * as E from "../../src/ast.ts";
 import type { Base } from "../../src/evaluate.ts";
 
 export interface Random {

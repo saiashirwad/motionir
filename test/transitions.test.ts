@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { Binding, Event, SceneIR, Scene } from "motionir";
-import { at, clockPieces, curve } from "motionir/query";
+import type { Binding, Event, SceneIR } from "motionir";
+import { at, track } from "motionir/query";
 
 const lit = <T>(value: T): Binding<T> => ({ kind: "const", value });
 const linear = { kind: "linear" } as const;
-
-const wrap = (ir: SceneIR): Scene => ({ ir, refs: {}, sources: {}, checks: [] });
 
 const base = (over: Partial<SceneIR>): SceneIR => ({
   size: [100, 100],
@@ -21,15 +19,13 @@ const base = (over: Partial<SceneIR>): SceneIR => ({
 const choice = (values: ReadonlyArray<string>, transition: number, initial = values[0]!) =>
   ({ kind: "choice", values, initial, transition, ease: linear }) as const;
 
-const simple = wrap(
-  base({
-    bindings: { n: { opacity: { kind: "match", input: "c", cases: { a: lit(0), b: lit(1) } } } },
-    inputs: { c: choice(["a", "b"], 1) },
-  }),
-);
+const simple = base({
+  bindings: { n: { opacity: { kind: "match", input: "c", cases: { a: lit(0), b: lit(1) } } } },
+  inputs: { c: choice(["a", "b"], 1) },
+});
 
-const value = (scene: Scene, time: number, events: ReadonlyArray<Event> = [], inputs: Record<string, string | number> = {}) =>
-  at(scene, { time, events, inputs }).value("n", "opacity");
+const value = (ir: SceneIR, time: number, events: ReadonlyArray<Event> = [], inputs: Record<string, string | number> = {}) =>
+  at(ir, { time, events, inputs }).value("n", "opacity");
 
 const choose = (input: string, value: string, time: number): Event => ({ kind: "choose", at: time, input, value });
 
@@ -85,20 +81,18 @@ describe("interrupted transitions", () => {
 });
 
 describe("moving targets", () => {
-  const moving = wrap(
-    base({
-      bindings: {
-        n: {
-          opacity: {
-            kind: "match",
-            input: "c",
-            cases: { a: lit(0), b: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
-          },
+  const moving = base({
+    bindings: {
+      n: {
+        opacity: {
+          kind: "match",
+          input: "c",
+          cases: { a: lit(0), b: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
         },
       },
-      inputs: { c: choice(["a", "b"], 1) },
-    }),
-  );
+    },
+    inputs: { c: choice(["a", "b"], 1) },
+  });
 
   test("a moving target is followed live", () => {
     const events = [choose("c", "b", 1)];
@@ -117,21 +111,19 @@ describe("moving targets", () => {
 });
 
 describe("nested matches", () => {
-  const nested = wrap(
-    base({
-      duration: 4,
-      bindings: {
-        n: {
-          opacity: {
-            kind: "match",
-            input: "outer",
-            cases: { a: lit(0), b: { kind: "match", input: "inner", cases: { x: lit(10), y: lit(20) } } },
-          },
+  const nested = base({
+    duration: 4,
+    bindings: {
+      n: {
+        opacity: {
+          kind: "match",
+          input: "outer",
+          cases: { a: lit(0), b: { kind: "match", input: "inner", cases: { x: lit(10), y: lit(20) } } },
         },
       },
-      inputs: { outer: choice(["a", "b"], 1), inner: choice(["x", "y"], 2) },
-    }),
-  );
+    },
+    inputs: { outer: choice(["a", "b"], 1), inner: choice(["x", "y"], 2) },
+  });
   const events = [choose("outer", "b", 0), choose("inner", "y", 0.5)];
 
   test("both choices fold together", () => {
@@ -152,12 +144,10 @@ describe("nested matches", () => {
 });
 
 describe("ranges", () => {
-  const ranged = wrap(
-    base({
-      bindings: { n: { opacity: { kind: "keys", clock: "r", keys: [{ at: 0, value: 0, ease: linear }, { at: 10, value: 1, ease: linear }] } } },
-      inputs: { r: { kind: "range", min: 0, max: 10, initial: 2 } },
-    }),
-  );
+  const ranged = base({
+    bindings: { n: { opacity: { kind: "keys", clock: "r", keys: [{ at: 0, value: 0, ease: linear }, { at: 10, value: 1, ease: linear }] } } },
+    inputs: { r: { kind: "range", min: 0, max: 10, initial: 2 } },
+  });
   const set = (time: number, v: number): Event => ({ kind: "set", at: time, input: "r", value: v });
 
   test("set events switch instantly", () => {
@@ -179,78 +169,79 @@ describe("ranges", () => {
     expect(value(ranged, 1, events)).toBeCloseTo(0.9, 12);
   });
 
-  test("clock pieces split at set events", () => {
-    const pieces = clockPieces(ranged, "r", { events: [set(0.5, 5)], until: 1 });
-    expect(pieces).toEqual([
-      { from: 0, to: 0.5, start: 2, end: 2 },
-      { from: 0.5, to: 1, start: 5, end: 5 },
+  test("track over a range clock splits at set events", () => {
+    const found = track(ranged, "r", { events: [set(0.5, 5)], until: 1 });
+    expect(found.exact).toBe(true);
+    expect(found.segments.map((s) => [s.from, s.to, s.start, s.end])).toEqual([
+      [0, 0.5, 2, 2],
+      [0.5, 1, 5, 5],
     ]);
   });
 });
 
-describe("curve over transitions", () => {
+describe("track over transitions", () => {
   const events = [choose("c", "b", 0), choose("c", "a", 0.5)];
 
-  test("pieces are continuous, exact, and agree with at()", () => {
-    const found = curve(simple, "n", "opacity", { events });
+  test("segments are continuous, exact, and agree with at()", () => {
+    const found = track(simple, "n", "opacity", { events });
     expect(found.exact).toBe(true);
-    const { pieces } = found;
-    expect(pieces[0]!.from).toBe(0);
-    expect(pieces.at(-1)!.to).toBe(2);
-    pieces.slice(1).forEach((piece, i) => {
-      expect(piece.from).toBe(pieces[i]!.to);
-      expect(piece.start).toBeCloseTo(pieces[i]!.end, 9);
+    const { segments } = found;
+    expect(segments[0]!.from).toBe(0);
+    expect(segments.at(-1)!.to).toBe(2);
+    segments.slice(1).forEach((segment, i) => {
+      expect(segment.from).toBe(segments[i]!.to);
+      expect(segment.start).toBeCloseTo(segments[i]!.end, 9);
     });
-    for (const piece of pieces) {
+    for (const segment of segments) {
       for (const u of [0.1, 0.5, 0.9]) {
-        const time = piece.from + u * (piece.to - piece.from);
-        const expected = piece.start + u * (piece.end - piece.start);
+        const time = segment.from + u * (segment.to - segment.from);
+        const expected = segment.start + u * (segment.end - segment.start);
         expect(at(simple, { time, events }).value("n", "opacity")).toBeCloseTo(expected, 9);
+        expect(found.at(time)).toBeCloseTo(expected, 9);
       }
     }
   });
 
-  test("a moving target gives an inexact curve that still tracks the value", () => {
-    const moving = wrap(
-      base({
-        bindings: {
-          n: {
-            opacity: {
-              kind: "match",
-              input: "c",
-              cases: { a: lit(0), b: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
-            },
+  test("a moving target gives an inexact blend segment whose at() stays exact", () => {
+    const moving = base({
+      bindings: {
+        n: {
+          opacity: {
+            kind: "match",
+            input: "c",
+            cases: { a: lit(0), b: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
           },
         },
-        inputs: { c: choice(["a", "b"], 1) },
-      }),
-    );
-    const found = curve(moving, "n", "opacity", { events: [choose("c", "b", 0.5)] });
+      },
+      inputs: { c: choice(["a", "b"], 1) },
+    });
+    const ev = [choose("c", "b", 0.5)];
+    const found = track(moving, "n", "opacity", { events: ev });
     expect(found.exact).toBe(false);
-    expect(found.pieces.length).toBeGreaterThanOrEqual(16);
-    for (const piece of found.pieces) {
-      expect(piece.start).toBeCloseTo(at(moving, { time: piece.from, events: [choose("c", "b", 0.5)] }).value("n", "opacity"), 9);
-      expect(piece.end).toBeCloseTo(at(moving, { time: piece.to, events: [choose("c", "b", 0.5)] }).value("n", "opacity"), 9);
+    for (const segment of found.segments) {
+      expect(segment.start).toBeCloseTo(at(moving, { time: segment.from, events: ev }).value("n", "opacity"), 9);
+      expect(segment.end).toBeCloseTo(at(moving, { time: segment.to, events: ev }).value("n", "opacity"), 9);
     }
+    expect(found.at(1)).toBeCloseTo(at(moving, { time: 1, events: ev }).value("n", "opacity"), 9);
   });
 
-  test("cubic keys are inexact", () => {
-    const eased = wrap(
-      base({
-        bindings: { n: { opacity: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: { kind: "cubic", x1: 0.42, y1: 0, x2: 0.58, y2: 1 } }, { at: 1, value: 1, ease: linear }] } } },
-      }),
-    );
-    expect(curve(eased, "n", "opacity").exact).toBe(false);
+  test("cubic keys preserve exact ease metadata", () => {
+    const cubicEase = { kind: "cubic", x1: 0.42, y1: 0, x2: 0.58, y2: 1 } as const;
+    const eased = base({
+      bindings: { n: { opacity: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: cubicEase }, { at: 1, value: 1, ease: linear }] } } },
+    });
+    const found = track(eased, "n", "opacity");
+    expect(found.exact).toBe(true);
+    expect(found.segments[0]).toEqual({ from: 0, to: 1, start: 0, end: 1, ease: cubicEase, exact: true });
+    expect(found.at(0.5)).toBeCloseTo(0.5, 6);
   });
 });
 
 describe("discrete properties", () => {
-  const shown = wrap(
-    base({
-      bindings: { n: { visible: { kind: "match", input: "d", cases: { off: lit(false), on: lit(true) } } } },
-      inputs: { d: choice(["off", "on"], 0) },
-    }),
-  );
+  const shown = base({
+    bindings: { n: { visible: { kind: "match", input: "d", cases: { off: lit(false), on: lit(true) } } } },
+    inputs: { d: choice(["off", "on"], 0) },
+  });
   const events = [choose("d", "on", 0.7)];
 
   test("visible switches at the event time", () => {
@@ -260,16 +251,17 @@ describe("discrete properties", () => {
     expect(at(shown, { time: 0.69, events }).visible("n")).toBe(false);
   });
 
-  test("curve gives constant pieces split at the change", () => {
-    const found = curve(shown, "n", "visible", { events });
-    expect(found.pieces).toEqual([
-      { from: 0, to: 0.7, start: false, end: false },
-      { from: 0.7, to: 2, start: true, end: true },
+  test("track gives constant segments split at the change", () => {
+    const found = track(shown, "n", "visible", { events });
+    expect(found.exact).toBe(true);
+    expect(found.segments.map((s) => [s.from, s.to, s.start, s.end])).toEqual([
+      [0, 0.7, false, false],
+      [0.7, 2, true, true],
     ]);
   });
 
   test("with a transition the switch happens as soon as progress is positive", () => {
-    const slow = wrap({ ...shown.ir, inputs: { d: choice(["off", "on"], 1) } });
+    const slow: SceneIR = { ...shown, inputs: { d: choice(["off", "on"], 1) } };
     expect(at(slow, { time: 0.7, events }).value("n", "visible")).toBe(false);
     expect(at(slow, { time: 0.7001, events }).value("n", "visible")).toBe(true);
   });
@@ -282,7 +274,7 @@ describe("errors", () => {
   });
 
   test("wrong event kinds", () => {
-    const mixed = wrap(base({ inputs: { c: choice(["a", "b"], 0), r: { kind: "range", min: 0, max: 1, initial: 0 } } }));
+    const mixed = base({ inputs: { c: choice(["a", "b"], 0), r: { kind: "range", min: 0, max: 1, initial: 0 } } });
     expect(() => at(mixed, { events: [{ kind: "set", at: 0, input: "c", value: 1 }] })).toThrow();
     expect(() => at(mixed, { events: [{ kind: "choose", at: 0, input: "r", value: "a" }] })).toThrow();
   });

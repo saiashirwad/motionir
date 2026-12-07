@@ -2,7 +2,7 @@ import { horizon, own, verify, type Base } from "./evaluate.ts";
 import { buildFrame } from "./frame.ts";
 import type { Binding, Event, Property, SceneIR, Trace, Values } from "./ir.ts";
 import { compile, inputAt, project, timingOf, type Source, type Timing, type Track } from "./track.ts";
-import type { Frame, Piece } from "./types.ts";
+import type { FrameBase, Piece } from "./types.ts";
 
 export interface Timeline {
   readonly ir: SceneIR;
@@ -10,7 +10,7 @@ export interface Timeline {
   readonly until: number;
   track<P extends Property>(node: string, property: P): Track<Values[P]>;
   clock(id: string): ReadonlyArray<Piece<number>>;
-  frame(time: number): Frame;
+  frame(time: number): FrameBase;
   timing(id: string): Timing;
   input(id: string, time: number): string | number;
   moments(): ReadonlyArray<number>;
@@ -214,6 +214,6 @@ function momentsOf(ir: SceneIR, src: Source, events: ReadonlyArray<Event>): Read
   return sortedUnique(marks.filter((mark) => mark >= 0 && mark <= until));
 }
 
-export function frameOf(ir: SceneIR, trace: Trace): Frame {
+export function frameOf(ir: SceneIR, trace: Trace): FrameBase {
   return motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
 }

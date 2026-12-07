@@ -109,7 +109,7 @@ test("effect is imported only by src/schema.ts", () => {
 test("public non-schema entrypoints never reach schema or effect", () => {
   const schema = join(root, "src/schema.ts");
   const leaks: string[] = [];
-  for (const entry of ["index", "query", "prove", "canvas"]) {
+  for (const entry of ["index", "expr", "query", "prove", "canvas"]) {
     const start = join(root, "src", `${entry}.ts`);
     const seen = new Set<string>();
     const stack = [start];

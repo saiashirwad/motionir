@@ -2,22 +2,20 @@ import { own } from "./evaluate.ts";
 import type { Property, SceneIR, Values, Vec } from "./ir.ts";
 import type { Timeline } from "./motion.ts";
 import { apply, centered, covers, hull, intersects, invert, local, multiply, transform, union } from "./space.ts";
-import type { Box, Frame, Matrix, NodeState } from "./types.ts";
+import { parentsOf } from "./tree.ts";
+import type { Box, FrameBase, Matrix, NodeState } from "./types.ts";
 
 const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
 
-const parentTables = new WeakMap<SceneIR, ReadonlyMap<string, string>>();
+const shifters = new WeakMap<FrameBase, (dt: number) => FrameBase>();
 
-export function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
-  const found = parentTables.get(ir);
-  if (found !== undefined) return found;
-  const table = new Map<string, string>();
-  for (const [id, node] of Object.entries(ir.nodes)) if (node.kind === "group") for (const child of node.children) table.set(child, id);
-  parentTables.set(ir, table);
-  return table;
+export function shiftFrame(frame: FrameBase, dt: number): FrameBase {
+  const shift = shifters.get(frame);
+  if (shift === undefined) throw new Error("cannot shift frame");
+  return shift(dt);
 }
 
-export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): Frame {
+export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBase {
   const parents = parentsOf(ir);
   const trace = { ...timeline.base, time: t };
   const matrices = new Map<string, Matrix>();
@@ -143,7 +141,7 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): Frame {
         return box !== undefined && covers(box, apply(invert(worldOf(id)), point));
       });
 
-  const frame: Frame = {
+  const frame: FrameBase = {
     scene: ir,
     time: t,
     trace,
@@ -153,10 +151,10 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): Frame {
     visible: (id) => visibleOf(idOf(id)),
     value: (id, property) => value(idOf(id), property),
     clock,
-    input: input as Frame["input"],
+    input: input as FrameBase["input"],
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
-    shift: (dt) => timeline.frame(t + dt),
   };
+  shifters.set(frame, (dt) => timeline.frame(t + dt));
   return frame;
 }

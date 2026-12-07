@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { at } from "motionir/query";
-import { violationAt, type Check, type Interval, type Outcome, type Report, type Severity } from "motionir/prove";
+import { type Interval, type Outcome, type Report, type Severity } from "motionir/prove";
 
 export const Tab = Schema.Literals(["proofs", "clocks", "properties"]);
 export type Tab = typeof Tab.Type;
@@ -9,7 +9,7 @@ export type Tab = typeof Tab.Type;
 export const ProofFilter = Schema.Literals(["all", "failed", "passed"]);
 export type ProofFilter = typeof ProofFilter.Type;
 
-export type ProofItem = Outcome & { readonly check: Check };
+export type ProofItem = Outcome;
 
 export const seconds = (t: number) => `${t.toFixed(2)}s`;
 
@@ -22,8 +22,8 @@ export const primitives = (value: unknown): ReadonlyArray<readonly [string, numb
 
 export const severityRank = (item: ProofItem) => (item.status === "pass" ? 2 : item.severity === "warning" ? 1 : 0);
 
-export const proofsOf = (scene: Scene, report: Report): ReadonlyArray<ProofItem> =>
-  report.outcomes.map((outcome, index): ProofItem => ({ ...outcome, check: scene.checks[index]! })).toSorted((a, b) => severityRank(a) - severityRank(b));
+export const proofsOf = (report: Report): ReadonlyArray<ProofItem> =>
+  report.outcomes.toSorted((a, b) => severityRank(a) - severityRank(b));
 
 export const failed = (item: ProofItem) => item.status !== "pass";
 
@@ -38,7 +38,7 @@ export const stepIndex = (visible: ReadonlyArray<number>, selected: number | nul
 export const failingNow = (scene: Scene, item: ProofItem, trace: Trace): boolean => {
   if (item.status !== "fail" || item.counterexample === undefined) return false;
   try {
-    return violationAt(scene, item.check, trace) !== undefined;
+    return !at(scene, trace).holds(item.check.holds);
   } catch {
     return false;
   }

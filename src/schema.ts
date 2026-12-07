@@ -1,10 +1,10 @@
 import { Result, Schema, SchemaIssue } from "effect";
 import { freeze } from "./build.ts";
-import type { Binding, Clock, SceneIR } from "./ir.ts";
-import { SceneError, type Capabilities, type Issue, type Scene } from "./types.ts";
+import type { Binding, SceneIR } from "./ir.ts";
+import { SceneError, type Issue } from "./types.ts";
 import { validateIR } from "./validate.ts";
 
-export type { Capabilities, Issue };
+export type { Issue };
 
 const Vec = Schema.Tuple([Schema.Finite, Schema.Finite]);
 const Color = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]);
@@ -73,7 +73,7 @@ const Input = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("range"), min: Schema.Finite, max: Schema.Finite, initial: Schema.Finite }),
 ]);
 
-const SceneShape = Schema.Struct({
+export const SceneIRSchema = Schema.Struct({
   size: Vec,
   duration: Schema.Finite,
   root: Schema.String,
@@ -89,46 +89,11 @@ const pathOf = (path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>
 const toIssues = (issue: SchemaIssue.Issue): ReadonlyArray<Issue> =>
   SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues.map(({ path = [], message }) => ({ path: pathOf(path), message }));
 
-export function decodeScene(input: unknown): Scene<{}> {
-  const decoded = Schema.decodeUnknownResult(SceneShape)(input, { errors: "all" });
+export function decodeIR(input: unknown): SceneIR {
+  const decoded = Schema.decodeUnknownResult(SceneIRSchema)(input, { errors: "all" });
   if (Result.isFailure(decoded)) throw new SceneError(toIssues(decoded.failure.issue));
   const ir = decoded.success as unknown as SceneIR;
   const issues = validateIR(ir);
   if (issues.length > 0) throw new SceneError(issues);
-  return freeze({ ir, refs: {}, sources: {}, checks: [] });
-}
-
-export function encodeScene(scene: Scene): SceneIR {
-  return JSON.parse(JSON.stringify(scene.ir));
-}
-
-function drivers(binding: Binding<unknown>): ReadonlyArray<string> {
-  switch (binding.kind) {
-    case "const":
-      return [];
-    case "keys":
-      return [binding.clock];
-    case "match":
-      return [...Object.values(binding.cases), ...(binding.default === undefined ? [] : [binding.default])].flatMap(drivers);
-  }
-}
-
-function chain(clocks: Readonly<Record<string, Clock>>, id: string): ReadonlyArray<string> {
-  const out: string[] = [];
-  for (let at: string | undefined = id; at !== undefined && !out.includes(at); at = clocks[at]?.parent) out.push(at);
-  return out;
-}
-
-export function capabilities(scene: Scene): Capabilities {
-  const { ir } = scene;
-  const used = Object.values(ir.bindings).flatMap((bindings) => Object.values(bindings).flatMap((binding) => drivers(binding as Binding<unknown>)));
-  const chains = used.map((id) => chain(ir.clocks, id));
-  const kinds = new Set(Object.values(ir.nodes).map((node) => node.kind));
-  return {
-    animated: ir.duration > 0 && chains.some((ids) => ids.includes("time")),
-    interactive: Object.keys(ir.inputs).length > 0,
-    loops: chains.some((ids) => ids.some((id) => ir.clocks[id]?.kind === "loop")),
-    holes: kinds.has("hole"),
-    images: kinds.has("image"),
-  };
+  return freeze(ir);
 }

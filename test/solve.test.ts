@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { easing, keys, scene, time, type Scene, type SceneIR, type Trace } from "motionir";
-import { checkout } from "../examples/checkout.ts";
-import { deploy } from "../examples/deploy.ts";
-import { launch } from "../examples/launch.ts";
+import { easing, keys, scene, time, type Scene, type Trace } from "motionir";
+import type { Check } from "motionir/prove";
+import { checkout, checkoutChecks } from "../examples/checkout.ts";
+import { deploy, deployChecks } from "../examples/deploy.ts";
+import { launch, launchChecks } from "../examples/launch.ts";
 import { arbitrary, nodeExpr, random } from "./support/arbitrary.ts";
 import { expr as E, holdsAt, legibleAt, motionOf, scenarios, solve, traceView, verdictAt, type Timeline } from "./support/internal.ts";
 
@@ -56,13 +57,13 @@ describe("interval solver", () => {
     const touching = scene({ size: [400, 400], duration: 2 }, (s) => {
       s.group(
         "g",
-        (g) => {
-          g.rect("a", { size: [20, 10], offset: [-10, 0] });
-          g.rect("b", { size: [20, 10], offset: [10, 0] });
-        },
         {
           offset: keys(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
           scale: keys(time, [0, [0.5, 0.5], easing.out], [2, [2.5, 1.5]]),
+        },
+        (g) => {
+          g.rect("a", { size: [20, 10], offset: [-10, 0] });
+          g.rect("b", { size: [20, 10], offset: [10, 0] });
         },
       );
     });
@@ -75,13 +76,13 @@ describe("interval solver", () => {
     const turning = scene({ size: [400, 400], duration: 2 }, (s) => {
       s.group(
         "g",
-        (g) => {
-          g.rect("frame", { size: [40, 20] });
-          g.rect("inner", { size: [40, 20] });
-        },
         {
           offset: keys(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
           rotate: keys(time, [0, 0, easing.inOut], [2, 90]),
+        },
+        (g) => {
+          g.rect("frame", { size: [40, 20] });
+          g.rect("inner", { size: [40, 20] });
         },
       );
     });
@@ -136,17 +137,17 @@ describe("solver soundness on random scenes", () => {
   }, 120000);
 });
 
-const legibleTargets = (target: Scene) =>
-  target.checks.flatMap((check) => (check.spec.kind === "legible" ? (check.spec.nodes ?? []).map((text) => ({ text, background: check.spec.kind === "legible" ? check.spec.background : undefined })) : []));
+const legibleTargets = (checks: ReadonlyArray<Check>) =>
+  checks.flatMap((item) => (item.holds.kind === "legible" ? (item.holds.nodes ?? []).map((text) => ({ text, background: item.holds.kind === "legible" ? item.holds.background : undefined })) : []));
 
 describe("contrast atom", () => {
   test.each([
-    ["checkout", checkout],
-    ["launch", launch],
-    ["deploy", deploy],
-  ] as const)("agrees with legible on %s", (_, target) => {
+    ["checkout", checkout, checkoutChecks],
+    ["launch", launch, launchChecks],
+    ["deploy", deploy, deployChecks],
+  ] as const)("agrees with legible on %s", (_, target, checks) => {
     const { ir } = target;
-    const targets = legibleTargets(target);
+    const targets = legibleTargets(checks);
     const mismatches: string[] = [];
     let failures = 0;
     let checked = 0;

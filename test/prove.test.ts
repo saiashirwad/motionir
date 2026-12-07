@@ -1,20 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, time, type Scene } from "motionir";
-import { always, and, apart, check, inside, is, legible, not, onStage, or, prove, readableSize, sampled, shown, speedLimit, within, type CheckSpec, type Outcome } from "motionir/prove";
+import { easing, hex, keys, scene, time, type Scene, type SceneLike } from "motionir";
+import { and, apart, inside, is, legible, not, onStage, or, readableSize, shown, speedLimit, width, within, type Predicate } from "motionir/expr";
+import { check, prove, type Outcome } from "motionir/prove";
+import { intervals } from "motionir/query";
+import { decodeIR } from "motionir/schema";
 import { expr, scenarios } from "./support/internal.ts";
-import { decodeScene, encodeScene } from "motionir/schema";
 
 type Failed = Extract<Outcome, { status: "fail" }>;
 
-const run = (target: Scene, spec: CheckSpec) => prove(target, [check("c", spec)]);
+const run = (target: SceneLike, spec: Predicate) => prove(target, [check("c", spec)]);
 
-const failure = (target: Scene, spec: CheckSpec): Failed => {
+const failure = (target: SceneLike, spec: Predicate): Failed => {
   const outcome = run(target, spec).outcomes.at(-1)!;
   if (outcome.status !== "fail") throw new Error("expected a failure");
   return outcome;
 };
 
-const passes = (target: Scene, spec: CheckSpec) => expect(run(target, spec).outcomes.at(-1)!.status).toBe("pass");
+const passes = (target: SceneLike, spec: Predicate) => expect(run(target, spec).outcomes.at(-1)!.status).toBe("pass");
 
 const near = (actual: number | undefined, expected: number, tolerance = 1e-3) => expect(Math.abs((actual ?? Infinity) - expected)).toBeLessThan(tolerance);
 
@@ -78,6 +80,16 @@ describe("inside and onStage", () => {
     expect(found.nodes).toEqual(["chip", "box"]);
     near(found.counterexample!.during[0]!.from, (2 * 80) / 150);
     near(found.counterexample!.during[0]!.to, 2);
+  });
+
+  test("inside and onStage work directly in intervals()", () => {
+    const insideDuring = intervals(drifting, inside(drifting.refs.chip, drifting.refs.box)).during;
+    expect(insideDuring).toHaveLength(1);
+    expect(insideDuring[0]!.from).toBe(0);
+    near(insideDuring[0]!.to, (2 * 80) / 150);
+    const stageDuring = intervals(drifting, onStage(drifting.refs.chip)).during;
+    expect(stageDuring).toHaveLength(1);
+    near(stageDuring[0]!.to, (2 * 80) / 150);
   });
 
   test("inside passes when contained and ignores hidden nodes", () => {
@@ -184,14 +196,10 @@ describe("legible", () => {
 
   test("a card and its text fading together as a group pass", () => {
     const target = scene({ size: [200, 100], duration: 1 }, (s) => {
-      s.group(
-        "g",
-        (g) => {
-          g.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
-          g.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black });
-        },
-        { opacity: keys(time, [0, 0], [1, 1]) },
-      );
+      s.group("g", { opacity: keys(time, [0, 0], [1, 1]) }, (g) => {
+        g.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
+        g.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black });
+      });
     });
     passes(target, legible());
     passes(target, legible({ background: "g/bg", nodes: ["g/label"] }));
@@ -235,7 +243,9 @@ describe("legible", () => {
 
 describe("readableSize", () => {
   const shrinking = scene({ size: [200, 100], duration: 2 }, (s) => {
-    s.group("g", (g) => g.text("t", { content: "Hi", fontSize: 20 }), { scale: keys(time, [0, [1, 1]], [2, [0.5, 0.5]]) });
+    s.group("g", { scale: keys(time, [0, [1, 1]], [2, [0.5, 0.5]]) }, (g) => {
+      g.text("t", { content: "Hi", fontSize: 20 });
+    });
   });
 
   test("fails once the rendered size drops under the minimum", () => {
@@ -280,30 +290,28 @@ describe("speedLimit", () => {
   });
 });
 
-describe("always", () => {
+describe("predicates and composed rules", () => {
   const toggled = scene({ size: [100, 100] }, (s) => {
     const mode = s.choice("mode", ["a", "b"]);
-    const n = s.rect("n", { size: [10, 10], visible: mode.is("b") });
-    return { mode, n };
+    const box = s.rect("box", { size: [60, 60], offset: [50, 50] });
+    const n = s.rect("n", { size: [10, 10], offset: mode.match({ a: [50, 50], b: [95, 50] }), visible: mode.is("b") });
+    return { mode, box, n };
   });
 
   test("an expression over an input and visibility", () => {
     const { mode, n } = toggled.refs;
-    passes(toggled, always(or(is(mode, "a"), shown(n))));
-    const found = failure(toggled, always(or(is(mode, "a"), not(shown(n)))));
+    passes(toggled, or(is(mode, "a"), shown(n)));
+    const found = failure(toggled, or(is(mode, "a"), not(shown(n))));
     expect(found.message).toBe("condition is false");
-    expect(found.guarantee).toBe("proved");
     expect(found.nodes).toEqual(["n"]);
     expect(found.counterexample!.trace.inputs).toEqual({ mode: "b" });
   });
 
-  test("a sampled predicate keeps the frame api", () => {
-    const { mode, n } = toggled.refs;
-    const pass = run(toggled, sampled((f) => f.input(mode) === "a" || f.visible(n))).outcomes[0]!;
-    expect(pass).toMatchObject({ status: "pass", guarantee: "sampled" });
-    expect(run(toggled, sampled((f) => f.visible(n))).proved).toBe(false);
-    const found = failure(toggled, sampled((f) => f.input(mode) === "a" || !f.visible(n)));
-    expect(found).toMatchObject({ message: "predicate is false", guarantee: "sampled" });
+  test("rules compose with implies and keep rich failure messages", () => {
+    const { mode, box, n } = toggled.refs;
+    passes(toggled, is(mode, "a").implies(inside(n, box)));
+    const found = failure(toggled, is(mode, "b").implies(inside(n, box)));
+    expect(found.message).toContain("n sticks out of box");
     expect(found.counterexample!.trace.inputs).toEqual({ mode: "b" });
   });
 });
@@ -352,16 +360,13 @@ describe("dependencies", () => {
   test("a node unaffected by a choice explores a single scenario", () => {
     const holds = shown(wide.refs.quiet);
     expect(explored(wide, holds)).toBe(1);
-    expect(run(wide, always(holds)).outcomes[0]!.status).toBe("pass");
+    expect(run(wide, holds).outcomes[0]!.status).toBe("pass");
   });
 
   test("a node that depends on the choice explores every value", () => {
-    const holds = expr.le(expr.width(wide.refs.loud), 20);
+    const holds = width(wide.refs.loud).le(20);
     expect(explored(wide, holds)).toBeGreaterThan(50);
-    expect(run(wide, always(holds)).outcomes[0]!.status).toBe("pass");
-    const seen = new Set<string>();
-    run(wide, sampled((f) => (seen.add(String(f.input("big"))), true)));
-    expect(seen.size).toBe(50);
+    expect(run(wide, holds).outcomes[0]!.status).toBe("pass");
   });
 
   test("inputs reached through visibility bindings are explored together", () => {
@@ -373,7 +378,7 @@ describe("dependencies", () => {
       return { gate, deep, n, m };
     });
     const { n, m, gate, deep } = target.refs;
-    const found = failure(target, always(not(and(is(gate, "open"), is(deep, "y"), shown(n), not(shown(m))))));
+    const found = failure(target, not(and(is(gate, "open"), is(deep, "y"), shown(n), not(shown(m)))));
     expect(found.counterexample!.trace.inputs).toEqual({ gate: "open", deep: "y" });
   });
 });
@@ -381,34 +386,34 @@ describe("dependencies", () => {
 describe("reports", () => {
   const two = crossing(0);
 
-  test("decoded scenes can be proved", () => {
-    const decoded = decodeScene(JSON.parse(JSON.stringify(encodeScene(two))));
+  test("decoded IR can be proved directly", () => {
+    const decoded = decodeIR(JSON.parse(JSON.stringify(two.ir)));
     const report = prove(decoded, [check("apart", apart("a", "b"))]);
     expect(report.ok).toBe(false);
     expect(report.outcomes[0]!.status).toBe("fail");
   });
 
-  test("scene checks run before extras and warnings do not flip ok", () => {
-    const withCheck = scene({ size: [400, 200], duration: 2 }, (s) => {
+  test("checks preserve order and warnings do not flip ok", () => {
+    const target = scene({ size: [400, 200], duration: 2 }, (s) => {
       const a = s.rect("a", { size: [100, 100], offset: [100, 100] });
       const b = s.rect("b", { size: [100, 100], offset: keys(time, [0, [300, 100]], [2, [100, 100]]) });
-      s.check("never touch", apart(a, b), { severity: "warning" });
+      return { a, b };
     });
-    const report = prove(withCheck, [check("on stage", onStage("a"))]);
+    const warn = check("never touch", apart(target.refs.a, target.refs.b), { severity: "warning" });
+    const stage = check("on stage", onStage("a"));
+    const report = prove(target, [warn, stage]);
     expect(report.outcomes.map((o) => [o.label, o.status, o.severity])).toEqual([
       ["never touch", "fail", "warning"],
       ["on stage", "pass", "error"],
     ]);
+    expect(report.outcomes[0]!.check).toBe(warn);
     expect(report.ok).toBe(true);
-    expect(prove(withCheck, [check("strict", apart("a", "b"))]).ok).toBe(false);
+    expect(prove(target, [warn, check("strict", apart("a", "b"))]).ok).toBe(false);
   });
 
-  test("a throwing sampled predicate is reported as a failure", () => {
-    const boom: CheckSpec = sampled(() => {
-      throw new Error("boom");
-    });
-    const outcome = prove(two, [check("boom", boom)]).outcomes[0]!;
-    expect(outcome).toMatchObject({ status: "fail", message: "boom", guarantee: "sampled" });
+  test("an unknown node in a check reports a failure cleanly", () => {
+    const outcome = prove(two, [check("missing", onStage("nope"))]).outcomes[0]!;
+    expect(outcome.status).toBe("fail");
     expect((outcome as Failed).counterexample).toBeUndefined();
   });
 });
@@ -422,27 +427,29 @@ describe("performance", () => {
     const intro = s.span("intro", { duration: 1 });
     s.rect("bg", { size: [800, 600], offset: [400, 300], fill: theme.match({ light: white, dark: hex("#111111") }) });
     const cards = Array.from({ length: 12 }, (_, i) =>
-      s.group(`card${i}`, (g) => {
+      s.group(`card${i}`, { offset: [60 + (i % 4) * 190, 80 + Math.floor(i / 4) * 150], visible: dense.is("yes", "no") }, (g) => {
         g.rect("face", { size: [100, 50], fill: theme.match({ light: hex("#f4f4f5"), dark: hex("#27272a") }), opacity: keys(intro, [0, 0], [1, 1]) });
         g.text("title", { content: screen.match({ a: "Alpha", b: "Beta" }, { default: "Other" }), fontSize: 14, fill: theme.match({ light: black, dark: white }) });
         g.rect("bar", { size: keys(level, [0, [0, 4]], [10, [90, 4]]), offset: [0, 20], fill: hex("#3b82f6") });
-      }, { offset: [60 + (i % 4) * 190, 80 + Math.floor(i / 4) * 150 + 0], visible: dense.is("yes", "no") }),
+      }),
     );
-    cards.forEach((card, i) => {
-      if (i > 0 && i < 4) s.check(`card ${i} apart`, apart(cards[i - 1]!, card));
-    });
-    s.check("legible", legible());
-    s.check("sizes", readableSize());
-    s.check("on stage", onStage(cards[0]!));
-    s.check("speed", speedLimit(cards[0]!, { max: 5000 }));
-    s.check("within", within("card0/bar", "size", [[0, 0], [100, 10]]));
-    s.check("always", always(shown("card0")));
+    return { cards };
   });
+
+  const bigChecks = [
+    ...big.refs.cards.slice(1, 4).map((card, i) => check(`card ${i + 1} apart`, apart(big.refs.cards[i]!, card))),
+    check("legible", legible()),
+    check("sizes", readableSize()),
+    check("on stage", onStage(big.refs.cards[0]!)),
+    check("speed", speedLimit(big.refs.cards[0]!, { max: 5000 })),
+    check("within", within("card0/bar", "size", [[0, 0], [100, 10]])),
+    check("shown", shown("card0")),
+  ];
 
   test("a ~40 node scene proves well under two seconds", () => {
     expect(Object.keys(big.ir.nodes).length).toBeGreaterThan(40);
     const started = performance.now();
-    const report = prove(big);
+    const report = prove(big, bigChecks);
     const elapsed = performance.now() - started;
     console.log(`prove took ${elapsed.toFixed(0)}ms for ${report.outcomes.length} checks`);
     expect(report.ok).toBe(true);

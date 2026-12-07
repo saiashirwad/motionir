@@ -29,7 +29,7 @@ export const load = (search: string): Loaded => {
     title: `${demo.title} · motionir`,
     scene,
     duration,
-    proofs: proofsOf(scene, prove(scene)),
+    proofs: proofsOf(prove(scene, demo.checks)),
     facts: [...demo.facts(), ["Duration", seconds(duration)]],
     ticks: ticksOf(duration),
     sources: (sourceLocations as Record<string, Record<string, Location>>)[name] ?? {},

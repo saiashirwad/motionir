@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { Binding, Node, SceneIR, Scene, Vec } from "motionir";
+import type { Binding, Node, SceneIR, Vec } from "motionir";
 import { draw } from "motionir/canvas";
 
 const lit = <T>(value: T): Binding<T> => ({ kind: "const", value });
-const wrap = (ir: SceneIR): Scene => ({ ir, refs: {}, sources: {}, checks: [] });
 
 type Call = readonly [string, ...ReadonlyArray<unknown>];
 
@@ -58,7 +57,7 @@ const ir: SceneIR = {
   inputs: { lang: { kind: "choice", values: ["en", "fr"], initial: "en", transition: 0, ease: { kind: "linear" } } },
 };
 
-const scene = wrap(ir);
+const scene = ir;
 const names = (calls: ReadonlyArray<Call>) => calls.map((call) => call[0]);
 const textOf = (calls: ReadonlyArray<Call>) => calls.filter((call) => call[0] === "fillText").map((call) => call[1]);
 
@@ -116,11 +115,11 @@ describe("draw", () => {
   });
 
   test("a hidden group hides its subtree", () => {
-    const grouped = wrap({
+    const grouped: SceneIR = {
       ...ir,
       nodes: { ...nodes, root: { kind: "group", children: ["g"] }, g: { kind: "group", children: ["box"] } },
       bindings: { ...ir.bindings, g: { visible: lit(false) } },
-    });
+    };
     const { context, calls } = recorder();
     draw(context, grouped, 0);
     expect(names(calls)).not.toContain("roundRect");

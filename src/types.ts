@@ -1,7 +1,5 @@
+import type { Predicate, RuleKind } from "./ast.ts";
 import type { Binding, Color, Ease, Location, NodeKind, Property, SceneIR, Trace, Values, Vec } from "./ir.ts";
-import type { CheckSpec } from "./rules.ts";
-
-export type { CheckSpec };
 
 export type Matrix = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 
@@ -19,6 +17,8 @@ export interface NodeRef<K extends NodeKind = NodeKind> {
 export interface ClockRef {
   readonly ref: "clock";
   readonly id: string;
+  readonly started: Binding<boolean>;
+  readonly active: Binding<boolean>;
 }
 
 export interface RangeRef {
@@ -29,6 +29,7 @@ export interface RangeRef {
 }
 
 export type Value<T> = T | Binding<T>;
+export type ColorInput = Color | `#${string}`;
 
 export interface ChoiceRef<V extends string = string> {
   readonly ref: "choice";
@@ -40,12 +41,7 @@ export interface ChoiceRef<V extends string = string> {
 
 export type Driver = ClockRef | RangeRef;
 
-export interface Start {
-  readonly after: ClockRef;
-  readonly gap?: number;
-}
-
-export type Prop<P extends Property> = Value<Values[P]>;
+export type Prop<P extends Property> = P extends "fill" | "strokeColor" ? Value<ColorInput> : Value<Values[P]>;
 
 export interface StrokeProps {
   readonly width?: Prop<"strokeWidth">;
@@ -97,41 +93,33 @@ export interface HoleProps extends TransformProps {
   readonly size?: Prop<"size">;
 }
 
-export type GroupResult<T> = [T] extends [void] ? NodeRef<"group"> : T;
-
-export type Severity = "error" | "warning";
-
-export interface Interval {
-  readonly from: number;
-  readonly to: number;
+export interface SpanOptions {
+  readonly start?: number;
+  readonly after?: ClockRef;
+  readonly gap?: number;
+  readonly duration: number;
+  readonly parent?: Driver;
 }
 
-export interface Violation {
-  readonly message: string;
-  readonly nodes?: ReadonlyArray<string>;
-  readonly data?: unknown;
+export interface StaggerOptions extends SpanOptions {
+  readonly count: number;
+  readonly step: number;
 }
 
-export interface Check {
-  readonly label: string;
-  readonly severity: Severity;
-  readonly spec: CheckSpec;
-}
+export type GroupMembers = Readonly<Record<string, unknown>>;
 
 export interface Scope {
   readonly node: NodeRef<"group">;
-  group<T = void>(id: string, body: (g: Scope) => T, props?: GroupProps): GroupResult<T>;
+  group<T = void>(id: string, body: (g: Scope) => T): [T] extends [void] ? NodeRef<"group"> : NodeRef<"group"> & T;
+  group<T = void>(id: string, props: GroupProps, body: (g: Scope) => T): [T] extends [void] ? NodeRef<"group"> : NodeRef<"group"> & T;
   rect(id: string, props?: RectProps): NodeRef<"rect">;
   ellipse(id: string, props?: EllipseProps): NodeRef<"ellipse">;
   path(id: string, props: PathProps): NodeRef<"path">;
   text(id: string, props: TextProps): NodeRef<"text">;
   image(id: string, props: ImageProps): NodeRef<"image">;
   hole(id: string, props?: HoleProps): NodeRef<"hole">;
-  span(id: string, options: { readonly start?: number | Start; readonly duration: number; readonly parent?: Driver }): ClockRef;
-  stagger(
-    id: string,
-    options: { readonly count: number; readonly start?: number | Start; readonly duration: number; readonly step: number; readonly parent?: Driver },
-  ): ReadonlyArray<ClockRef>;
+  span(id: string, options: SpanOptions): ClockRef;
+  stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
   loop(id: string, options: { readonly period: number; readonly parent?: Driver }): ClockRef;
   choice<const V extends string>(
     id: string,
@@ -139,15 +127,17 @@ export interface Scope {
     options?: { readonly initial?: NoInfer<V>; readonly transition?: number; readonly ease?: Ease },
   ): ChoiceRef<V>;
   range(id: string, options: { readonly min: number; readonly max: number; readonly initial?: number }): RangeRef;
-  check(label: string, spec: CheckSpec, options?: { readonly severity?: Severity }): void;
 }
 
 export interface Scene<R = unknown> {
   readonly ir: SceneIR;
   readonly refs: R;
   readonly sources: Readonly<Record<string, Location>>;
-  readonly checks: ReadonlyArray<Check>;
 }
+
+export type SceneLike = Scene | SceneIR;
+
+export const irOf = (scene: SceneLike): SceneIR => ("ir" in scene ? scene.ir : scene);
 
 export type NodeLike = NodeRef | string;
 export type ClockLike = ClockRef | RangeRef | string;
@@ -169,7 +159,7 @@ export interface NodeState {
   readonly content: string | undefined;
 }
 
-export interface Frame {
+export interface FrameBase {
   readonly scene: SceneIR;
   readonly time: number;
   readonly trace: Trace;
@@ -184,7 +174,10 @@ export interface Frame {
   input(id: string): string | number;
   overlaps(a: NodeLike, b: NodeLike): boolean;
   hit(point: Vec): string | undefined;
-  shift(dt: number): Frame;
+}
+
+export interface Frame extends FrameBase {
+  holds(predicate: Predicate): boolean;
 }
 
 export type FrameInput =
@@ -196,6 +189,11 @@ export type FrameInput =
       readonly events?: Trace["events"];
     };
 
+export interface Interval {
+  readonly from: number;
+  readonly to: number;
+}
+
 export interface Piece<T> {
   readonly from: number;
   readonly to: number;
@@ -203,9 +201,27 @@ export interface Piece<T> {
   readonly end: T;
 }
 
+export interface Segment<T> {
+  readonly from: number;
+  readonly to: number;
+  readonly start: T;
+  readonly end: T;
+  readonly ease: Ease;
+  readonly exact: boolean;
+}
+
 export interface Curve<T> {
   readonly exact: boolean;
-  readonly pieces: ReadonlyArray<Piece<T>>;
+  readonly segments: ReadonlyArray<Segment<T>>;
+  at(t: number): T;
+}
+
+export type Severity = "error" | "warning";
+
+export interface Check {
+  readonly label: string;
+  readonly severity: Severity;
+  readonly holds: Predicate;
 }
 
 export interface Counterexample {
@@ -214,23 +230,21 @@ export interface Counterexample {
   readonly precision: number;
 }
 
-export type Guarantee = "proved" | "sampled";
-
 export type Coverage = "all" | "bounded";
 
 export interface Head {
   readonly label: string;
-  readonly kind: CheckSpec["kind"];
+  readonly kind: RuleKind | "predicate";
   readonly severity: Severity;
   readonly nodes: ReadonlyArray<string>;
+  readonly check: Check;
 }
 
 export type Outcome = Head &
   (
-    | { readonly status: "pass"; readonly guarantee: Guarantee; readonly scope: Coverage; readonly overlap?: number }
+    | { readonly status: "pass"; readonly scope: Coverage; readonly overlap?: number }
     | {
         readonly status: "fail";
-        readonly guarantee: Guarantee;
         readonly message: string;
         readonly data?: unknown;
         readonly counterexample?: Counterexample;

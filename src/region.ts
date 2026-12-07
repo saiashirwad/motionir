@@ -1,5 +1,5 @@
 import { clamp, defaults, ease as easeAt, mix, own, type Mix } from "./evaluate.ts";
-import { rangeDriver, referenced } from "./explore.ts";
+import { rangeDriver, referenced } from "./ast.ts";
 import type { Binding, Ease, Event, Input, Property, SceneIR, Trace } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";

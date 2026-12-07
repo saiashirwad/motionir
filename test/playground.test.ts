@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Story } from "effect/ui/testing";
 import { at } from "motionir/query";
+import { checkoutChecks } from "../examples/checkout.ts";
 import { load } from "../examples/playground/load.ts";
 import { failingNow, liveProofs, marksOf, proofsOf, stepIndex, subtree, tonesOf, visibleProofs } from "../examples/playground/proofs.ts";
 import { rowCount } from "../examples/playground/timeline.ts";
@@ -24,12 +25,12 @@ test("loading picks the demo by name and falls back to launch", () => {
 });
 
 test("proofs come from the report, failures first, each with its check", () => {
-  expect(loaded.proofs.length).toBe(loaded.scene.checks.length);
+  expect(loaded.proofs.length).toBe(checkoutChecks.length);
   const failures = loaded.proofs.filter((proof) => proof.status === "fail");
   expect(failures.length).toBeGreaterThan(0);
   expect(loaded.proofs.slice(0, failures.length).every((proof) => proof.status === "fail")).toBe(true);
-  expect(loaded.proofs.every((proof) => loaded.scene.checks.includes(proof.check))).toBe(true);
-  expect(proofsOf(loaded.scene, { ok: true, proved: true, outcomes: [] })).toEqual([]);
+  expect(loaded.proofs.every((proof) => checkoutChecks.includes(proof.check))).toBe(true);
+  expect(proofsOf({ ok: true, proved: true, outcomes: [] })).toEqual([]);
 });
 
 test("selecting a proof focuses its nodes, replays its counterexample, and closes cleanly", () => {

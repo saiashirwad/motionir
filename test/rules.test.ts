@@ -1,45 +1,57 @@
 import { describe, expect, test } from "bun:test";
 import { easing, hex, keys, scene, time, type Binding, type Scene } from "motionir";
-import { apart, check, inside, legible, onStage, prove, readableSize, sampled, speedLimit, within, type CheckSpec } from "motionir/prove";
-import { checkout } from "../examples/checkout.ts";
-import { deploy } from "../examples/deploy.ts";
-import { launch } from "../examples/launch.ts";
-import { expr, lower, oracle } from "./support/internal.ts";
+import { apart, inside, legible, onStage, readableSize, speedLimit, within, type Predicate, type Rule } from "motionir/expr";
+import { check, prove } from "motionir/prove";
+import { checkout, checkoutChecks } from "../examples/checkout.ts";
+import { deploy, deployChecks } from "../examples/deploy.ts";
+import { launch, launchChecks } from "../examples/launch.ts";
+import { expr, lower, motionOf, oracle, scenarios } from "./support/internal.ts";
 
-type Classic = Exclude<CheckSpec, { readonly kind: "always" | "sampled" }>;
+type Classic = Extract<Rule, { readonly kind: "apart" | "inside" | "onStage" | "within" | "legible" | "readableSize" | "speedLimit" }>;
 
-const classic = (spec: CheckSpec): spec is Classic => spec.kind !== "always" && spec.kind !== "sampled";
+const classicKinds = new Set(["apart", "inside", "onStage", "within", "legible", "readableSize", "speedLimit"]);
+const isClassic = (spec: Predicate): spec is Classic => classicKinds.has(spec.kind);
 
-const verdict = (target: Scene, spec: CheckSpec) => prove({ ...target, checks: [] }, [check("c", spec)]).outcomes[0]!.status;
+const verdict = (target: Scene, spec: Predicate) => prove(target, [check("c", spec)]).outcomes[0]!.status;
 
-const previous = (target: Scene, spec: Classic) => {
-  const inputs = [...new Set(lower(target.ir, spec).flatMap((obligation) => expr.reads(target.ir, obligation.holds).inputs))];
-  return verdict(target, sampled(oracle(spec), { inputs }));
-};
+function sampledOracle(target: Scene, spec: Classic): "pass" | "fail" {
+  const inputs = new Set(lower(target.ir, spec).flatMap((obligation) => expr.reads(target.ir, obligation.holds).inputs));
+  const testFrame = oracle(spec);
+  for (const scenario of scenarios(target.ir, inputs)) {
+    const timeline = motionOf(target.ir).timeline(scenario);
+    const marks = timeline.moments();
+    const times = marks.flatMap((mark, i) => {
+      const next = marks[i + 1];
+      return next === undefined ? [mark] : Array.from({ length: 8 }, (_, k) => mark + ((next - mark) * k) / 8);
+    });
+    if (times.some((t) => !testFrame(timeline.frame(t)))) return "fail";
+  }
+  return "pass";
+}
 
-const differences = (cases: ReadonlyArray<readonly [label: string, target: Scene, spec: CheckSpec]>) =>
+const differences = (cases: ReadonlyArray<readonly [label: string, target: Scene, spec: Predicate]>) =>
   cases.flatMap(([label, target, spec]) => {
-    if (!classic(spec)) return [];
-    const [now, before] = [verdict(target, spec), previous(target, spec)];
+    if (!isClassic(spec)) return [];
+    const [now, before] = [verdict(target, spec), sampledOracle(target, spec)];
     return now === before ? [] : [`${label}: ${before} -> ${now}`];
   });
 
-describe("lowered checks agree with the sampled checks they replace", () => {
+describe("lowered checks agree with the reference oracle", () => {
   test.each([
-    ["launch", launch],
-    ["checkout", checkout],
-    ["deploy", deploy],
-  ] as const)("%s", (_, target) => {
+    ["launch", launch, launchChecks],
+    ["checkout", checkout, checkoutChecks],
+    ["deploy", deploy, deployChecks],
+  ] as const)("%s", (_, target, checks) => {
     const kinds = new Map<string, number>();
-    const sample = target.checks.filter((item) => {
-      const seen = kinds.get(item.spec.kind) ?? 0;
-      kinds.set(item.spec.kind, seen + 1);
+    const sample = checks.filter((item) => {
+      const seen = kinds.get(item.holds.kind) ?? 0;
+      kinds.set(item.holds.kind, seen + 1);
       return seen < 2 || item.label.startsWith("INTENTIONAL BUG");
     });
-    const cases = sample.map((item) => [item.label, target, item.spec] as const);
+    const cases = sample.map((item) => [item.label, target, item.holds] as const);
     expect(differences(cases)).toEqual([]);
-    const failing = prove(target).outcomes.filter((outcome) => outcome.status !== "pass").map((outcome) => outcome.label);
-    expect(failing).toEqual(target.checks.map((item) => item.label).filter((label) => label.startsWith("INTENTIONAL BUG")));
+    const failing = prove(target, checks).outcomes.filter((outcome) => outcome.status !== "pass").map((outcome) => outcome.label);
+    expect(failing).toEqual(checks.map((item) => item.label).filter((label) => label.startsWith("INTENTIONAL BUG")));
   }, 30000);
 
   const black = hex("#000000");
@@ -69,14 +81,10 @@ describe("lowered checks agree with the sampled checks they replace", () => {
     });
 
   const grouped = scene({ size: [200, 100], duration: 1 }, (s) => {
-    s.group(
-      "g",
-      (g) => {
-        g.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
-        g.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black });
-      },
-      { opacity: keys(time, [0, 0], [1, 1]) },
-    );
+    s.group("g", { opacity: keys(time, [0, 0], [1, 1]) }, (g) => {
+      g.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
+      g.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black });
+    });
   });
 
   const themed = scene({ size: [200, 100] }, (s) => {
@@ -87,7 +95,9 @@ describe("lowered checks agree with the sampled checks they replace", () => {
   });
 
   const shrinking = scene({ size: [200, 100], duration: 2 }, (s) => {
-    s.group("g", (g) => g.text("t", { content: "Hi", fontSize: 20 }), { scale: keys(time, [0, [1, 1]], [2, [0.5, 0.5]]) });
+    s.group("g", { scale: keys(time, [0, [1, 1]], [2, [0.5, 0.5]]) }, (g) => {
+      g.text("t", { content: "Hi", fontSize: 20 });
+    });
   });
 
   const sprint = scene({ size: [400, 100], duration: 2 }, (s) => {

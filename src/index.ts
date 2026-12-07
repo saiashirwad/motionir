@@ -1,4 +1,5 @@
-export { after, cubic, easing, hex, keys, scene, time } from "./build.ts";
+export { cubic, easing, hex, keys, scene, time } from "./build.ts";
+export { capabilities } from "./capabilities.ts";
 export { SceneError } from "./types.ts";
 export type {
   Binding,
@@ -21,14 +22,14 @@ export type {
   Vec,
 } from "./ir.ts";
 export type {
-  Check,
-  CheckSpec,
+  Capabilities,
   ChoiceRef,
   ClockRef,
+  ColorInput,
   Driver,
   EllipseProps,
+  GroupMembers,
   GroupProps,
-  GroupResult,
   HoleProps,
   ImageProps,
   Issue,
@@ -38,13 +39,13 @@ export type {
   RangeRef,
   RectProps,
   Scene,
+  SceneLike,
   Scope,
-  Severity,
   ShapeProps,
-  Start,
+  SpanOptions,
+  StaggerOptions,
   StrokeProps,
   TextProps,
   TransformProps,
   Value,
-  Violation,
 } from "./types.ts";

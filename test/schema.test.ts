@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, SceneError } from "motionir";
-import { capabilities, decodeScene, encodeScene } from "motionir/schema";
+import { capabilities, easing, hex, keys, scene, SceneError } from "motionir";
+import { decodeIR } from "motionir/schema";
 
 const valid = () => ({
   size: [10, 10],
@@ -14,7 +14,7 @@ const valid = () => ({
 
 const issuesOf = (input: unknown) => {
   try {
-    decodeScene(input);
+    decodeIR(input);
   } catch (e) {
     expect(e).toBeInstanceOf(SceneError);
     return (e as SceneError).issues;
@@ -40,24 +40,20 @@ const demo = scene({ size: [100, 80], duration: 2 }, (s) => {
   });
 });
 
-describe("decodeScene", () => {
-  test("decodes a valid scene", () => {
-    const s = decodeScene(valid());
-    expect(s.ir.root).toBe("root");
-    expect(s.refs).toEqual({});
-    expect(s.sources).toEqual({});
-    expect(s.checks).toEqual([]);
+describe("decodeIR", () => {
+  test("decodes a valid scene IR", () => {
+    const ir = decodeIR(valid());
+    expect(ir.root).toBe("root");
+    expect(Object.isFrozen(ir)).toBe(true);
   });
 
   test("round trips a built scene through JSON", () => {
-    expect(decodeScene(JSON.parse(JSON.stringify(encodeScene(demo)))).ir).toEqual(demo.ir);
+    expect(decodeIR(JSON.parse(JSON.stringify(demo.ir)))).toEqual(demo.ir);
   });
 
-  test("encodeScene is a plain copy", () => {
-    const out = encodeScene(demo);
-    expect(out).toEqual(demo.ir);
-    expect(out).not.toBe(demo.ir);
-    expect(Object.isFrozen(out)).toBe(false);
+  test("capabilities works directly on decoded SceneIR", () => {
+    const decoded = decodeIR(JSON.parse(JSON.stringify(demo.ir)));
+    expect(capabilities(decoded)).toEqual(capabilities(demo));
   });
 });
 

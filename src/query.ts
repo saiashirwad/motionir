@@ -1,13 +1,14 @@
+import { not, type Predicate } from "./ast.ts";
 import { mix, normalize, type Base, type Mix } from "./evaluate.ts";
-import type { Event, Property, Values } from "./ir.ts";
-import { not, type Bool } from "./expr.ts";
+import type { Ease, Event, Property, Values } from "./ir.ts";
 import { motionOf } from "./motion.ts";
-import { solve } from "./solve.ts";
+import { lower, toBool } from "./rules.ts";
+import { holdsAt, solve } from "./solve.ts";
 import { locate, shapeAt, type Shape } from "./track.ts";
+import { irOf, type ClockLike, type Curve, type Frame, type FrameInput, type Interval, type NodeLike, type SceneLike, type Segment } from "./types.ts";
 import { traceView } from "./view.ts";
-import type { ClockLike, Curve, Frame, FrameInput, Interval, NodeLike, Piece, Scene } from "./types.ts";
 
-export type { Box, Curve, Frame, FrameInput, Interval, Matrix, NodeState, Piece } from "./types.ts";
+export type { Box, Curve, Frame, FrameInput, Interval, Matrix, NodeState, Segment } from "./types.ts";
 
 export interface QueryOptions {
   readonly inputs?: Readonly<Record<string, string | number>>;
@@ -19,9 +20,17 @@ const idOf = (like: { readonly id: string } | string): string => (typeof like ==
 
 const baseOf = (options: QueryOptions | undefined): Base => ({ inputs: options?.inputs ?? {}, events: options?.events ?? [] });
 
-export function at(scene: Scene, input: FrameInput): Frame {
+const linearEase: Ease = { kind: "linear" };
+const stepEase: Ease = { kind: "step" };
+
+export function at(scene: SceneLike, input: FrameInput): Frame {
+  const ir = irOf(scene);
   const trace = normalize(input);
-  return motionOf(scene.ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
+  const base = motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
+  return {
+    ...base,
+    holds: (predicate: Predicate) => lower(ir, predicate).every((obligation) => holdsAt(base, obligation.holds)),
+  };
 }
 
 export interface Intervals {
@@ -31,55 +40,84 @@ export interface Intervals {
   readonly complete: boolean;
 }
 
-export function intervals(scene: Scene, holds: Bool, options?: QueryOptions & { readonly budget?: number }): Intervals {
-  const timeline = motionOf(scene.ir).timeline(baseOf(options), options?.until);
-  const solved = solve(traceView(timeline), not(holds), 0, timeline.until, options?.budget === undefined ? {} : { budget: options.budget });
+export function intervals(scene: SceneLike, holds: Predicate, options?: QueryOptions & { readonly budget?: number }): Intervals {
+  const ir = irOf(scene);
+  const timeline = motionOf(ir).timeline(baseOf(options), options?.until);
+  const solved = solve(traceView(timeline), not(toBool(ir, holds)), 0, timeline.until, options?.budget === undefined ? {} : { budget: options.budget });
   return { during: solved.fails, unknown: solved.unknown, precision: solved.precision, complete: solved.complete };
 }
 
-const flattening = 16;
+function segmentOf<T>(from: number, to: number, shape: Shape<T>, lerp: Mix<T>): Segment<T> {
+  switch (shape.kind) {
+    case "hold":
+      return { from, to, start: shape.value, end: shape.value, ease: stepEase, exact: true };
+    case "ramp":
+      return { from, to, start: shapeAt(shape, from, lerp), end: shapeAt(shape, to, lerp), ease: linearEase, exact: true };
+    case "ease": {
+      const full = Math.abs(from - shape.t0) <= 1e-12 && Math.abs(to - shape.t1) <= 1e-12;
+      return full
+        ? { from, to, start: shape.from, end: shape.to, ease: shape.ease, exact: true }
+        : { from, to, start: shapeAt(shape, from, lerp), end: shapeAt(shape, to, lerp), ease: shape.ease, exact: false };
+    }
+    case "blend": {
+      const full = shape.to.kind === "hold" && Math.abs(from - shape.t0) <= 1e-12 && Math.abs(to - shape.t1) <= 1e-12;
+      return full
+        ? { from, to, start: shape.from, end: shape.to.value, ease: shape.ease, exact: true }
+        : { from, to, start: shapeAt(shape, from, lerp), end: shapeAt(shape, to, lerp), ease: shape.ease, exact: false };
+    }
+  }
+}
 
-const straight = (shape: Shape<unknown>): boolean => shape.kind === "hold" || shape.kind === "ramp";
-
-export function curve<P extends Property>(scene: Scene, node: NodeLike, property: P, options?: QueryOptions): Curve<Values[P]> {
-  const timeline = motionOf(scene.ir).timeline(baseOf(options), options?.until);
-  const track = timeline.track(idOf(node), property);
-  const lerp = mix[property] as Mix<Values[P]>;
+export function track<P extends Property>(scene: SceneLike, node: NodeLike, property: P, options?: QueryOptions): Curve<Values[P]>;
+export function track(scene: SceneLike, clock: ClockLike, options?: QueryOptions): Curve<number>;
+export function track(
+  scene: SceneLike,
+  target: NodeLike | ClockLike,
+  second?: Property | QueryOptions,
+  third?: QueryOptions,
+): Curve<unknown> {
+  const ir = irOf(scene);
+  if (typeof second !== "string") {
+    const timeline = motionOf(ir).timeline(baseOf(second), second?.until);
+    const timing = timeline.timing(idOf(target));
+    const segments: ReadonlyArray<Segment<number>> = timing.pieces.map((piece) => ({
+      from: piece.from,
+      to: piece.to,
+      start: piece.start,
+      end: piece.end,
+      ease: piece.start === piece.end ? stepEase : linearEase,
+      exact: true,
+    }));
+    return { exact: true, segments, at: (t) => timing.at(t) };
+  }
+  const property = second;
+  const options = third;
+  const timeline = motionOf(ir).timeline(baseOf(options), options?.until);
+  const found = timeline.track(idOf(target), property);
+  const lerp = mix[property] as Mix<unknown>;
   const { until } = timeline;
-  const { knots, shapes } = track;
+  const { knots, shapes } = found;
   if (until <= 0) {
-    const value = track.at(0);
-    return { exact: true, pieces: [{ from: 0, to: 0, start: value, end: value }] };
+    const value = found.at(0);
+    return { exact: true, segments: [{ from: 0, to: 0, start: value, end: value, ease: stepEase, exact: true }], at: (t) => found.at(t) };
   }
   const first = locate(knots, 0);
   const last = locate(knots, until);
-  const spans: Array<readonly [number, number, Shape<Values[P]>]> = [];
+  const spans: Array<readonly [number, number, Shape<unknown>]> = [];
   for (let i = first; i <= last; i++) {
     const from = Math.max(0, knots[i]!);
     const to = Math.min(until, knots[i + 1] ?? Infinity);
     if (to > from) spans.push([from, to, shapes[i]!]);
   }
   if (property === "visible" || property === "content") {
-    const pieces = spans.reduce<Array<Piece<Values[P]>>>((all, [from, to, shape]) => {
+    const segments = spans.reduce<Array<Segment<unknown>>>((all, [from, to, shape]) => {
       const value = shapeAt(shape, (from + to) / 2, lerp);
       const prior = all.at(-1);
       if (prior !== undefined && prior.start === value) return [...all.slice(0, -1), { ...prior, to }];
-      return [...all, { from, to, start: value, end: value }];
+      return [...all, { from, to, start: value, end: value, ease: stepEase, exact: true }];
     }, []);
-    return { exact: true, pieces };
+    return { exact: true, segments, at: (t) => found.at(t) };
   }
-  const exact = spans.every(([, , shape]) => straight(shape));
-  const pieces = spans.flatMap(([from, to, shape]): ReadonlyArray<Piece<Values[P]>> => {
-    if (straight(shape)) return [{ from, to, start: shapeAt(shape, from, lerp), end: shapeAt(shape, to, lerp) }];
-    return Array.from({ length: flattening }, (_, k) => {
-      const x0 = from + ((to - from) * k) / flattening;
-      const x1 = from + ((to - from) * (k + 1)) / flattening;
-      return { from: x0, to: x1, start: shapeAt(shape, x0, lerp), end: shapeAt(shape, x1, lerp) };
-    });
-  });
-  return { exact, pieces };
-}
-
-export function clockPieces(scene: Scene, clock: ClockLike, options?: QueryOptions): ReadonlyArray<Piece<number>> {
-  return motionOf(scene.ir).timeline(baseOf(options), options?.until).clock(idOf(clock));
+  const segments = spans.map(([from, to, shape]) => segmentOf(from, to, shape, lerp));
+  return { exact: segments.every((segment) => segment.exact), segments, at: (t) => found.at(t) };
 }

@@ -2,1026 +2,1026 @@
   "launch": {
     "intro": {
       "file": "examples/launch.ts",
-      "line": 36,
+      "line": 33,
       "column": 19
     },
     "subtitle": {
       "file": "examples/launch.ts",
-      "line": 37,
+      "line": 34,
       "column": 22
     },
     "features/0": {
       "file": "examples/launch.ts",
-      "line": 38,
+      "line": 35,
       "column": 19
     },
     "features/1": {
       "file": "examples/launch.ts",
-      "line": 38,
+      "line": 35,
       "column": 19
     },
     "features/2": {
       "file": "examples/launch.ts",
-      "line": 38,
+      "line": 35,
       "column": 19
     },
     "features/3": {
       "file": "examples/launch.ts",
-      "line": 38,
+      "line": 35,
       "column": 19
     },
     "stats-in": {
       "file": "examples/launch.ts",
-      "line": 39,
+      "line": 36,
       "column": 19
     },
     "cta-in": {
       "file": "examples/launch.ts",
-      "line": 40,
+      "line": 37,
       "column": 17
     },
     "glow": {
       "file": "examples/launch.ts",
-      "line": 41,
+      "line": 38,
       "column": 18
     },
     "locale": {
       "file": "examples/launch.ts",
-      "line": 42,
+      "line": 39,
       "column": 20
     },
     "theme": {
       "file": "examples/launch.ts",
-      "line": 43,
+      "line": 40,
       "column": 19
     },
     "backdrop": {
       "file": "examples/launch.ts",
-      "line": 48,
+      "line": 45,
       "column": 22
     },
     "safe-area": {
       "file": "examples/launch.ts",
-      "line": 49,
+      "line": 46,
       "column": 18
     },
     "logo": {
       "file": "examples/launch.ts",
-      "line": 51,
+      "line": 48,
       "column": 18
     },
     "logo/mark": {
       "file": "examples/launch.ts",
-      "line": 54,
-      "column": 9
+      "line": 49,
+      "column": 7
     },
     "logo/pulse": {
       "file": "examples/launch.ts",
-      "line": 55,
-      "column": 23
+      "line": 50,
+      "column": 21
     },
     "logo/wordmark": {
       "file": "examples/launch.ts",
-      "line": 60,
-      "column": 22
+      "line": 55,
+      "column": 20
     },
     "hero": {
       "file": "examples/launch.ts",
-      "line": 69,
+      "line": 59,
       "column": 18
     },
     "hero/card": {
       "file": "examples/launch.ts",
-      "line": 72,
+      "line": 63,
       "column": 22
     },
     "hero/headline": {
       "file": "examples/launch.ts",
-      "line": 73,
+      "line": 64,
       "column": 24
     },
     "hero/sub": {
       "file": "examples/launch.ts",
-      "line": 74,
+      "line": 65,
       "column": 19
     },
     "feature0": {
       "file": "examples/launch.ts",
-      "line": 90,
+      "line": 75,
       "column": 26
     },
     "feature0/panel": {
       "file": "examples/launch.ts",
-      "line": 94,
+      "line": 83,
       "column": 25
     },
     "feature0/icon": {
       "file": "examples/launch.ts",
-      "line": 95,
+      "line": 84,
       "column": 11
     },
     "feature0/title": {
       "file": "examples/launch.ts",
-      "line": 96,
+      "line": 85,
       "column": 23
     },
     "feature0/body": {
       "file": "examples/launch.ts",
-      "line": 97,
+      "line": 86,
       "column": 22
     },
     "feature1": {
       "file": "examples/launch.ts",
-      "line": 90,
+      "line": 75,
       "column": 26
     },
     "feature1/panel": {
       "file": "examples/launch.ts",
-      "line": 94,
+      "line": 83,
       "column": 25
     },
     "feature1/icon": {
       "file": "examples/launch.ts",
-      "line": 95,
+      "line": 84,
       "column": 11
     },
     "feature1/title": {
       "file": "examples/launch.ts",
-      "line": 96,
+      "line": 85,
       "column": 23
     },
     "feature1/body": {
       "file": "examples/launch.ts",
-      "line": 97,
+      "line": 86,
       "column": 22
     },
     "feature2": {
       "file": "examples/launch.ts",
-      "line": 90,
+      "line": 75,
       "column": 26
     },
     "feature2/panel": {
       "file": "examples/launch.ts",
-      "line": 94,
+      "line": 83,
       "column": 25
     },
     "feature2/icon": {
       "file": "examples/launch.ts",
-      "line": 95,
+      "line": 84,
       "column": 11
     },
     "feature2/title": {
       "file": "examples/launch.ts",
-      "line": 96,
+      "line": 85,
       "column": 23
     },
     "feature2/body": {
       "file": "examples/launch.ts",
-      "line": 97,
+      "line": 86,
       "column": 22
     },
     "feature3": {
       "file": "examples/launch.ts",
-      "line": 90,
+      "line": 75,
       "column": 26
     },
     "feature3/panel": {
       "file": "examples/launch.ts",
-      "line": 94,
+      "line": 83,
       "column": 25
     },
     "feature3/icon": {
       "file": "examples/launch.ts",
-      "line": 95,
+      "line": 84,
       "column": 11
     },
     "feature3/title": {
       "file": "examples/launch.ts",
-      "line": 96,
+      "line": 85,
       "column": 23
     },
     "feature3/body": {
       "file": "examples/launch.ts",
-      "line": 97,
+      "line": 86,
       "column": 22
     },
     "stats": {
       "file": "examples/launch.ts",
-      "line": 112,
+      "line": 92,
       "column": 21
     },
     "stats/bg": {
       "file": "examples/launch.ts",
-      "line": 115,
+      "line": 96,
       "column": 20
     },
     "stats/number": {
       "file": "examples/launch.ts",
-      "line": 116,
+      "line": 97,
       "column": 24
     },
     "stats/note": {
       "file": "examples/launch.ts",
-      "line": 117,
+      "line": 98,
       "column": 22
     },
     "cta": {
       "file": "examples/launch.ts",
-      "line": 127,
+      "line": 103,
       "column": 20
     },
     "cta/bg": {
       "file": "examples/launch.ts",
-      "line": 130,
-      "column": 20
+      "line": 104,
+      "column": 18
     },
     "cta/label": {
       "file": "examples/launch.ts",
-      "line": 131,
-      "column": 20
+      "line": 105,
+      "column": 18
     },
     "url": {
       "file": "examples/launch.ts",
-      "line": 138,
+      "line": 109,
       "column": 17
     },
     "captions": {
       "file": "examples/launch.ts",
-      "line": 140,
+      "line": 111,
       "column": 17
     },
     "captions/bar": {
       "file": "examples/launch.ts",
-      "line": 143,
-      "column": 22
+      "line": 112,
+      "column": 20
     },
     "captions/line": {
       "file": "examples/launch.ts",
-      "line": 144,
-      "column": 22
+      "line": 113,
+      "column": 20
     }
   },
   "checkout": {
     "intro": {
       "file": "examples/checkout.ts",
-      "line": 29,
+      "line": 27,
       "column": 19
     },
     "rows/0": {
       "file": "examples/checkout.ts",
-      "line": 30,
+      "line": 28,
       "column": 18
     },
     "rows/1": {
       "file": "examples/checkout.ts",
-      "line": 30,
+      "line": 28,
       "column": 18
     },
     "rows/2": {
       "file": "examples/checkout.ts",
-      "line": 30,
+      "line": 28,
       "column": 18
     },
     "columns/0": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "columns/1": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "columns/2": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "columns/3": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "columns/4": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "columns/5": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "columns/6": {
       "file": "examples/checkout.ts",
-      "line": 31,
+      "line": 29,
       "column": 21
     },
     "spin": {
       "file": "examples/checkout.ts",
-      "line": 32,
+      "line": 30,
       "column": 18
     },
     "burst": {
       "file": "examples/checkout.ts",
-      "line": 33,
+      "line": 31,
       "column": 19
     },
     "screen": {
       "file": "examples/checkout.ts",
-      "line": 34,
+      "line": 32,
       "column": 20
     },
     "promo": {
       "file": "examples/checkout.ts",
-      "line": 35,
+      "line": 33,
       "column": 19
     },
     "theme": {
       "file": "examples/checkout.ts",
-      "line": 36,
+      "line": 34,
       "column": 19
     },
     "day": {
       "file": "examples/checkout.ts",
-      "line": 37,
+      "line": 35,
       "column": 17
     },
     "backdrop": {
       "file": "examples/checkout.ts",
-      "line": 41,
+      "line": 39,
       "column": 5
     },
     "phone": {
       "file": "examples/checkout.ts",
-      "line": 43,
+      "line": 41,
       "column": 19
     },
     "phone/device": {
       "file": "examples/checkout.ts",
-      "line": 46,
-      "column": 24
+      "line": 42,
+      "column": 22
     },
     "phone/display": {
       "file": "examples/checkout.ts",
-      "line": 47,
-      "column": 26
+      "line": 43,
+      "column": 24
     },
     "phone/clock": {
       "file": "examples/checkout.ts",
-      "line": 48,
-      "column": 23
+      "line": 44,
+      "column": 21
     },
     "phone/bag": {
       "file": "examples/checkout.ts",
-      "line": 50,
-      "column": 21
+      "line": 46,
+      "column": 19
     },
     "phone/bag/title": {
       "file": "examples/checkout.ts",
-      "line": 55,
-      "column": 28
+      "line": 52,
+      "column": 26
     },
     "phone/bag/item0": {
       "file": "examples/checkout.ts",
-      "line": 60,
-      "column": 32
+      "line": 57,
+      "column": 30
     },
     "phone/bag/item0/thumb": {
       "file": "examples/checkout.ts",
-      "line": 65,
-      "column": 19
+      "line": 63,
+      "column": 17
     },
     "phone/bag/item0/name": {
       "file": "examples/checkout.ts",
-      "line": 66,
-      "column": 32
+      "line": 64,
+      "column": 30
     },
     "phone/bag/item0/qty": {
       "file": "examples/checkout.ts",
-      "line": 67,
-      "column": 31
+      "line": 65,
+      "column": 29
     },
     "phone/bag/item0/price": {
       "file": "examples/checkout.ts",
-      "line": 68,
-      "column": 33
+      "line": 66,
+      "column": 31
     },
     "phone/bag/item1": {
       "file": "examples/checkout.ts",
-      "line": 60,
-      "column": 32
+      "line": 57,
+      "column": 30
     },
     "phone/bag/item1/thumb": {
       "file": "examples/checkout.ts",
-      "line": 65,
-      "column": 19
+      "line": 63,
+      "column": 17
     },
     "phone/bag/item1/name": {
       "file": "examples/checkout.ts",
-      "line": 66,
-      "column": 32
+      "line": 64,
+      "column": 30
     },
     "phone/bag/item1/qty": {
       "file": "examples/checkout.ts",
-      "line": 67,
-      "column": 31
+      "line": 65,
+      "column": 29
     },
     "phone/bag/item1/price": {
       "file": "examples/checkout.ts",
-      "line": 68,
-      "column": 33
+      "line": 66,
+      "column": 31
     },
     "phone/bag/item2": {
       "file": "examples/checkout.ts",
-      "line": 60,
-      "column": 32
+      "line": 57,
+      "column": 30
     },
     "phone/bag/item2/thumb": {
       "file": "examples/checkout.ts",
-      "line": 65,
-      "column": 19
+      "line": 63,
+      "column": 17
     },
     "phone/bag/item2/name": {
       "file": "examples/checkout.ts",
-      "line": 66,
-      "column": 32
+      "line": 64,
+      "column": 30
     },
     "phone/bag/item2/qty": {
       "file": "examples/checkout.ts",
-      "line": 67,
-      "column": 31
+      "line": 65,
+      "column": 29
     },
     "phone/bag/item2/price": {
       "file": "examples/checkout.ts",
-      "line": 68,
-      "column": 33
+      "line": 66,
+      "column": 31
     },
     "phone/bag/divider": {
       "file": "examples/checkout.ts",
-      "line": 77,
-      "column": 13
+      "line": 71,
+      "column": 11
     },
     "phone/bag/promo": {
       "file": "examples/checkout.ts",
-      "line": 79,
-      "column": 30
+      "line": 73,
+      "column": 26
     },
     "phone/bag/promo/bg": {
       "file": "examples/checkout.ts",
-      "line": 82,
-      "column": 28
+      "line": 74,
+      "column": 24
     },
     "phone/bag/promo/text": {
       "file": "examples/checkout.ts",
-      "line": 87,
-      "column": 30
+      "line": 79,
+      "column": 26
     },
     "phone/bag/total-label": {
       "file": "examples/checkout.ts",
-      "line": 55,
-      "column": 28
+      "line": 52,
+      "column": 26
     },
     "phone/bag/total": {
       "file": "examples/checkout.ts",
-      "line": 55,
-      "column": 28
+      "line": 52,
+      "column": 26
     },
     "phone/pay": {
       "file": "examples/checkout.ts",
-      "line": 111,
-      "column": 21
+      "line": 97,
+      "column": 19
     },
     "phone/pay/bg": {
       "file": "examples/checkout.ts",
-      "line": 114,
-      "column": 24
+      "line": 98,
+      "column": 20
     },
     "phone/pay/label": {
       "file": "examples/checkout.ts",
-      "line": 119,
-      "column": 27
+      "line": 103,
+      "column": 23
     },
     "phone/pay/spinner": {
       "file": "examples/checkout.ts",
-      "line": 126,
-      "column": 29
+      "line": 110,
+      "column": 25
     },
     "phone/declined": {
       "file": "examples/checkout.ts",
-      "line": 143,
-      "column": 26
+      "line": 120,
+      "column": 24
     },
     "phone/declined/bg": {
       "file": "examples/checkout.ts",
-      "line": 146,
-      "column": 24
+      "line": 121,
+      "column": 20
     },
     "phone/declined/title": {
       "file": "examples/checkout.ts",
-      "line": 152,
-      "column": 27
+      "line": 127,
+      "column": 23
     },
     "phone/declined/hint": {
       "file": "examples/checkout.ts",
-      "line": 159,
-      "column": 26
+      "line": 134,
+      "column": 22
     },
     "phone/success": {
       "file": "examples/checkout.ts",
-      "line": 175,
-      "column": 25
+      "line": 143,
+      "column": 23
     },
     "phone/success/badge": {
       "file": "examples/checkout.ts",
-      "line": 178,
-      "column": 13
+      "line": 147,
+      "column": 11
     },
     "phone/success/check": {
       "file": "examples/checkout.ts",
-      "line": 179,
-      "column": 13
+      "line": 148,
+      "column": 11
     },
     "phone/success/thanks": {
       "file": "examples/checkout.ts",
-      "line": 180,
-      "column": 28
+      "line": 149,
+      "column": 26
     },
     "phone/success/order": {
       "file": "examples/checkout.ts",
-      "line": 181,
-      "column": 27
+      "line": 150,
+      "column": 25
     },
     "phone/success/confetti": {
       "file": "examples/checkout.ts",
-      "line": 182,
-      "column": 30
+      "line": 151,
+      "column": 28
     },
     "phone/success/confetti/bit0": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit1": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit2": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit3": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit4": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit5": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit6": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit7": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit8": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit9": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit10": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit11": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit12": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "phone/success/confetti/bit13": {
       "file": "examples/checkout.ts",
-      "line": 186,
-      "column": 17
+      "line": 155,
+      "column": 15
     },
     "insights": {
       "file": "examples/checkout.ts",
-      "line": 209,
+      "line": 171,
       "column": 22
     },
     "insights/panel": {
       "file": "examples/checkout.ts",
-      "line": 212,
-      "column": 23
+      "line": 172,
+      "column": 21
     },
     "insights/title": {
       "file": "examples/checkout.ts",
-      "line": 214,
-      "column": 11
+      "line": 174,
+      "column": 9
     },
     "insights/total": {
       "file": "examples/checkout.ts",
-      "line": 215,
-      "column": 11
+      "line": 175,
+      "column": 9
     },
     "insights/delta": {
       "file": "examples/checkout.ts",
-      "line": 216,
-      "column": 11
+      "line": 176,
+      "column": 9
     },
     "insights/highlight": {
       "file": "examples/checkout.ts",
-      "line": 218,
-      "column": 27
+      "line": 178,
+      "column": 25
     },
     "insights/bar0": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar0/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar0/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/bar1": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar1/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar1/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/bar2": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar2/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar2/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/bar3": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar3/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar3/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/bar4": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar4/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar4/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/bar5": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar5/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar5/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/bar6": {
       "file": "examples/checkout.ts",
-      "line": 224,
-      "column": 28
+      "line": 184,
+      "column": 26
     },
     "insights/bar6/column": {
       "file": "examples/checkout.ts",
-      "line": 227,
-      "column": 28
+      "line": 187,
+      "column": 26
     },
     "insights/bar6/day": {
       "file": "examples/checkout.ts",
-      "line": 233,
-      "column": 24
+      "line": 193,
+      "column": 22
     },
     "insights/average": {
       "file": "examples/checkout.ts",
-      "line": 237,
-      "column": 9
+      "line": 197,
+      "column": 7
     },
     "insights/tooltip": {
       "file": "examples/checkout.ts",
-      "line": 238,
-      "column": 21
+      "line": 198,
+      "column": 19
     },
     "insights/tooltip/bg": {
       "file": "examples/checkout.ts",
-      "line": 241,
-      "column": 24
+      "line": 202,
+      "column": 22
     },
     "insights/tooltip/text": {
       "file": "examples/checkout.ts",
-      "line": 242,
-      "column": 26
+      "line": 203,
+      "column": 24
     }
   },
   "deploy": {
     "intro": {
       "file": "examples/deploy.ts",
-      "line": 34,
+      "line": 32,
       "column": 19
     },
     "progress": {
       "file": "examples/deploy.ts",
-      "line": 35,
+      "line": 33,
       "column": 22
     },
     "toast-in": {
       "file": "examples/deploy.ts",
-      "line": 36,
+      "line": 34,
       "column": 21
     },
     "reveal/0": {
       "file": "examples/deploy.ts",
-      "line": 37,
+      "line": 35,
       "column": 20
     },
     "reveal/1": {
       "file": "examples/deploy.ts",
-      "line": 37,
+      "line": 35,
       "column": 20
     },
     "reveal/2": {
       "file": "examples/deploy.ts",
-      "line": 37,
+      "line": 35,
       "column": 20
     },
     "reveal/3": {
       "file": "examples/deploy.ts",
-      "line": 37,
+      "line": 35,
       "column": 20
     },
     "spin": {
       "file": "examples/deploy.ts",
-      "line": 38,
+      "line": 36,
       "column": 18
     },
     "outcome": {
       "file": "examples/deploy.ts",
-      "line": 39,
+      "line": 37,
       "column": 21
     },
     "env": {
       "file": "examples/deploy.ts",
-      "line": 40,
+      "line": 38,
       "column": 17
     },
     "zoom": {
       "file": "examples/deploy.ts",
-      "line": 41,
+      "line": 39,
       "column": 18
     },
     "backdrop": {
       "file": "examples/deploy.ts",
-      "line": 43,
+      "line": 41,
       "column": 22
     },
     "title": {
       "file": "examples/deploy.ts",
-      "line": 44,
+      "line": 42,
       "column": 19
     },
     "chip": {
       "file": "examples/deploy.ts",
-      "line": 47,
+      "line": 44,
       "column": 18
     },
     "chip/bg": {
       "file": "examples/deploy.ts",
-      "line": 50,
-      "column": 20
+      "line": 45,
+      "column": 18
     },
     "chip/label": {
       "file": "examples/deploy.ts",
-      "line": 51,
-      "column": 23
+      "line": 46,
+      "column": 21
     },
     "pipeline": {
       "file": "examples/deploy.ts",
-      "line": 64,
+      "line": 55,
       "column": 22
     },
     "pipeline/rail": {
       "file": "examples/deploy.ts",
-      "line": 67,
+      "line": 59,
       "column": 9
     },
     "pipeline/bar": {
       "file": "examples/deploy.ts",
-      "line": 68,
+      "line": 60,
       "column": 21
     },
     "pipeline/step0": {
       "file": "examples/deploy.ts",
-      "line": 74,
+      "line": 66,
       "column": 27
     },
     "pipeline/step0/dot": {
       "file": "examples/deploy.ts",
-      "line": 81,
-      "column": 27
+      "line": 71,
+      "column": 25
     },
     "pipeline/step0/spinner": {
       "file": "examples/deploy.ts",
-      "line": 93,
-      "column": 31
+      "line": 83,
+      "column": 29
     },
     "pipeline/step0/label": {
       "file": "examples/deploy.ts",
-      "line": 99,
-      "column": 29
+      "line": 89,
+      "column": 27
     },
     "pipeline/step1": {
       "file": "examples/deploy.ts",
-      "line": 74,
+      "line": 66,
       "column": 27
     },
     "pipeline/step1/dot": {
       "file": "examples/deploy.ts",
-      "line": 81,
-      "column": 27
+      "line": 71,
+      "column": 25
     },
     "pipeline/step1/spinner": {
       "file": "examples/deploy.ts",
-      "line": 93,
-      "column": 31
+      "line": 83,
+      "column": 29
     },
     "pipeline/step1/label": {
       "file": "examples/deploy.ts",
-      "line": 99,
-      "column": 29
+      "line": 89,
+      "column": 27
     },
     "pipeline/step2": {
       "file": "examples/deploy.ts",
-      "line": 74,
+      "line": 66,
       "column": 27
     },
     "pipeline/step2/dot": {
       "file": "examples/deploy.ts",
-      "line": 81,
-      "column": 27
+      "line": 71,
+      "column": 25
     },
     "pipeline/step2/spinner": {
       "file": "examples/deploy.ts",
-      "line": 93,
-      "column": 31
+      "line": 83,
+      "column": 29
     },
     "pipeline/step2/label": {
       "file": "examples/deploy.ts",
-      "line": 99,
-      "column": 29
+      "line": 89,
+      "column": 27
     },
     "pipeline/step3": {
       "file": "examples/deploy.ts",
-      "line": 74,
+      "line": 66,
       "column": 27
     },
     "pipeline/step3/dot": {
       "file": "examples/deploy.ts",
-      "line": 81,
-      "column": 27
+      "line": 71,
+      "column": 25
     },
     "pipeline/step3/spinner": {
       "file": "examples/deploy.ts",
-      "line": 93,
-      "column": 31
+      "line": 83,
+      "column": 29
     },
     "pipeline/step3/label": {
       "file": "examples/deploy.ts",
-      "line": 99,
-      "column": 29
+      "line": 89,
+      "column": 27
     },
     "pipeline/banner": {
       "file": "examples/deploy.ts",
-      "line": 110,
+      "line": 94,
       "column": 24
     },
     "pipeline/banner/bg": {
       "file": "examples/deploy.ts",
-      "line": 113,
+      "line": 98,
       "column": 24
     },
     "pipeline/banner/text": {
       "file": "examples/deploy.ts",
-      "line": 114,
+      "line": 99,
       "column": 26
     },
     "preview": {
       "file": "examples/deploy.ts",
-      "line": 128,
+      "line": 107,
       "column": 21
     },
     "preview/screenshot": {
       "file": "examples/deploy.ts",
-      "line": 131,
-      "column": 9
+      "line": 108,
+      "column": 7
     },
     "preview/frame": {
       "file": "examples/deploy.ts",
-      "line": 132,
-      "column": 9
+      "line": 109,
+      "column": 7
     },
     "preview/badge": {
       "file": "examples/deploy.ts",
-      "line": 133,
-      "column": 23
+      "line": 110,
+      "column": 21
     },
     "preview/badge/bg": {
       "file": "examples/deploy.ts",
-      "line": 136,
-      "column": 24
+      "line": 114,
+      "column": 22
     },
     "preview/badge/text": {
       "file": "examples/deploy.ts",
-      "line": 137,
-      "column": 26
+      "line": 115,
+      "column": 24
     },
     "logs": {
       "file": "examples/deploy.ts",
-      "line": 149,
+      "line": 122,
       "column": 18
     },
     "toast": {
       "file": "examples/deploy.ts",
-      "line": 152,
+      "line": 124,
       "column": 19
     },
     "toast/bg": {
       "file": "examples/deploy.ts",
-      "line": 155,
+      "line": 128,
       "column": 20
     },
     "toast/text": {
       "file": "examples/deploy.ts",
-      "line": 156,
+      "line": 129,
       "column": 22
     }
   }

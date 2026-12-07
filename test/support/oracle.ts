@@ -1,7 +1,8 @@
+import type { Rule, RuleKind } from "../../src/ast.ts";
+import { shiftFrame } from "../../src/frame.ts";
 import type { Color, SceneIR, Vec } from "../../src/ir.ts";
-import type { CheckSpec } from "../../src/rules.ts";
 import { contains, covers } from "../../src/space.ts";
-import type { Box, Frame } from "../../src/types.ts";
+import type { Box, FrameBase } from "../../src/types.ts";
 
 const tolerance = 1e-6;
 
@@ -42,7 +43,7 @@ const over = (color: Color, alpha: number, below: Rgb): Rgb => [
   color[2] * alpha + below[2] * (1 - alpha),
 ];
 
-export function legibleAt(f: Frame, id: string, explicit: string | undefined, min: number): boolean {
+export function legibleAt(f: FrameBase, id: string, explicit: string | undefined, min: number): boolean {
   if (!f.visible(id)) return true;
   const fill = f.value(id, "fill");
   const box = f.bounds(id);
@@ -77,7 +78,7 @@ const centerOf = (box: Box | undefined): Vec | undefined => (box === undefined ?
 
 const step = 1 / 240;
 
-export function oracle(spec: Exclude<CheckSpec, { readonly kind: "always" | "sampled" }>): (frame: Frame) => boolean {
+export function oracle(spec: Extract<Rule, { readonly kind: RuleKind }>): (frame: FrameBase) => boolean {
   switch (spec.kind) {
     case "apart": {
       const pairs = spec.nodes.flatMap((a, i) => spec.nodes.slice(i + 1).map((b) => [a, b] as const));
@@ -116,7 +117,7 @@ export function oracle(spec: Exclude<CheckSpec, { readonly kind: "always" | "sam
       return (f) => {
         if (!f.visible(spec.node)) return true;
         const back = Math.min(step, f.time);
-        const [a, b] = [centerOf(f.shift(-back).bounds(spec.node)), centerOf(f.shift(step).bounds(spec.node))];
+        const [a, b] = [centerOf(shiftFrame(f, -back).bounds(spec.node)), centerOf(shiftFrame(f, step).bounds(spec.node))];
         if (a === undefined || b === undefined) return true;
         return Math.hypot(b[0] - a[0], b[1] - a[1]) / (back + step) <= spec.max;
       };

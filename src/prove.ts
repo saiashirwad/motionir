@@ -1,67 +1,18 @@
-import { reads, type Bool } from "./expr.ts";
+import { reads, type Predicate } from "./ast.ts";
 import { horizon } from "./evaluate.ts";
-import { scenarios } from "./explore.ts";
 import type { SceneIR, Trace } from "./ir.ts";
 import { motionOf } from "./motion.ts";
-import { lower, nodesOf, type CheckSpec, type Obligation, type SpecOf } from "./rules.ts";
 import { horizonOf, initialRegion, refine, regionView, variants, witness, type ChoiceState, type Origin, type Region } from "./region.ts";
+import { kindOf, lower, nodesOf, type Explanation, type Obligation } from "./rules.ts";
 import { holdsAt, solve, type Solved } from "./solve.ts";
-import { sweep } from "./sweep.ts";
-import type { Check, Coverage, Frame, Head, Interval, Outcome, Report, Scene, Severity, Violation } from "./types.ts";
+import { irOf, type Check, type Coverage, type FrameBase, type Head, type Interval, type Outcome, type Report, type SceneLike, type Severity } from "./types.ts";
 import { traceView } from "./view.ts";
 
-export {
-  abs,
-  add,
-  and,
-  between,
-  bool,
-  bottom,
-  centerX,
-  centerY,
-  chars,
-  clock,
-  contrast,
-  delay,
-  gap,
-  ge,
-  gt,
-  has,
-  height,
-  iff,
-  implies,
-  is,
-  le,
-  left,
-  lit,
-  lt,
-  max,
-  min,
-  mul,
-  neg,
-  not,
-  now,
-  opacity,
-  or,
-  pick,
-  prop,
-  right,
-  says,
-  scaleX,
-  scaleY,
-  shown,
-  sq,
-  sub,
-  top,
-  width,
-} from "./expr.ts";
-export type { Bool, Channel, Num, NumLike } from "./expr.ts";
-export { always, apart, inside, legible, onStage, overlaps, readableSize, sampled, speedLimit, within, type Span } from "./rules.ts";
-export type { CheckSpec } from "./rules.ts";
-export type { Check, Counterexample, Coverage, Guarantee, Interval, Outcome, Report, Severity, Violation } from "./types.ts";
+export type { Check, Counterexample, Coverage, Interval, Outcome, Report, Severity } from "./types.ts";
+export type { Predicate } from "./ast.ts";
 
-export function check(label: string, spec: CheckSpec, options?: { readonly severity?: Severity }): Check {
-  return { label, severity: options?.severity ?? "error", spec };
+export function check(label: string, holds: Predicate, options?: { readonly severity?: Severity }): Check {
+  return { label, severity: options?.severity ?? "error", holds };
 }
 
 type Body = Outcome extends infer O ? (O extends Head ? Omit<O, keyof Head> : never) : never;
@@ -69,26 +20,18 @@ type Body = Outcome extends infer O ? (O extends Head ? Omit<O, keyof Head> : ne
 type Found =
   | { readonly status: "pass"; readonly scope: Coverage }
   | { readonly status: "unknown"; readonly message: string }
-  | { readonly status: "fail"; readonly violation: Violation; readonly trace: Trace; readonly solved: Solved };
+  | { readonly status: "fail"; readonly explanation: Explanation; readonly trace: Trace; readonly solved: Solved };
 
-const frameAt = (ir: SceneIR, trace: Trace): Frame => motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
+const frameAt = (ir: SceneIR, trace: Trace): FrameBase => motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
 
 const candidates = 8;
-
 const regionCap = 2e4;
-
 const overlap = 2;
-
 const tries = 4;
-
 const concretised = 16;
-
 const replays = 48;
-
 const replayBudget = 2e4;
-
 const cellBudget = 2e5;
-
 const regionBudget = 2e4;
 
 function witnesses(fails: ReadonlyArray<Interval>): ReadonlyArray<number> {
@@ -108,7 +51,7 @@ function concrete(ir: SceneIR, obligation: Obligation, trace: Trace, end: number
   for (const time of times) {
     const frame = timeline.frame(time);
     if (holdsAt(frame, holds)) continue;
-    return { status: "fail", violation: obligation.explain(frame), trace: { ...trace, time }, solved };
+    return { status: "fail", explanation: obligation.explain(frame, (dt) => timeline.frame(time + dt)), trace: { ...trace, time }, solved };
   }
   return undefined;
 }
@@ -212,68 +155,44 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
   return { status: "pass", scope: bounded ? "bounded" : "all" };
 }
 
-function proved(ir: SceneIR, spec: Exclude<CheckSpec, SpecOf<"sampled">>): readonly [Body, ReadonlyArray<string>?] {
+function proved(ir: SceneIR, predicate: Predicate): readonly [Body, ReadonlyArray<string>?] {
   let unknown: string | undefined;
   let bounded = false;
-  for (const obligation of lower(ir, spec)) {
+  for (const obligation of lower(ir, predicate)) {
     const found = discharge(ir, obligation);
     if (found.status === "fail") {
-      const { violation, trace, solved } = found;
+      const { explanation, trace, solved } = found;
       const body: Body = {
         status: "fail",
-        guarantee: "proved",
-        message: violation.message,
-        ...(violation.data === undefined ? {} : { data: violation.data }),
+        message: explanation.message,
+        ...(explanation.data === undefined ? {} : { data: explanation.data }),
         counterexample: { trace, during: solved.fails, precision: solved.precision },
       };
-      return [body, violation.nodes ?? obligation.nodes];
+      return [body, explanation.nodes ?? obligation.nodes];
     }
     if (found.status === "unknown") unknown ??= found.message;
     else if (found.scope === "bounded") bounded = true;
   }
   if (unknown !== undefined) return [{ status: "unknown", message: unknown }];
-  return [bounded ? { status: "pass", guarantee: "proved", scope: "bounded", overlap } : { status: "pass", guarantee: "proved", scope: "all" }];
-}
-
-function sampledBody(ir: SceneIR, spec: SpecOf<"sampled">): Body {
-  const fails = (frame: Frame) => !spec.test(frame);
-  for (const scenario of scenarios(ir, new Set(spec.inputs ?? Object.keys(ir.inputs)))) {
-    const during = sweep(ir, scenario, fails);
-    if (during.length === 0) continue;
-    const trace = witnesses(during)
-      .map((time): Trace => ({ time, inputs: scenario.inputs, events: scenario.events }))
-      .find((each) => fails(frameAt(ir, each)));
-    if (trace === undefined) continue;
-    return { status: "fail", guarantee: "sampled", message: "predicate is false", counterexample: { trace, during, precision: Infinity } };
-  }
-  return { status: "pass", guarantee: "sampled", scope: "bounded" };
+  return [bounded ? { status: "pass", scope: "bounded", overlap } : { status: "pass", scope: "all" }];
 }
 
 function run(ir: SceneIR, item: Check): Outcome {
-  const { label, severity, spec } = item;
-  const head: Head = { label, kind: spec.kind, severity, nodes: nodesOf(spec) };
+  const { label, severity, holds } = item;
+  const head: Head = { label, kind: kindOf(holds), severity, nodes: nodesOf(holds), check: item };
   try {
-    const [body, nodes = head.nodes] = spec.kind === "sampled" ? [sampledBody(ir, spec)] : proved(ir, spec);
+    const [body, nodes = head.nodes] = proved(ir, holds);
     return { ...head, nodes, ...body };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { ...head, status: "fail", guarantee: spec.kind === "sampled" ? "sampled" : "proved", message };
+    return { ...head, status: "fail", message };
   }
 }
 
-function violationIn(ir: SceneIR, spec: CheckSpec, frame: Frame): Violation | undefined {
-  if (spec.kind === "sampled") return spec.test(frame) ? undefined : { message: "predicate is false" };
-  for (const obligation of lower(ir, spec)) if (!holdsAt(frame, obligation.holds)) return obligation.explain(frame);
-  return undefined;
-}
-
-export function violationAt(scene: Scene, check: Check, trace: Trace): Violation | undefined {
-  return violationIn(scene.ir, check.spec, frameAt(scene.ir, trace));
-}
-
-export function prove(scene: Scene, extra: ReadonlyArray<Check> = []): Report {
-  const outcomes = [...scene.checks, ...extra].map((item) => run(scene.ir, item));
+export function prove(scene: SceneLike, checks: ReadonlyArray<Check>): Report {
+  const ir = irOf(scene);
+  const outcomes = checks.map((item) => run(ir, item));
   const ok = !outcomes.some((o) => o.severity === "error" && o.status !== "pass");
-  const allProved = outcomes.every((o) => o.status !== "unknown" && o.guarantee === "proved" && (o.status !== "pass" || o.scope === "all"));
+  const allProved = outcomes.every((o) => o.status !== "unknown" && (o.status !== "pass" || o.scope === "all"));
   return { ok, proved: allProved, outcomes };
 }

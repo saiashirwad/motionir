@@ -1,6 +1,6 @@
 import { time as global } from "../../src/ir.ts";
 import type { Binding, Color, Ease, Event, Input, Key, Property, SceneIR, Trace, Values, Vec } from "../../src/ir.ts";
-import type { Box, Frame, FrameInput, Matrix, NodeState } from "../../src/types.ts";
+import type { Box, FrameBase, FrameInput, Matrix, NodeState } from "../../src/types.ts";
 import { apply, centered, covers, hull, intersects, invert, local, multiply, transform, union } from "../../src/space.ts";
 
 interface Tracker {
@@ -251,7 +251,7 @@ function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
   return table;
 }
 
-export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Frame {
+export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): FrameBase {
   prepare(ir, trace.events);
   const env: Env = track === undefined ? { ir, trace } : { ir, trace, track };
   const t = trace.time;
@@ -374,7 +374,7 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
         return box !== undefined && covers(box, apply(invert(worldOf(id)), point));
       });
 
-  const frame: Frame = {
+  const frame: FrameBase = {
     scene: ir,
     time: t,
     trace,
@@ -384,10 +384,9 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
     visible: (id) => visibleOf(idOf(id)),
     value: (id, property) => value(idOf(id), property),
     clock: (id) => clockTime(env, idOf(id), t),
-    input: input as Frame["input"],
+    input: input as FrameBase["input"],
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
-    shift: (dt) => referenceFrame(ir, { ...trace, time: t + dt }, track),
   };
   return frame;
 }

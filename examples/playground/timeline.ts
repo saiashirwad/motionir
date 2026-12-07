@@ -1,5 +1,26 @@
 import type { Binding, Color, Key, Property, Scene, Trace, Values } from "motionir";
-import { at, clockPieces, curve, type Frame, type Piece } from "motionir/query";
+import { at, track, type Curve, type Frame } from "motionir/query";
+
+interface Piece<T> {
+  readonly from: number;
+  readonly to: number;
+  readonly start: T;
+  readonly end: T;
+}
+
+const flattening = 16;
+
+const flatten = <T>(curve: Curve<T>): ReadonlyArray<Piece<T>> =>
+  curve.segments.flatMap((segment): ReadonlyArray<Piece<T>> => {
+    if (segment.exact && (segment.ease.kind === "linear" || segment.ease.kind === "step")) {
+      return [{ from: segment.from, to: segment.to, start: segment.start, end: segment.end }];
+    }
+    return Array.from({ length: flattening }, (_, k) => {
+      const from = segment.from + ((segment.to - segment.from) * k) / flattening;
+      const to = segment.from + ((segment.to - segment.from) * (k + 1)) / flattening;
+      return { from, to, start: curve.at(from), end: curve.at(to) };
+    });
+  });
 
 export type TimelineMode = "clocks" | "properties";
 
@@ -196,7 +217,7 @@ export function createTimeline(
   const drawnOf = (index: number, row: PropertyRow, trace: Trace): Drawn => {
     const cached = curves.get(index);
     if (cached !== undefined) return cached;
-    const pieces = row.ranged?.pieces ?? curve(scene, row.node, row.property, { inputs: trace.inputs, events: trace.events, until: horizon }).pieces;
+    const pieces = row.ranged?.pieces ?? flatten(track(scene, row.node, row.property, { inputs: trace.inputs, events: trace.events, until: horizon }));
     const drawn: Drawn = { pieces, bounds: boundsOf(pieces) };
     curves.set(index, drawn);
     return drawn;
@@ -205,7 +226,7 @@ export function createTimeline(
   const piecesOf = (index: number, row: ClockRow, trace: Trace): ReadonlyArray<Piece<number>> => {
     const cached = clocks.get(index);
     if (cached !== undefined) return cached;
-    const pieces = clockPieces(scene, row.clock, { inputs: trace.inputs, events: trace.events, until: horizon });
+    const pieces = flatten(track(scene, row.clock, { inputs: trace.inputs, events: trace.events, until: horizon }));
     clocks.set(index, pieces);
     return pieces;
   };

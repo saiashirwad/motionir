@@ -93,7 +93,7 @@ const inputAction = (h: H, context: Context, id: string, value: string | number)
 const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Content> => {
   if (item.status === "pass") {
     return [
-      ...field(h, "Status", h.span.class("value", "ok").children(item.guarantee === "sampled" ? "Holds at every sample" : item.scope === "all" ? "Proved for any inputs and events" : `Proved up to ${item.overlap ?? 2} overlapping transitions`)),
+      ...field(h, "Status", h.span.class("value", "ok").children(item.scope === "all" ? "Proved for any inputs and events" : `Proved up to ${item.overlap ?? 2} overlapping transitions`)),
       ...field(h, "Kind", h.span.class("value").children(item.kind)),
       ...field(h, "Severity", h.span.class("value").children(item.severity)),
     ];

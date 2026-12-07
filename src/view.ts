@@ -2,7 +2,7 @@ import type { Discrete, Property, SceneIR, Values } from "./ir.ts";
 import { cell as makeCell, exact, lit, symbols, type Cell, type Lin } from "./lin.ts";
 import type { Timeline } from "./motion.ts";
 import { locate, type Enclosure, type Track } from "./track.ts";
-import type { Frame } from "./types.ts";
+import type { FrameBase } from "./types.ts";
 
 export type Possible<P extends Property> = P extends Discrete ? ReadonlyArray<Values[P]> : Enclosure<Values[P]>;
 
@@ -12,7 +12,7 @@ export interface View {
   over<P extends Property>(node: string, property: P, cell: Cell): Possible<P>;
   blame(symbol: number): string | undefined;
   cell(from: number, to: number): Cell;
-  readonly frame: ((time: number) => Frame) | undefined;
+  readonly frame: ((time: number) => FrameBase) | undefined;
   clockKnots(id: string): ArrayLike<number>;
   clock(id: string, cell: Cell): Lin;
   changes(input: string): ArrayLike<number>;
