@@ -38,7 +38,7 @@ test("selecting a proof focuses its nodes, replays its counterexample, and close
   story.send(Message.SelectedProof({ index: selected }));
   expect(story.model.selected).toBe(selected);
   expect(story.model.expanded).toBe(false);
-  expect(story.model.focused).toEqual(item.nodes);
+  expect(story.model.focused).toEqual(item.layers);
   expect(story.pending.length).toBe(1);
   story.expectExact(Act.make({ action: { kind: "replay", trace: found.trace } })).keepPending(Act);
   story.send(Message.SelectedProof({ index: null }));
@@ -46,29 +46,29 @@ test("selecting a proof focuses its nodes, replays its counterexample, and close
   expect(story.model.focused).toEqual([]);
 });
 
-test("the replayed trace carries settled inputs and events", () => {
-  expect(Object.keys(found.trace.inputs).length + found.trace.events.length).toBeGreaterThan(0);
+test("the replayed trace carries settled params and events", () => {
+  expect(Object.keys(found.trace.params).length + found.trace.events.length).toBeGreaterThan(0);
   const story = Story.start(playground(loaded), {});
-  story.send(Message.Moved({ time: found.trace.time, playing: false, inputs: found.trace.inputs, events: found.trace.events }));
-  expect(story.model.inputs).toEqual(found.trace.inputs);
+  story.send(Message.Moved({ time: found.trace.time, playing: false, params: found.trace.params, events: found.trace.events }));
+  expect(story.model.params).toEqual(found.trace.params);
   expect(story.model.events).toEqual(found.trace.events);
   expect(story.model.live).toContain(selected);
 });
 
 test("ticking updates the time and the proofs failing right now", () => {
   const story = Story.start(playground(loaded), {});
-  const trace = { time: 1, inputs: {}, events: [] };
+  const trace = { time: 1, params: {}, events: [] };
   story.send(Message.Ticked({ time: 1 }));
   expect(story.model.time).toBe(1);
   expect(story.model.live).toEqual(liveProofs(loaded.scene, loaded.proofs, trace));
-  story.send(Message.Moved({ time: 1, playing: false, inputs: {}, events: [] }));
+  story.send(Message.Moved({ time: 1, playing: false, params: {}, events: [] }));
   expect(story.model.playing).toBe(false);
   expect(story.model.events).toEqual([]);
 });
 
 test("a proof is live only while its trace fails", () => {
   expect(failingNow(loaded.scene, item, found.trace)).toBe(true);
-  expect(failingNow(loaded.scene, item, { time: found.trace.time, inputs: {}, events: [] })).toBe(false);
+  expect(failingNow(loaded.scene, item, { time: found.trace.time, params: {}, events: [] })).toBe(false);
   const passing = loaded.proofs.find((proof) => proof.status === "pass")!;
   expect(failingNow(loaded.scene, passing, found.trace)).toBe(false);
 });
@@ -115,13 +115,13 @@ test("a searchable choice opens empty, keeps the query, and picks", () => {
   story.send(Message.PickedChoice({ input: "screen", value: "paying" }));
   expect(story.model.openSelect).toBe(null);
   expect(story.model.query).toBe("");
-  story.expectHas(Act.make({ action: { kind: "choose", input: "screen", value: "paying" } }));
+  story.expectHas(Act.make({ action: { kind: "choose", param: "screen", value: "paying" } }));
 });
 
 test("moving a range produces a set action", () => {
   const story = Story.start(playground(loaded), {});
   story.send(Message.SetRange({ input: "day", value: 3 }));
-  story.expectHas(Act.make({ action: { kind: "set", input: "day", value: 3 } }));
+  story.expectHas(Act.make({ action: { kind: "set", param: "day", value: 3 } }));
 });
 
 test("a value card focuses its source and can copy the path", () => {
@@ -151,9 +151,9 @@ test("focusing a node selects its subtree using slash ids", () => {
 test("marks outline the selected proof's visible nodes at the replayed trace", () => {
   const selection = { selected, hovered: null, pointed: null, live: [] };
   const marks = marksOf(loaded.scene, loaded.proofs, selection, found.trace, 1);
-  expect(marks.map((mark) => mark.node).sort()).toEqual([...item.nodes].filter((id) => at(loaded.scene, found.trace).visible(id)).sort());
+  expect(marks.map((mark) => mark.node).sort()).toEqual([...item.layers].filter((id) => at(loaded.scene, found.trace).visible(id)).sort());
   expect(marks.every((mark) => mark.kind === "selected" && mark.tone === item.severity)).toBe(true);
-  expect(tonesOf(loaded.proofs).get(item.nodes[0]!)).toBe("error");
+  expect(tonesOf(loaded.proofs).get(item.layers[0]!)).toBe("error");
 });
 
 test("timelines list animated clocks and properties", () => {

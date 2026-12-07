@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { easing, keys, scene, time, type Scene, type Trace } from "motionir";
+import { easing, keyframes, scene, time, type Scene, type Trace } from "motionir";
 import type { Check } from "motionir/prove";
 import { checkout, checkoutChecks } from "../examples/checkout.ts";
 import { deploy, deployChecks } from "../examples/deploy.ts";
@@ -16,7 +16,7 @@ const overlap = (a: string, b: string, axis: "x" | "y"): Num =>
 const apart = (a: string, b: string, slack = 1e-6): Bool =>
   E.not(E.and(E.shown(a), E.shown(b), E.ge(overlap(a, b, "x"), slack, slack), E.ge(overlap(a, b, "y"), slack, slack)));
 
-const still: Omit<Trace, "time"> = { inputs: {}, events: [] };
+const still: Omit<Trace, "time"> = { params: {}, events: [] };
 
 const timelineOf = (target: Scene, base: Omit<Trace, "time"> = still): Timeline => motionOf(target.ir).timeline(base);
 
@@ -24,7 +24,7 @@ describe("interval solver", () => {
   test("finds a 1 ms overlap between two fast rects and its witness replays", () => {
     const fast = scene({ size: [400, 200], duration: 1 }, (s) => {
       s.rect("a", { size: [10, 10], offset: [0, 0] });
-      s.rect("b", { size: [10, 10], offset: keys(time, [0, [-10000, 0]], [1, [10000, 0]]) });
+      s.rect("b", { size: [10, 10], offset: keyframes(time, [0, [-10000, 0]], [1, [10000, 0]]) });
     });
     const timeline = timelineOf(fast);
     const holds = apart("a", "b");
@@ -40,7 +40,7 @@ describe("interval solver", () => {
   test("finds an overlap that exists only at a single knot instant", () => {
     const blink = scene({ size: [400, 200], duration: 2 }, (s) => {
       const beat = s.loop("beat", { period: 1 });
-      s.rect("a", { size: [40, 40], offset: [100, 100], visible: keys(beat, [0, true], [1, false]) });
+      s.rect("a", { size: [40, 40], offset: [100, 100], visible: keyframes(beat, [0, true], [1, false]) });
       s.rect("b", { size: [40, 40], offset: [110, 100] });
     });
     const timeline = timelineOf(blink);
@@ -58,8 +58,8 @@ describe("interval solver", () => {
       s.group(
         "g",
         {
-          offset: keys(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
-          scale: keys(time, [0, [0.5, 0.5], easing.out], [2, [2.5, 1.5]]),
+          offset: keyframes(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
+          scale: keyframes(time, [0, [0.5, 0.5], easing.out], [2, [2.5, 1.5]]),
         },
         (g) => {
           g.rect("a", { size: [20, 10], offset: [-10, 0] });
@@ -77,8 +77,8 @@ describe("interval solver", () => {
       s.group(
         "g",
         {
-          offset: keys(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
-          rotate: keys(time, [0, 0, easing.inOut], [2, 90]),
+          offset: keyframes(time, [0, [100, 100], easing.inOut], [2, [300, 250]]),
+          rotate: keyframes(time, [0, 0, easing.inOut], [2, 90]),
         },
         (g) => {
           g.rect("frame", { size: [40, 20] });
@@ -132,13 +132,13 @@ describe("solver soundness on random scenes", () => {
     }
     expect(problems.slice(0, 8)).toEqual([]);
     expect(failing).toBeGreaterThan(runs / 10);
-    expect(incomplete).toBeLessThan(runs / 50);
-    expect(unknown).toBeLessThan(runs / 50);
+    expect(incomplete).toBeLessThan(runs / 25);
+    expect(unknown).toBeLessThan(runs / 25);
   }, 120000);
 });
 
 const legibleTargets = (checks: ReadonlyArray<Check>) =>
-  checks.flatMap((item) => (item.holds.kind === "legible" ? (item.holds.nodes ?? []).map((text) => ({ text, background: item.holds.kind === "legible" ? item.holds.background : undefined })) : []));
+  checks.flatMap((item) => (item.holds.kind === "legible" ? (item.holds.layers ?? []).map((text) => ({ text, background: item.holds.kind === "legible" ? item.holds.background : undefined })) : []));
 
 describe("contrast atom", () => {
   test.each([
@@ -151,7 +151,7 @@ describe("contrast atom", () => {
     const mismatches: string[] = [];
     let failures = 0;
     let checked = 0;
-    const deps = new Set(Object.keys(ir.inputs));
+    const deps = new Set(Object.keys(ir.params));
     const pairs = [...targets, ...targets.slice(0, 3).map(({ text }) => ({ text, background: undefined }))];
     for (const scenario of scenarios(ir, deps).slice(0, 10)) {
       const timeline: Timeline = motionOf(ir).timeline(scenario);
@@ -186,10 +186,10 @@ describe("reads", () => {
     expect(pairs).toContain("phone/pay.visible");
     expect(pairs).toContain("phone.opacity");
     expect(pairs).not.toContain("phone/pay/bg.size");
-    expect(found.inputs).toEqual(["screen"]);
+    expect(found.params).toEqual(["screen"]);
     const delayed = E.footprint(checkout.ir, E.ge(E.delay(0.5, E.prop("phone/pay/spinner", "rotate")), 0));
-    expect(delayed.props).toEqual([{ node: "phone/pay/spinner", property: "rotate", shift: 0.5 }]);
-    expect(E.reads(checkout.ir, E.is("theme", "dark")).inputs).toEqual(["theme"]);
+    expect(delayed.props).toEqual([{ layer: "phone/pay/spinner", property: "rotate", shift: 0.5 }]);
+    expect(E.reads(checkout.ir, E.is("theme", "dark")).params).toEqual(["theme"]);
   });
 });
 

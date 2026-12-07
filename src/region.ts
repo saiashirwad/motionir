@@ -1,10 +1,10 @@
-import { clamp, defaults, ease as easeAt, mix, own, type Mix } from "./evaluate.ts";
+import { clamp, defaults, ease as easeAt, mix, own, textSizeOf, type Mix } from "./evaluate.ts";
 import { rangeDriver, referenced } from "./ast.ts";
-import type { Binding, Ease, Event, Input, Property, SceneIR, Trace } from "./ir.ts";
+import type { Binding, Ease, Event, Param, Property, SceneIR, Trace } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";
 import type { Motion } from "./motion.ts";
-import { component, keyed, locate, quiet, reshape, sampleKeys, step, type Source, type Track } from "./track.ts";
+import { componentLin, componentRange, keyed, locate, quiet, reshape, sampleKeyframes, step, type Source, type Track } from "./track.ts";
 import type { Piece } from "./types.ts";
 import { values, type Possible, type View } from "./view.ts";
 
@@ -28,10 +28,10 @@ export interface Region {
   readonly ranges: Readonly<Record<string, Span>>;
 }
 
-type Choice = Extract<Input, { kind: "choice" }>;
-type Range = Extract<Input, { kind: "range" }>;
+type Choice = Extract<Param, { kind: "choice" }>;
+type Range = Extract<Param, { kind: "range" }>;
 type Any = Binding<unknown>;
-type Keys = Extract<Any, { kind: "keys" }>;
+type Keyed = Extract<Any, { kind: "keyframes" }>;
 type Match = Extract<Any, { kind: "match" }>;
 type Bounds = ReadonlyArray<readonly [number, number]>;
 
@@ -42,7 +42,8 @@ const discrete = (property: Property): boolean => property === "visible" || prop
 const widthOf = (property: Property): number =>
   property === "fill" || property === "strokeColor" ? 4 : property === "offset" || property === "scale" || property === "size" ? 2 : discrete(property) ? 0 : 1;
 
-const components = (value: unknown, width: number): ReadonlyArray<number> => Array.from({ length: width }, (_, i) => component(value, i));
+const componentBounds = (value: unknown, width: number): Bounds => Array.from({ length: width }, (_, i) => componentRange(value, i));
+const componentLins = (value: unknown, width: number): ReadonlyArray<Lin> => Array.from({ length: width }, (_, i) => componentLin(value, i));
 
 const free: Origin = { kind: "free" };
 
@@ -56,11 +57,11 @@ interface Statics {
 
 const tables = new WeakMap<SceneIR, Statics>();
 
-export function horizonOf(ir: SceneIR, inputs: Iterable<string> = Object.keys(ir.inputs)): number {
+export function horizonOf(ir: SceneIR, params: Iterable<string> = Object.keys(ir.params)): number {
   let longest = 0;
-  for (const id of inputs) {
-    const input = own(ir.inputs, id);
-    if (input?.kind === "choice") longest = Math.max(longest, input.transition);
+  for (const id of params) {
+    const param = own(ir.params, id);
+    if (param?.kind === "choice") longest = Math.max(longest, param.transition);
   }
   return ir.duration + longest;
 }
@@ -75,15 +76,15 @@ function staticsOf(ir: SceneIR): Statics {
 }
 
 const choiceOf = (ir: SceneIR, id: string): Choice => {
-  const input = own(ir.inputs, id);
-  if (input?.kind !== "choice") throw new Error(`input ${id} is not a choice`);
-  return input;
+  const param = own(ir.params, id);
+  if (param?.kind !== "choice") throw new Error(`param ${id} is not a choice`);
+  return param;
 };
 
 const rangeOf = (ir: SceneIR, id: string): Range => {
-  const input = own(ir.inputs, id);
-  if (input?.kind !== "range") throw new Error(`input ${id} is not a range`);
-  return input;
+  const param = own(ir.params, id);
+  if (param?.kind !== "range") throw new Error(`param ${id} is not a range`);
+  return param;
 };
 
 const overshoots = (curve: Ease): boolean => curve.kind === "cubic" && (curve.y1 < 0 || curve.y1 > 1 || curve.y2 < 0 || curve.y2 > 1);
@@ -149,7 +150,7 @@ const caseOf = (binding: Match, value: string, property: Property): Any =>
 
 function casesOf(ir: SceneIR, binding: Match, property: Property): ReadonlyArray<Any> {
   const seen = new Set<Any>();
-  for (const value of choiceOf(ir, binding.input).values) seen.add(caseOf(binding, value, property));
+  for (const value of choiceOf(ir, binding.param).values) seen.add(caseOf(binding, value, property));
   return [...seen];
 }
 
@@ -167,7 +168,7 @@ interface Sub {
   readonly u: (r: number) => number;
 }
 
-function subsOf(ir: SceneIR, binding: Keys, driver: string, lo: number, hi: number): ReadonlyArray<Sub> {
+function subsOf(ir: SceneIR, binding: Keyed, driver: string, lo: number, hi: number): ReadonlyArray<Sub> {
   const out: Sub[] = [];
   for (const piece of chain(ir, binding.clock, driver, lo, hi)) {
     const u = (r: number) => (piece.to === piece.from ? piece.start : piece.start + ((r - piece.from) / (piece.to - piece.from)) * (piece.end - piece.start));
@@ -177,8 +178,8 @@ function subsOf(ir: SceneIR, binding: Keys, driver: string, lo: number, hi: numb
     }
     const [ul, uh] = [Math.min(piece.start, piece.end), Math.max(piece.start, piece.end)];
     const r = (v: number) => piece.from + ((v - piece.start) / (piece.end - piece.start)) * (piece.to - piece.from);
-    const cuts = binding.keys
-      .map((key) => key.at)
+    const cuts = binding.keyframes
+      .map((kf) => kf.at)
       .filter((at) => at > ul && at < uh)
       .map(r)
       .sort((x, y) => x - y);
@@ -188,36 +189,42 @@ function subsOf(ir: SceneIR, binding: Keys, driver: string, lo: number, hi: numb
   return out;
 }
 
-function rangeLins(ir: SceneIR, binding: Keys, property: Property, driver: string, span: Span, rc: Cell): ReadonlyArray<Lin> {
+function rangeLins(ir: SceneIR, binding: Keyed, property: Property, driver: string, span: Span, rc: Cell): ReadonlyArray<Lin> {
   const width = widthOf(property);
   const lerp = mix[property] as Mix<unknown>;
-  const { keys } = binding;
+  const { keyframes } = binding;
   const parts: Lin[][] = Array.from({ length: width }, () => []);
-  const point = (u: number) => components(sampleKeys(property, keys, u, lerp), width).forEach((v, i) => parts[i]!.push(L.lit(v)));
+  const point = (u: number) => componentLins(sampleKeyframes(property, keyframes, u, lerp), width).forEach((v, i) => parts[i]!.push(v));
   subsOf(ir, binding, driver, span.lo, span.hi).forEach((sub, index) => {
     point(sub.u(sub.a));
     point(sub.u(sub.z));
     if (!(sub.z > sub.a)) return;
     const um = sub.u((sub.a + sub.z) / 2);
-    const segment = keys.findLastIndex((key) => key.at <= um);
-    if (segment < 0 || segment >= keys.length - 1 || keys[segment]!.ease.kind === "step") {
-      const held = segment < 0 ? keys[0]!.value : segment >= keys.length - 1 ? keys.at(-1)!.value : keys[segment]!.value;
-      components(held, width).forEach((v, i) => parts[i]!.push(L.lit(v)));
+    const segment = keyframes.findLastIndex((kf) => kf.at <= um);
+    if (segment < 0 || segment >= keyframes.length - 1 || keyframes[segment]!.ease.kind === "step") {
+      const held = segment < 0 ? keyframes[0]!.value : segment >= keyframes.length - 1 ? keyframes.at(-1)!.value : keyframes[segment]!.value;
+      componentLins(held, width).forEach((v, i) => parts[i]!.push(v));
       return;
     }
-    const first = keys[segment]!;
-    const next = keys[segment + 1]!;
-    const from = components(first.value, width);
-    const to = components(next.value, width);
+    const first = keyframes[segment]!;
+    const next = keyframes[segment + 1]!;
+    const fromBounds = componentBounds(first.value, width);
+    const toBounds = componentBounds(next.value, width);
     const p = (r: number) => (sub.u(r) - first.at) / (next.at - first.at);
     if (first.ease.kind === "linear") {
       const [pa, pz] = [p(sub.a), p(sub.z)];
       const slope = (pz - pa) / (sub.z - sub.a);
       for (let i = 0; i < width; i++) {
-        const d = to[i]! - from[i]!;
-        const at = (q: number) => from[i]! + d * q;
-        const x = L.exact(rc, at(pa + (rc.mid - sub.a) * slope), d * slope);
-        parts[i]!.push({ ...x, lo: Math.min(at(pa), at(pz)), hi: Math.max(at(pa), at(pz)) });
+        const [fLo, fHi] = fromBounds[i]!;
+        const [tLo, tHi] = toBounds[i]!;
+        if (fLo === fHi && tLo === tHi) {
+          const d = tLo - fLo;
+          const at = (q: number) => fLo + d * q;
+          const x = L.exact(rc, at(pa + (rc.mid - sub.a) * slope), d * slope);
+          parts[i]!.push({ ...x, lo: Math.min(at(pa), at(pz)), hi: Math.max(at(pa), at(pz)) });
+        } else {
+          parts[i]!.push(L.hull(rc, componentLin(first.value, i), componentLin(next.value, i)));
+        }
       }
       return;
     }
@@ -227,22 +234,32 @@ function rangeLins(ir: SceneIR, binding: Keys, property: Property, driver: strin
     const scratch = L.cell(pa, pz);
     const [e0, e1] = pz > pa ? L.range(scratch, L.eased(scratch, 0, 1, curve, pa, pz)) : [easeAt(curve, pa), easeAt(curve, pa)];
     const e = L.interval(e0, e1, rc.symbol(`ease:${index}`));
-    for (let i = 0; i < width; i++) parts[i]!.push(L.add(L.lit(from[i]!), L.scale(e, to[i]! - from[i]!)));
+    for (let i = 0; i < width; i++) {
+      const [fLo, fHi] = fromBounds[i]!;
+      const [tLo, tHi] = toBounds[i]!;
+      if (fLo === fHi && tLo === tHi) {
+        parts[i]!.push(L.add(L.lit(fLo), L.scale(e, tLo - fLo)));
+      } else {
+        const from = componentLin(first.value, i);
+        const to = componentLin(next.value, i);
+        parts[i]!.push(L.hull(rc, L.hull(rc, from, to), L.add(from, L.mul(rc, L.sub(to, from), e))));
+      }
+    }
   });
   return parts.map((list) => list.slice(1).reduce((acc, x) => L.hull(rc, acc, x), list[0]!));
 }
 
-function rangeSet(ir: SceneIR, binding: Keys, property: Property, driver: string, span: Span): ReadonlyArray<unknown> {
+function rangeSet(ir: SceneIR, binding: Keyed, property: Property, driver: string, span: Span): ReadonlyArray<unknown> {
   const lerp = mix[property] as Mix<unknown>;
-  const { keys } = binding;
+  const { keyframes } = binding;
   const out = new Set<unknown>();
   for (const sub of subsOf(ir, binding, driver, span.lo, span.hi)) {
-    out.add(sampleKeys(property, keys, sub.u(sub.a), lerp));
-    out.add(sampleKeys(property, keys, sub.u(sub.z), lerp));
+    out.add(sampleKeyframes(property, keyframes, sub.u(sub.a), lerp));
+    out.add(sampleKeyframes(property, keyframes, sub.u(sub.z), lerp));
     if (!(sub.z > sub.a)) continue;
     const um = sub.u((sub.a + sub.z) / 2);
-    const segment = keys.findLastIndex((key) => key.at <= um);
-    out.add(segment < 0 ? keys[0]!.value : segment >= keys.length - 1 ? keys.at(-1)!.value : keys[segment]!.ease.kind === "step" ? keys[segment]!.value : keys[segment + 1]!.value);
+    const segment = keyframes.findLastIndex((kf) => kf.at <= um);
+    out.add(segment < 0 ? keyframes[0]!.value : segment >= keyframes.length - 1 ? keyframes.at(-1)!.value : keyframes[segment]!.ease.kind === "step" ? keyframes[segment]!.value : keyframes[segment + 1]!.value);
   }
   return [...out];
 }
@@ -287,7 +304,7 @@ export function regionView(motion: Motion, region: Region): View {
     S.ids.set(binding, made);
     return made;
   };
-  const trackOf = (binding: Keys, property: Property): Track<unknown> => {
+  const trackOf = (binding: Keyed, property: Property): Track<unknown> => {
     let row = S.tracks.get(binding);
     if (row === undefined) {
       row = new Map();
@@ -303,33 +320,33 @@ export function regionView(motion: Motion, region: Region): View {
   const spanOf = (r: Region, id: string): Span => {
     const found = own(r.ranges, id);
     if (found !== undefined) return found;
-    const input = rangeOf(ir, id);
-    return { lo: input.min, hi: input.max };
+    const param = rangeOf(ir, id);
+    return { lo: param.min, hi: param.max };
   };
 
   const past = (binding: Any, property: Property, from: number, to: number, lens?: Region, top?: string): Bounds => {
     const width = widthOf(property);
     switch (binding.kind) {
       case "const":
-        return components(binding.value, width).map((v) => [v, v] as const);
-      case "keys": {
+        return componentBounds(binding.value, width);
+      case "keyframes": {
         const driver = rangeDriver(ir, binding.clock);
         const scratch = L.cell(from, to);
         if (driver === undefined) {
           const x = trackOf(binding, property).over(scratch) as Lin | ReadonlyArray<Lin>;
           return boundsOf(scratch, width === 1 ? [x as Lin] : (x as ReadonlyArray<Lin>));
         }
-        const input = rangeOf(ir, driver);
-        const span = lens === undefined ? { lo: input.min, hi: input.max } : spanOf(lens, driver);
+        const param = rangeOf(ir, driver);
+        const span = lens === undefined ? { lo: param.min, hi: param.max } : spanOf(lens, driver);
         const rc = rangeCell(scratch, driver, "past", span);
         return boundsOf(rc, rangeLins(ir, binding, property, driver, span, rc));
       }
       case "match": {
-        const input = choiceOf(ir, binding.input);
-        const state = lens === undefined || binding.input === top ? undefined : own(lens.choices, binding.input);
+        const param = choiceOf(ir, binding.param);
+        const state = lens === undefined || binding.param === top ? undefined : own(lens.choices, binding.param);
         if (state?.kind === "settled") return past(caseOf(binding, state.now, property), property, from, to, lens, top);
-        if (!convex(input)) return Array.from({ length: width }, () => [-Infinity, Infinity] as const);
-        const start = input.transition === 0 ? from : Math.min(0, from);
+        if (!convex(param)) return Array.from({ length: width }, () => [-Infinity, Infinity] as const);
+        const start = param.transition === 0 ? from : Math.min(0, from);
         let out: Bounds | undefined;
         for (const each of casesOf(ir, binding, property)) out = join(out, past(each, property, start, to, lens, top));
         return out!;
@@ -342,18 +359,18 @@ export function regionView(motion: Motion, region: Region): View {
       case "const":
         into.add(binding.value);
         return;
-      case "keys": {
+      case "keyframes": {
         const driver = rangeDriver(ir, binding.clock);
         if (driver === undefined) {
           for (const value of values(trackOf(binding, property), L.cell(from, to))) into.add(value);
           return;
         }
-        const input = rangeOf(ir, driver);
-        for (const value of rangeSet(ir, binding, property, driver, { lo: input.min, hi: input.max })) into.add(value);
+        const param = rangeOf(ir, driver);
+        for (const value of rangeSet(ir, binding, property, driver, { lo: param.min, hi: param.max })) into.add(value);
         return;
       }
       case "match": {
-        const start = choiceOf(ir, binding.input).transition === 0 ? from : Math.min(0, from);
+        const start = choiceOf(ir, binding.param).transition === 0 ? from : Math.min(0, from);
         for (const each of casesOf(ir, binding, property)) pastSet(each, property, start, to, into);
       }
     }
@@ -406,16 +423,16 @@ export function regionView(motion: Motion, region: Region): View {
     const lo = Math.max(0, s0);
     const hi = Math.max(lo, s1);
     const id = idOf(binding);
-    const input = binding.input;
+    const param = binding.param;
     switch (state.kind) {
       case "settled":
-        return fixed(cell, caseOf(binding, state.value, property), property, lo, hi, `age:${input}:${depth - 1}|${id}`, input);
+        return fixed(cell, caseOf(binding, state.value, property), property, lo, hi, `age:${param}:${depth - 1}|${id}`, param);
       case "free":
-        return fixed(cell, binding, property, lo, hi, `choice:${input}:${depth}|${id}`, input);
+        return fixed(cell, binding, property, lo, hi, `choice:${param}:${depth}|${id}`, param);
       case "moving": {
-        const target = fixed(cell, caseOf(binding, state.value, property), property, lo, hi, `age:${input}:${depth - 1}|${id}`, input);
+        const target = fixed(cell, caseOf(binding, state.value, property), property, lo, hi, `age:${param}:${depth - 1}|${id}`, param);
         const before = origin(cell, binding, property, state.from, lo - state.age.hi, hi - state.age.lo, depth + 1);
-        return blend(cell, before, target, progress(cell, input, depth, state.age));
+        return blend(cell, before, target, progress(cell, param, depth, state.age));
       }
     }
   };
@@ -429,8 +446,8 @@ export function regionView(motion: Motion, region: Region): View {
       case "free":
         return pastSet(binding, property, lo, hi, into);
       case "moving": {
-        const input = choiceOf(ir, binding.input);
-        const shows = movingShows(input);
+        const param = choiceOf(ir, binding.param);
+        const shows = movingShows(param);
         if (shows.target) pastSet(caseOf(binding, state.value, property), property, lo, hi, into);
         if (shows.origin) originSet(binding, property, state.from, lo - state.age.hi, hi - state.age.lo, into);
       }
@@ -441,8 +458,8 @@ export function regionView(motion: Motion, region: Region): View {
     const width = widthOf(property);
     switch (binding.kind) {
       case "const":
-        return components(binding.value, width).map(L.lit);
-      case "keys": {
+        return componentLins(binding.value, width);
+      case "keyframes": {
         const driver = rangeDriver(ir, binding.clock);
         if (driver === undefined) {
           const x = trackOf(binding, property).over(cell) as Lin | ReadonlyArray<Lin>;
@@ -453,16 +470,16 @@ export function regionView(motion: Motion, region: Region): View {
         return rangeLins(ir, binding, property, driver, span, rc).map((x) => lift(cell, driver, rc, x));
       }
       case "match": {
-        const state = stateOf(r, binding.input);
+        const state = stateOf(r, binding.param);
         switch (state.kind) {
           case "settled":
             return now(cell, r, caseOf(binding, state.now, property), property);
           case "free":
-            return fixed(cell, binding, property, cell.from, cell.to, `choice:${binding.input}:0|${idOf(binding)}`, binding.input);
+            return fixed(cell, binding, property, cell.from, cell.to, `choice:${binding.param}:0|${idOf(binding)}`, binding.param);
           case "moving": {
             const target = now(cell, r, caseOf(binding, state.now, property), property);
             const before = origin(cell, binding, property, state.from, cell.from - state.age.hi, cell.to - state.age.lo, 1);
-            return blend(cell, before, target, progress(cell, binding.input, 0, state.age));
+            return blend(cell, before, target, progress(cell, binding.param, 0, state.age));
           }
         }
       }
@@ -474,7 +491,7 @@ export function regionView(motion: Motion, region: Region): View {
       case "const":
         into.add(binding.value);
         return;
-      case "keys": {
+      case "keyframes": {
         const driver = rangeDriver(ir, binding.clock);
         if (driver === undefined) {
           for (const value of values(trackOf(binding, property), cell)) into.add(value);
@@ -484,14 +501,14 @@ export function regionView(motion: Motion, region: Region): View {
         return;
       }
       case "match": {
-        const state = stateOf(r, binding.input);
+        const state = stateOf(r, binding.param);
         switch (state.kind) {
           case "settled":
             return nowSet(cell, r, caseOf(binding, state.now, property), property, into);
           case "free":
             return pastSet(binding, property, cell.from, cell.to, into);
           case "moving": {
-            const shows = movingShows(choiceOf(ir, binding.input));
+            const shows = movingShows(choiceOf(ir, binding.param));
             if (shows.target) nowSet(cell, r, caseOf(binding, state.now, property), property, into);
             if (shows.origin) originSet(binding, property, state.from, cell.from - state.age.hi, cell.to - state.age.lo, into);
           }
@@ -500,20 +517,20 @@ export function regionView(motion: Motion, region: Region): View {
     }
   };
 
-  const bindingOf = (node: string, property: Property): Any | undefined => own(ir.bindings, node)?.[property] as Any | undefined;
+  const bindingOf = (layer: string, property: Property): Any | undefined => own(ir.bindings, layer)?.[property] as Any | undefined;
 
-  const derived = (node: string, property: Property): boolean => {
-    const found = own(ir.nodes, node);
-    if (found === undefined) throw new Error(`unknown node ${node}`);
-    return property === "size" && found.kind === "text" && bindingOf(node, "size") === undefined;
+  const derived = (layer: string, property: Property): boolean => {
+    const found = own(ir.layers, layer);
+    if (found === undefined) throw new Error(`unknown layer ${layer}`);
+    return property === "size" && found.kind === "text" && bindingOf(layer, "size") === undefined;
   };
 
-  const culprits = (node: string, property: Property): ReadonlyArray<string> => {
-    const binding = bindingOf(node, derived(node, property) ? "content" : property);
+  const culprits = (layer: string, property: Property): ReadonlyArray<string> => {
+    const binding = bindingOf(layer, derived(layer, property) ? "content" : property);
     if (binding === undefined) return [];
     const found = new Set<string>();
     referenced(ir, binding, found);
-    return [...found].sort().map((id) => `input:${id}`);
+    return [...found].sort().map((id) => `param:${id}`);
   };
 
   const memo = new WeakMap<Cell, Map<string, unknown>>();
@@ -529,34 +546,35 @@ export function regionView(motion: Motion, region: Region): View {
     return made;
   };
 
-  const contentOf = (cell: Cell, node: string): ReadonlyArray<string> =>
-    remember(cell, `${node}\u0000content`, () => {
-      const binding = bindingOf(node, "content");
+  const contentOf = (cell: Cell, layer: string): ReadonlyArray<string> =>
+    remember(cell, `${layer}\u0000content`, () => {
+      const binding = bindingOf(layer, "content");
       if (binding === undefined) return [defaults.content];
       const into = new Set<unknown>();
       nowSet(cell, regionAt(cell.shift), binding, "content", into);
       return [...into] as ReadonlyArray<string>;
     });
 
-  const textSize = (cell: Cell, node: string): ReadonlyArray<Lin> => {
-    const found = own(ir.nodes, node);
-    const fontSize = found?.kind === "text" ? found.fontSize : 0;
-    const lengths = contentOf(cell, node).map((content) => content.length);
-    const [lo, hi] = [Math.min(...lengths), Math.max(...lengths)];
-    const h = L.lit(fontSize * 1.25);
-    if (lo === hi) return [L.lit(lo * fontSize * 0.56), h];
-    const blamed = culprits(node, "content");
-    const keys = blamed.length === 0 ? [`time:size:${node}`] : blamed.map((dim) => `${dim}|size:${node}`);
-    const w = ((hi - lo) * fontSize * 0.56) / 2 / keys.length;
-    const c = ((lo + hi) * fontSize * 0.56) / 2;
-    const x = keys.reduce((acc, key) => L.attach(acc, cell.symbol(key), w), { c, k: 0, e: [], r: 0, lo: lo * fontSize * 0.56, hi: hi * fontSize * 0.56 } as Lin);
-    return [x, h];
+  const textSize = (cell: Cell, layer: string): ReadonlyArray<Lin> => {
+    const found = own(ir.layers, layer);
+    const sizes = found?.kind === "text" ? contentOf(cell, layer).map((content) => textSizeOf(found, content)) : [[0, 0] as const];
+    const axis = (i: 0 | 1): Lin => {
+      const vals = sizes.map((s) => s[i]);
+      const [lo, hi] = [Math.min(...vals), Math.max(...vals)];
+      if (lo === hi) return L.lit(lo);
+      const blamed = culprits(layer, "content");
+      const keys = blamed.length === 0 ? [`time:size:${layer}:${i}`] : blamed.map((dim) => `${dim}|size:${layer}:${i}`);
+      const w = (hi - lo) / 2 / keys.length;
+      const c = (lo + hi) / 2;
+      return keys.reduce((acc, key) => L.attach(acc, cell.symbol(key), w), { c, k: 0, e: [], r: 0, lo, hi } as Lin);
+    };
+    return [axis(0), axis(1)];
   };
 
-  const over = <P extends Property>(node: string, property: P, cell: Cell): Possible<P> =>
-    remember(cell, `${node}\u0000${property}`, () => {
-      if (property === "content") return contentOf(cell, node);
-      const binding = bindingOf(node, property);
+  const over = <P extends Property>(layer: string, property: P, cell: Cell): Possible<P> =>
+    remember(cell, `${layer}\u0000${property}`, () => {
+      if (property === "content") return contentOf(cell, layer);
+      const binding = bindingOf(layer, property);
       const r = regionAt(cell.shift);
       if (discrete(property)) {
         if (binding === undefined) return [defaults[property]];
@@ -564,22 +582,22 @@ export function regionView(motion: Motion, region: Region): View {
         nowSet(cell, r, binding, property, into);
         return [...into];
       }
-      const xs = derived(node, property) ? textSize(cell, node) : binding === undefined ? components(defaults[property], widthOf(property)).map(L.lit) : now(cell, r, binding, property);
+      const xs = derived(layer, property) ? textSize(cell, layer) : binding === undefined ? componentLins(defaults[property], widthOf(property)) : now(cell, r, binding, property);
       return widthOf(property) === 1 ? xs[0]! : xs;
     }) as Possible<P>;
 
-  const knotsOf = (node: string, property: Property): ArrayLike<number> => {
-    const key = `${node}\u0000${property}`;
+  const knotsOf = (layer: string, property: Property): ArrayLike<number> => {
+    const key = `${layer}\u0000${property}`;
     const found = S.knots.get(key);
     if (found !== undefined) return found;
-    const target = derived(node, property) ? "content" : property;
+    const target = derived(layer, property) ? "content" : property;
     const marks: number[] = [];
     const walk = (binding: Any) => {
-      if (binding.kind === "keys") {
+      if (binding.kind === "keyframes") {
         if (rangeDriver(ir, binding.clock) === undefined) for (const k of Array.from(trackOf(binding, target).knots)) marks.push(k);
       } else if (binding.kind === "match") casesOf(ir, binding, target).forEach(walk);
     };
-    const binding = bindingOf(node, target);
+    const binding = bindingOf(layer, target);
     if (binding !== undefined) walk(binding);
     const made = Float64Array.from(new Set(marks)).sort();
     S.knots.set(key, made);
@@ -633,41 +651,41 @@ function movingShows(input: Choice): { readonly target: boolean; readonly origin
   return { target: true, origin: false };
 }
 
-export function initialRegion(ir: SceneIR, inputs: Iterable<string>): Region {
+export function initialRegion(ir: SceneIR, params: Iterable<string>): Region {
   const choices: Record<string, ChoiceState> = {};
   const ranges: Record<string, Span> = {};
-  for (const id of inputs) {
-    const input = own(ir.inputs, id);
-    if (input === undefined) continue;
-    if (input.kind === "choice") choices[id] = { kind: "free", now: input.values };
-    else ranges[id] = { lo: input.min, hi: input.max };
+  for (const id of params) {
+    const param = own(ir.params, id);
+    if (param === undefined) continue;
+    if (param.kind === "choice") choices[id] = { kind: "free", now: param.values };
+    else ranges[id] = { lo: param.min, hi: param.max };
   }
   return { choices, ranges };
 }
 
 export function witness(ir: SceneIR, region: Region, time: number): Trace {
-  const inputs: Record<string, string | number> = {};
+  const params: Record<string, string | number> = {};
   const events: Event[] = [];
-  for (const [id, span] of Object.entries(region.ranges)) inputs[id] = (span.lo + span.hi) / 2;
+  for (const [id, span] of Object.entries(region.ranges)) params[id] = (span.lo + span.hi) / 2;
   for (const [id, state] of Object.entries(region.choices)) {
-    const input = choiceOf(ir, id);
+    const param = choiceOf(ir, id);
     const settle = (value: string) => {
-      inputs[id] = value;
+      params[id] = value;
     };
     const realise = (value: string, age: Span, from: Origin, t: number) => {
       const room = t - floor(from);
       const a = Math.max(age.lo, Math.min((age.lo + age.hi) / 2, room));
       const at = t - a;
-      events.push({ kind: "choose", at, input: id, value });
+      events.push({ kind: "choose", at, param: id, value });
       if (from.kind === "settled") settle(from.value);
       else if (from.kind === "moving") realise(from.value, from.age, from.from, at);
-      else settle(input.initial);
+      else settle(param.initial);
     };
-    if (state.kind === "free") settle(state.now.includes(input.initial) ? input.initial : state.now[0]!);
+    if (state.kind === "free") settle(state.now.includes(param.initial) ? param.initial : state.now[0]!);
     else if (state.kind === "settled") settle(state.now);
     else realise(state.now, state.age, state.from, time);
   }
-  return { time, inputs, events: events.toSorted((a, b) => a.at - b.at) };
+  return { time, params, events: events.toSorted((a, b) => a.at - b.at) };
 }
 
 export function variants(ir: SceneIR, region: Region, time: number, limit: number): ReadonlyArray<Trace> {
@@ -678,20 +696,20 @@ export function variants(ir: SceneIR, region: Region, time: number, limit: numbe
     const at = (start + time) / 2;
     for (const [id, state] of Object.entries(region.choices)) {
       if (state.kind === "moving") continue;
-      const input = choiceOf(ir, id);
-      const current = state.kind === "settled" ? state.now : state.now.includes(input.initial) ? input.initial : state.now[0]!;
-      for (const value of input.values) {
+      const param = choiceOf(ir, id);
+      const current = state.kind === "settled" ? state.now : state.now.includes(param.initial) ? param.initial : state.now[0]!;
+      for (const value of param.values) {
         if (value === current || out.length >= limit) continue;
-        const events: Event[] = [...base.events, { kind: "choose", at, input: id, value: current }];
-        out.push({ time, inputs: { ...base.inputs, [id]: value }, events: events.toSorted((a, b) => a.at - b.at) });
+        const events: Event[] = [...base.events, { kind: "choose", at, param: id, value: current }];
+        out.push({ time, params: { ...base.params, [id]: value }, events: events.toSorted((a, b) => a.at - b.at) });
       }
     }
     for (const [id, span] of Object.entries(region.ranges)) {
-      const input = rangeOf(ir, id);
-      for (const value of [input.min, input.max]) {
+      const param = rangeOf(ir, id);
+      for (const value of [param.min, param.max]) {
         if (out.length >= limit) continue;
-        const events: Event[] = [...base.events, { kind: "set", at, input: id, value: (span.lo + span.hi) / 2 }];
-        out.push({ time, inputs: { ...base.inputs, [id]: value }, events: events.toSorted((a, b) => a.at - b.at) });
+        const events: Event[] = [...base.events, { kind: "set", at, param: id, value: (span.lo + span.hi) / 2 }];
+        out.push({ time, params: { ...base.params, [id]: value }, events: events.toSorted((a, b) => a.at - b.at) });
       }
     }
   }
@@ -699,7 +717,7 @@ export function variants(ir: SceneIR, region: Region, time: number, limit: numbe
 }
 
 interface Dim {
-  readonly kind: "choice" | "age" | "range" | "input";
+  readonly kind: "choice" | "age" | "range" | "param";
   readonly id: string;
   readonly depth: number;
 }
@@ -715,7 +733,7 @@ function parseDim(dim: string): Dim | undefined {
   if (colon < 0) return undefined;
   const kind = dim.slice(0, colon);
   const rest = dim.slice(colon + 1);
-  if (kind === "range" || kind === "input") return { kind, id: rest, depth: 0 };
+  if (kind === "range" || kind === "param") return { kind, id: rest, depth: 0 };
   if (kind !== "choice" && kind !== "age") return undefined;
   const last = rest.lastIndexOf(":");
   if (last < 0) return undefined;
@@ -801,15 +819,15 @@ export function refine(ir: SceneIR, region: Region, dim: string, overlap: number
   }
   const parsed = parseDim(dim);
   if (parsed === undefined) return undefined;
-  const input = own(ir.inputs, parsed.id);
-  if (input === undefined) return undefined;
-  if (input.kind === "range") {
+  const param = own(ir.params, parsed.id);
+  if (param === undefined) return undefined;
+  if (param.kind === "range") {
     const span = own(region.ranges, parsed.id);
-    if (coarse || span === undefined || !(span.hi - span.lo > (input.max - input.min) / rangeSplits)) return undefined;
+    if (coarse || span === undefined || !(span.hi - span.lo > (param.max - param.min) / rangeSplits)) return undefined;
     return halves(span).map((each) => ({ choices: region.choices, ranges: { ...region.ranges, [parsed.id]: each } }));
   }
   const state = own(region.choices, parsed.id);
   if (state === undefined) return undefined;
-  const made = refineChoice(input, state, parsed.kind === "input" ? undefined : parsed, overlap, coarse || parsed.kind === "input");
+  const made = refineChoice(param, state, parsed.kind === "param" ? undefined : parsed, overlap, coarse || parsed.kind === "param");
   return made?.map((each) => ({ choices: { ...region.choices, [parsed.id]: each }, ranges: region.ranges }));
 }

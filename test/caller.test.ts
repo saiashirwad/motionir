@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capabilities, easing, keys, scene, type ChoiceRef, type ClockRef, type ColorInput, type Scope } from "motionir";
+import { capabilities, easing, keyframes, scene, type ChoiceRef, type ClockRef, type ColorInput, type Scope } from "motionir";
 import { draw } from "motionir/canvas";
 import { apart, inside, is, legible, onStage, shown, within } from "motionir/expr";
 import { check, prove } from "motionir/prove";
@@ -27,8 +27,8 @@ function bagRow(
   return s.group(
     spec.id,
     {
-      offset: keys(reveal, [0, [16, y], easing.out], [0.35, [0, y]]),
-      opacity: keys(reveal, [0, 0], [0.35, 1]),
+      offset: keyframes(reveal, [0, [16, y], easing.out], [0.35, [0, y]]),
+      opacity: keyframes(reveal, [0, 0], [0.35, 1]),
     },
     (g) => {
       const card = g.rect("bg", {
@@ -67,12 +67,12 @@ export const checkout = scene({ size: [480, 420], duration: 4 }, (s) => {
   const locale = s.choice("locale", ["en", "ja"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
 
-  const sheet = s.group("sheet", { offset: [240, 210], opacity: keys(intro, [0, 0], [0.4, 1]) }, (g) => {
+  const sheet = s.group("sheet", { offset: [240, 210], opacity: keyframes(intro, [0, 0], [0.4, 1]) }, (g) => {
     const items = specs.map((item, i) => bagRow(g, i, item, rowsIn[i]!, locale, theme));
     const spinner = g.ellipse("spinner", {
       size: [18, 18],
       stroke: { width: 2, color: "#ffffff" },
-      rotate: keys(spin, [0, 0], [0.9, 360]),
+      rotate: keyframes(spin, [0, 0], [0.9, 360]),
       visible: screen.is("paying"),
     });
     return { items, spinner };
@@ -95,13 +95,13 @@ const checks = [
 
 test("owner caller example", () => {
   const report = prove(checkout, checks);
-  const frame = at(checkout, { time: 1.2, inputs: { screen: "paying", theme: "dark", locale: "ja", tip: 15 } });
-  const spans = intervals(checkout, shown(checkout.refs.sheet.spinner), { inputs: { screen: "paying" } }).during;
+  const frame = at(checkout, { time: 1.2, params: { screen: "paying", theme: "dark", locale: "ja", tip: 15 } });
+  const spans = intervals(checkout, shown(checkout.refs.sheet.spinner), { params: { screen: "paying" } }).during;
   const onStageSpans = intervals(checkout, onStage(checkout.refs.sheet)).during;
   const caps = capabilities(checkout);
   const decoded = decodeIR(JSON.parse(JSON.stringify(checkout.ir)));
   expect(report.outcomes.length).toBe(checks.length);
-  expect(frame.input("screen")).toBe("paying");
+  expect(frame.param("screen")).toBe("paying");
   expect(frame.holds(onStage(checkout.refs.sheet))).toBe(true);
   expect(spans.length).toBeGreaterThan(0);
   expect(onStageSpans.length).toBeGreaterThan(0);

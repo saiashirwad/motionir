@@ -1,24 +1,24 @@
 import { not, type Predicate } from "./ast.ts";
 import { mix, normalize, type Base, type Mix } from "./evaluate.ts";
-import type { Ease, Event, Property, Values } from "./ir.ts";
+import type { Ease, Event, Property, PropertyMap } from "./ir.ts";
 import { motionOf } from "./motion.ts";
 import { lower, toBool } from "./rules.ts";
 import { holdsAt, solve } from "./solve.ts";
 import { locate, shapeAt, type Shape } from "./track.ts";
-import { irOf, type ClockLike, type Curve, type Frame, type FrameInput, type Interval, type NodeLike, type SceneLike, type Segment } from "./types.ts";
+import { irOf, type ClockLike, type Curve, type Frame, type FrameInput, type Interval, type LayerLike, type SceneLike, type Segment } from "./types.ts";
 import { traceView } from "./view.ts";
 
-export type { Box, Curve, Frame, FrameInput, Interval, Matrix, NodeState, Segment } from "./types.ts";
+export type { Box, Curve, Frame, FrameInput, Interval, LayerState, Matrix, Segment } from "./types.ts";
 
 export interface QueryOptions {
-  readonly inputs?: Readonly<Record<string, string | number>>;
+  readonly params?: Readonly<Record<string, string | number>>;
   readonly events?: ReadonlyArray<Event>;
   readonly until?: number;
 }
 
 const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
 
-const baseOf = (options: QueryOptions | undefined): Base => ({ inputs: options?.inputs ?? {}, events: options?.events ?? [] });
+const baseOf = (options: QueryOptions | undefined): Base => ({ params: options?.params ?? {}, events: options?.events ?? [] });
 
 const linearEase: Ease = { kind: "linear" };
 const stepEase: Ease = { kind: "step" };
@@ -26,7 +26,7 @@ const stepEase: Ease = { kind: "step" };
 export function at(scene: SceneLike, input: FrameInput): Frame {
   const ir = irOf(scene);
   const trace = normalize(input);
-  const base = motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
+  const base = motionOf(ir).timeline({ params: trace.params, events: trace.events }).frame(trace.time);
   return {
     ...base,
     holds: (predicate: Predicate) => lower(ir, predicate).every((obligation) => holdsAt(base, obligation.holds)),
@@ -68,11 +68,11 @@ function segmentOf<T>(from: number, to: number, shape: Shape<T>, lerp: Mix<T>): 
   }
 }
 
-export function track<P extends Property>(scene: SceneLike, node: NodeLike, property: P, options?: QueryOptions): Curve<Values[P]>;
+export function track<P extends Property>(scene: SceneLike, layer: LayerLike, property: P, options?: QueryOptions): Curve<PropertyMap[P]>;
 export function track(scene: SceneLike, clock: ClockLike, options?: QueryOptions): Curve<number>;
 export function track(
   scene: SceneLike,
-  target: NodeLike | ClockLike,
+  target: LayerLike | ClockLike,
   second?: Property | QueryOptions,
   third?: QueryOptions,
 ): Curve<unknown> {

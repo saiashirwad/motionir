@@ -1,7 +1,7 @@
 import { own } from "./evaluate.ts";
-import { parentsOf } from "./tree.ts";
 import { add, cosSin, fresh, hull as span, lit, max, min, mul, neg, range, scale, type Cell, type Lin } from "./lin.ts";
-import { hull } from "./space.ts";
+import { pathBounds } from "./space.ts";
+import { clipsOf, isContainer, parentsOf } from "./tree.ts";
 import type { View } from "./view.ts";
 
 export type Affine = readonly [a: Lin, b: Lin, c: Lin, d: Lin, e: Lin, f: Lin];
@@ -15,10 +15,10 @@ export interface Edges {
 
 export interface Signals {
   readonly cell: Cell;
-  world(node: string): Affine;
-  opacity(node: string): Lin;
-  shown(node: string): boolean | undefined;
-  edges(node: string): Edges | undefined;
+  world(layer: string): Affine;
+  opacity(layer: string): Lin;
+  shown(layer: string): boolean | undefined;
+  edges(layer: string): Edges | undefined;
 }
 
 const empty: Edges = { left: lit(Infinity), top: lit(Infinity), right: lit(-Infinity), bottom: lit(-Infinity) };
@@ -45,6 +45,7 @@ export function signalsOf(view: View, cell: Cell): Signals {
   const alphas = new Map<string, Lin>();
   const visible = new Map<string, boolean | undefined>();
   const boxes = new Map<string, Edges | undefined>();
+  const apertures = new Map<string, Edges | undefined>();
   const solo = new Map<string, boolean | undefined>();
   const memo = <V>(store: Map<string, V>, id: string, make: () => V): V => {
     if (store.has(id)) return store.get(id) as V;
@@ -52,10 +53,10 @@ export function signalsOf(view: View, cell: Cell): Signals {
     store.set(id, made);
     return made;
   };
-  const nodeOf = (id: string) => {
-    const node = own(ir.nodes, id);
-    if (node === undefined) throw new Error(`unknown node ${id}`);
-    return node;
+  const layerOf = (id: string) => {
+    const layer = own(ir.layers, id);
+    if (layer === undefined) throw new Error(`unknown layer ${id}`);
+    return layer;
   };
   const scalar = (id: string, property: "rotate" | "opacity"): Lin => view.over(id, property, cell);
   const pair = (id: string, property: "offset" | "scale" | "size"): readonly [Lin, Lin] => {
@@ -83,21 +84,21 @@ export function signalsOf(view: View, cell: Cell): Signals {
   ];
   const world = (id: string): Affine =>
     memo(worlds, id, () => {
-      nodeOf(id);
+      layerOf(id);
       const parent = parents.get(id);
       const made = parent === undefined ? localOf(id) : compose(world(parent), localOf(id));
       return made.map((x, i) => fresh(cell, x, `time:world:${tag}:${id}:${i}`)) as unknown as Affine;
     });
   const opacity = (id: string): Lin =>
     memo(alphas, id, () => {
-      nodeOf(id);
+      layerOf(id);
       const parent = parents.get(id);
       const local = scalar(id, "opacity");
       return parent === undefined ? local : fresh(cell, mul(cell, local, opacity(parent)), `time:opacity:${tag}:${id}`);
     });
   const shown = (id: string): boolean | undefined =>
     memo(visible, id, () => {
-      nodeOf(id);
+      layerOf(id);
       const flags = view.over(id, "visible", cell);
       if (!flags.includes(true)) return false;
       const flag = flags.includes(false) ? undefined : true;
@@ -117,19 +118,17 @@ export function signalsOf(view: View, cell: Cell): Signals {
       if (hi <= 0) return false;
       return lo > 0 && !flags.includes(false) ? true : undefined;
     });
-  const corners = (id: string): ReadonlyArray<readonly [Lin, Lin]> => {
-    const node = nodeOf(id);
-    if (node.kind === "path") {
-      const box = hull(node.points);
-      if (box === undefined) return [];
-      const [[x0, y0], [x1, y1]] = [box.min, box.max];
-      return [
-        [lit(x0), lit(y0)],
-        [lit(x1), lit(y0)],
-        [lit(x1), lit(y1)],
-        [lit(x0), lit(y1)],
-      ];
-    }
+  const boxCorners = (box: { readonly min: readonly [number, number]; readonly max: readonly [number, number] } | undefined): ReadonlyArray<readonly [Lin, Lin]> => {
+    if (box === undefined) return [];
+    const [[x0, y0], [x1, y1]] = [box.min, box.max];
+    return [
+      [lit(x0), lit(y0)],
+      [lit(x1), lit(y0)],
+      [lit(x1), lit(y1)],
+      [lit(x0), lit(y1)],
+    ];
+  };
+  const sizeCorners = (id: string): ReadonlyArray<readonly [Lin, Lin]> => {
     const [w, h] = pair(id, "size");
     const [hw, hh] = [scale(w, 0.5), scale(h, 0.5)];
     return [
@@ -139,6 +138,11 @@ export function signalsOf(view: View, cell: Cell): Signals {
       [neg(hw), hh],
     ];
   };
+  const corners = (id: string): ReadonlyArray<readonly [Lin, Lin]> => {
+    const layer = layerOf(id);
+    if (layer.kind === "path") return boxCorners(pathBounds(layer.segments));
+    return sizeCorners(id);
+  };
   const arc = (id: string, points: ReadonlyArray<readonly [Lin, Lin]>): ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]> | undefined => {
     const parent = parents.get(id);
     const outer = parent === undefined ? undefined : world(parent);
@@ -146,7 +150,7 @@ export function signalsOf(view: View, cell: Cell): Signals {
     if (![ox, oy, sx, sy, ...(outer ?? []), ...points.flat()].every(fixed) || fixed(rotate)) return undefined;
     const [a, b, c, d, e, f] = (outer ?? [lit(1), lit(0), lit(0), lit(1), lit(0), lit(0)]).map((x) => x.c) as unknown as readonly number[];
     const [l, h] = range(cell, scale(rotate, Math.PI / 180));
-    const span = (p0: number, p1: number, p2: number): readonly [number, number] => {
+    const spanArc = (p0: number, p1: number, p2: number): readonly [number, number] => {
       const radius = Math.hypot(p1, p2);
       const phase = Math.atan2(p2, p1);
       const [lo, hi] = cosRange(l - phase, h - phase);
@@ -156,53 +160,86 @@ export function signalsOf(view: View, cell: Cell): Signals {
       const [x, y] = [px.c, py.c];
       const [X, Y, S, T] = [sx.c * x, sy.c * y, ox.c, oy.c];
       return [
-        span(e! + a! * S + c! * T, a! * X + c! * Y, c! * X - a! * Y),
-        span(f! + b! * S + d! * T, b! * X + d! * Y, d! * X - b! * Y),
+        spanArc(e! + a! * S + c! * T, a! * X + c! * Y, c! * X - a! * Y),
+        spanArc(f! + b! * S + d! * T, b! * X + d! * Y, d! * X - b! * Y),
       ] as const;
     });
   };
+  const transformedEdges = (id: string, points: ReadonlyArray<readonly [Lin, Lin]>): Edges => {
+    if (points.length === 0) return empty;
+    const m = world(id);
+    const exact = arc(id, points);
+    const xs = points.map(([x, y], i) => clampLin(add(add(mul(cell, m[0], x), mul(cell, m[2], y)), m[4]), exact?.[i]?.[0]));
+    const ys = points.map(([x, y], i) => clampLin(add(add(mul(cell, m[1], x), mul(cell, m[3], y)), m[5]), exact?.[i]?.[1]));
+    const fold = (values: ReadonlyArray<Lin>, pick: typeof min) => values.slice(1).reduce((acc, v) => pick(cell, acc, v), values[0]!);
+    return { left: fold(xs, min), top: fold(ys, min), right: fold(xs, max), bottom: fold(ys, max) };
+  };
+  const apertureEdges = (id: string): Edges =>
+    memo(apertures, id, () => {
+      const layer = layerOf(id);
+      if (layer.kind !== "clip") return empty;
+      const points = layer.shape.kind === "path" ? boxCorners(pathBounds(layer.shape.segments)) : sizeCorners(id);
+      return transformedEdges(id, points);
+    })!;
+  const intersectEdges = (a: Edges, b: Edges): Edges | undefined => {
+    if (a === empty || b === empty) return empty;
+    const [alLo, alHi] = range(cell, a.left);
+    const [arLo, arHi] = range(cell, a.right);
+    const [atLo, atHi] = range(cell, a.top);
+    const [abLo, abHi] = range(cell, a.bottom);
+    const [blLo, blHi] = range(cell, b.left);
+    const [brLo, brHi] = range(cell, b.right);
+    const [btLo, btHi] = range(cell, b.top);
+    const [bbLo, bbHi] = range(cell, b.bottom);
+    const eps = 1e-12;
+    if (alLo > brHi + eps || blLo > arHi + eps || atLo > bbHi + eps || btLo > abHi + eps) return empty;
+    if (alHi < brLo - eps && blHi < arLo - eps && atHi < bbLo - eps && btHi < abLo - eps) {
+      return { left: max(cell, a.left, b.left), top: max(cell, a.top, b.top), right: min(cell, a.right, b.right), bottom: min(cell, a.bottom, b.bottom) };
+    }
+    return undefined;
+  };
+  const childrenUnion = (children: ReadonlyArray<string>): Edges | undefined => {
+    const join = (a: Edges, b: Edges): Edges => ({
+      left: min(cell, a.left, b.left),
+      top: min(cell, a.top, b.top),
+      right: max(cell, a.right, b.right),
+      bottom: max(cell, a.bottom, b.bottom),
+    });
+    let out: Edges | undefined;
+    const maybe: Edges[] = [];
+    for (const child of children) {
+      const flag = alone(child);
+      if (flag === false) continue;
+      const box = edges(child);
+      if (box === undefined) return undefined;
+      if (box === empty) continue;
+      if (flag === undefined) maybe.push(box);
+      else out = out === undefined ? box : join(out, box);
+    }
+    if (maybe.length === 0) return out ?? empty;
+    if (out === undefined) return undefined;
+    for (const box of maybe) {
+      const grown = join(out, box);
+      out = { left: span(cell, out.left, grown.left), top: span(cell, out.top, grown.top), right: span(cell, out.right, grown.right), bottom: span(cell, out.bottom, grown.bottom) };
+    }
+    return out;
+  };
   const edges = (id: string): Edges | undefined =>
     memo(boxes, id, () => {
-      const node = nodeOf(id);
-      if (node.kind === "group") {
-        const join = (a: Edges, b: Edges): Edges => ({
-          left: min(cell, a.left, b.left),
-          top: min(cell, a.top, b.top),
-          right: max(cell, a.right, b.right),
-          bottom: max(cell, a.bottom, b.bottom),
-        });
-        let out: Edges | undefined;
-        const maybe: Edges[] = [];
-        for (const child of node.children) {
-          const flag = alone(child);
-          if (flag === false) continue;
-          const box = edges(child);
-          if (box === undefined) return undefined;
-          if (box === empty) continue;
-          if (flag === undefined) maybe.push(box);
-          else out = out === undefined ? box : join(out, box);
-        }
-        if (maybe.length === 0) return out ?? empty;
-        if (out === undefined) return undefined;
-        for (const box of maybe) {
-          const grown = join(out, box);
-          out = { left: span(cell, out.left, grown.left), top: span(cell, out.top, grown.top), right: span(cell, out.right, grown.right), bottom: span(cell, out.bottom, grown.bottom) };
-        }
-        return out;
+      const layer = layerOf(id);
+      if (isContainer(layer)) return childrenUnion(layer.children);
+      let current: Edges | undefined = transformedEdges(id, corners(id));
+      if (current === empty) return empty;
+      for (const ancestor of clipsOf(ir, id)) {
+        current = intersectEdges(current, apertureEdges(ancestor));
+        if (current === undefined || current === empty) return current;
       }
-      const points = corners(id);
-      if (points.length === 0) return empty;
-      const m = world(id);
-      const exact = arc(id, points);
-      const xs = points.map(([x, y], i) => clip(add(add(mul(cell, m[0], x), mul(cell, m[2], y)), m[4]), exact?.[i]?.[0]));
-      const ys = points.map(([x, y], i) => clip(add(add(mul(cell, m[1], x), mul(cell, m[3], y)), m[5]), exact?.[i]?.[1]));
-      const fold = (values: ReadonlyArray<Lin>, pick: typeof min) => values.slice(1).reduce((acc, v) => pick(cell, acc, v), values[0]!);
-      return { left: fold(xs, min), top: fold(ys, min), right: fold(xs, max), bottom: fold(ys, max) };
+      return current;
     });
   return { cell, world, opacity, shown, edges };
 }
 
-function clip(x: Lin, bounds: readonly [number, number] | undefined): Lin {
+function clampLin(x: Lin, bounds: readonly [number, number] | undefined): Lin {
   if (bounds === undefined) return x;
   return { ...x, lo: Math.max(x.lo, bounds[0]), hi: Math.min(x.hi, bounds[1]) };
 }

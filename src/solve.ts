@@ -1,14 +1,15 @@
-import { own } from "./evaluate.ts";
+import { own, paintColors, paintMaxAlpha } from "./evaluate.ts";
 import { channels, footprint, slack as tolerance, type Bool, type Num, type Side } from "./ast.ts";
 import { shiftFrame } from "./frame.ts";
-import type { Continuous, SceneIR } from "./ir.ts";
+import type { Color, Continuous, SceneIR } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";
 import { dimOf } from "./region.ts";
-import type { View } from "./view.ts";
 import { signalsOf, type Signals } from "./signal.ts";
-import { layersOf, lineage } from "./tree.ts";
+import { covers, pathBounds } from "./space.ts";
+import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
 import type { FrameBase, Interval } from "./types.ts";
+import type { View } from "./view.ts";
 
 export interface Verdict {
   readonly wt: boolean;
@@ -84,17 +85,18 @@ type Sign = 1 | -1;
 
 interface Domain<T> {
   readonly ir: SceneIR;
+  readonly frame?: FrameBase;
   lit(value: number): T;
   time(): T;
-  prop(node: string, property: Continuous, index: number): T;
-  edges(node: string): Edges<T> | undefined;
-  opacity(node: string): T;
-  local(node: string): T;
-  visible(node: string): ReadonlyArray<boolean>;
-  scale(node: string, axis: 0 | 1): T;
-  chars(node: string): T;
-  content(node: string): ReadonlyArray<string>;
-  input(id: string): ReadonlyArray<string>;
+  prop(layer: string, property: Continuous, index: number): T;
+  edges(layer: string): Edges<T> | undefined;
+  opacity(layer: string): T;
+  local(layer: string): T;
+  visible(layer: string): ReadonlyArray<boolean>;
+  scale(layer: string, axis: 0 | 1): T;
+  chars(layer: string): T;
+  content(layer: string): ReadonlyArray<string>;
+  param(id: string): ReadonlyArray<string>;
   clock(id: string): T;
   add(a: T, b: T): T;
   sub(a: T, b: T): T;
@@ -119,14 +121,14 @@ function evaluate<T>(D: Domain<T>, n: Num): T | undefined {
       return D.time();
     case "prop": {
       const [property, index] = channels[n.channel];
-      return D.prop(n.node, property, index);
+      return D.prop(n.layer, property, index);
     }
     case "edge":
-      return D.edges(n.node)?.[n.side as Side];
+      return D.edges(n.layer)?.[n.side as Side];
     case "world":
-      return n.field === "opacity" ? D.opacity(n.node) : D.scale(n.node, n.field === "scaleX" ? 0 : 1);
+      return n.field === "opacity" ? D.opacity(n.layer) : D.scale(n.layer, n.field === "scaleX" ? 0 : 1);
     case "chars":
-      return D.chars(n.node);
+      return D.chars(n.layer);
     case "clock":
       return D.clock(n.id);
     case "add":
@@ -198,10 +200,15 @@ function aloneOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
 }
 
 function hasOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
-  const node = own(D.ir.nodes, id);
-  if (node === undefined) throw new Error(`unknown node ${id}`);
-  if (node.kind === "group") return disjoin(node.children.map((child) => () => conjoin([() => aloneOf(D, child, sign), () => hasOf(D, child, sign)])));
-  return truth(node.kind !== "path" || node.points.length > 0);
+  const layer = own(D.ir.layers, id);
+  if (layer === undefined) throw new Error(`unknown layer ${id}`);
+  if (layer.kind === "clip" || clipsOf(D.ir, id).length > 0) {
+    const box = D.edges(id);
+    if (box === undefined) return open;
+    return conjoin([() => D.gt(D.sub(box.right, box.left), 0, sign), () => D.gt(D.sub(box.bottom, box.top), 0, sign)]);
+  }
+  if (layer.kind === "group") return disjoin(layer.children.map((child) => () => conjoin([() => aloneOf(D, child, sign), () => hasOf(D, child, sign)])));
+  return truth(layer.kind !== "path" || pathBounds(layer.segments) !== undefined);
 }
 
 function decide<T>(D: Domain<T>, b: Bool, sign: Sign): Verdict {
@@ -214,17 +221,17 @@ function decide<T>(D: Domain<T>, b: Bool, sign: Sign): Verdict {
       return D.ge(x === undefined || y === undefined ? undefined : D.sub(x, y), b.slack, sign);
     }
     case "shown":
-      return shownOf(D, b.node, sign);
+      return shownOf(D, b.layer, sign);
     case "has":
-      return hasOf(D, b.node, sign);
+      return hasOf(D, b.layer, sign);
     case "is": {
-      return within(D.input(b.input), b.values);
+      return within(D.param(b.param), b.values);
     }
     case "content": {
-      return within(D.content(b.node), b.values);
+      return within(D.content(b.layer), b.values);
     }
     case "contrast":
-      return contrastOf(D, b.text, b.background, b.min, b.slack, sign);
+      return D.frame !== undefined ? contrastAtPoint(D.frame, b.text, b.background, b.min, b.slack) : contrastOf(D, b.text, b.background, b.min, b.slack, sign);
     case "and":
       return conjoin(b.of.map((each) => () => decide(D, each, sign)));
     case "or":
@@ -319,6 +326,64 @@ const exactGe = (d: number, slack: number): Verdict =>
 const exactGt = (d: number, slack: number): Verdict =>
   Number.isNaN(d) ? open : { st: d > 0, wt: d > -slack, sf: d <= 0, wf: d <= slack };
 
+type Rgb = readonly [number, number, number];
+
+const rgbOver = (color: Color, alpha: number, below: Rgb): Rgb => [
+  color[0] * alpha + below[0] * (1 - alpha),
+  color[1] * alpha + below[1] * (1 - alpha),
+  color[2] * alpha + below[2] * (1 - alpha),
+];
+
+const rgbLuminance = ([r, g, b]: Rgb): number => 0.2126 * transfer(r) + 0.7152 * transfer(g) + 0.0722 * transfer(b);
+
+function contrastAtPoint(frame: FrameBase, text: string, background: string | undefined, min: number, slack: number): Verdict {
+  const ir = frame.scene;
+  if (!frame.visible(text)) return truth(true);
+  const box = frame.bounds(text);
+  const center = box === undefined ? undefined : ([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] as const);
+  const line = lineage(ir, text);
+  const layers = layersOf(ir, text, background).filter((id) => {
+    const chain = lineage(ir, id);
+    const meeting = chain.findIndex((each) => line.includes(each));
+    const ownChain = meeting < 0 ? chain : chain.slice(0, meeting);
+    if (!ownChain.every((each) => frame.value(each, "visible") && frame.value(each, "opacity") > tolerance)) return false;
+    const alpha = ownChain.reduce((product, each) => product * frame.value(each, "opacity"), paintMaxAlpha(frame.value(id, "fill")));
+    if (!(alpha > 0)) return false;
+    if (background !== undefined) return true;
+    const around = frame.bounds(id);
+    return center !== undefined && around !== undefined && covers(around, center);
+  });
+  const chains = layers.map((id) => lineage(ir, id));
+  const common = layers.length === 0 ? undefined : line.find((candidate) => chains.every((chain) => chain.includes(candidate)));
+  const relative = (id: string): number => {
+    if (common === undefined) return frame.opacity(id);
+    const chain = lineage(ir, id);
+    return chain.slice(0, chain.indexOf(common)).reduce((product, each) => product * frame.value(each, "opacity"), 1);
+  };
+  let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
+  for (const id of layers) {
+    const rel = relative(id);
+    const colors = paintColors(frame.value(id, "fill"));
+    backdrops = backdrops.flatMap((below) => colors.map((color) => rgbOver(color, color[3] * rel, below)));
+  }
+  const textRel = relative(text);
+  const textColors = paintColors(frame.value(text, "fill"));
+  const verdicts: Verdict[] = [];
+  for (const backdrop of backdrops) {
+    const b = rgbLuminance(backdrop) + 0.05;
+    for (const fill of textColors) {
+      const alpha = fill[3] * textRel;
+      if (!(alpha > 0)) {
+        verdicts.push(truth(true));
+        continue;
+      }
+      const a = rgbLuminance(rgbOver(fill, alpha, backdrop)) + 0.05;
+      verdicts.push(some([exactGe(a - min * b, slack), exactGe(b - min * a, slack)]));
+    }
+  }
+  return meet(verdicts);
+}
+
 const nowhere: Edges<number> = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
 
 function boxesAt(frame: FrameBase): (id: string) => Edges<number> {
@@ -327,11 +392,11 @@ function boxesAt(frame: FrameBase): (id: string) => Edges<number> {
   const of = (id: string): Edges<number> => {
     const found = memo.get(id);
     if (found !== undefined) return found;
-    const node = own(ir.nodes, id);
-    if (node === undefined) throw new Error(`unknown node ${id}`);
+    const layer = own(ir.layers, id);
+    if (layer === undefined) throw new Error(`unknown layer ${id}`);
     let made = nowhere;
-    if (node.kind === "group") {
-      for (const child of node.children) {
+    if (isContainer(layer)) {
+      for (const child of layer.children) {
         if (!frame.value(child, "visible") || !(frame.value(child, "opacity") > 0)) continue;
         const box = of(child);
         made = { left: Math.min(made.left, box.left), top: Math.min(made.top, box.top), right: Math.max(made.right, box.right), bottom: Math.max(made.bottom, box.bottom) };
@@ -351,23 +416,28 @@ function pointDomain(frame: FrameBase): Domain<number> {
   const boxes = boxesAt(frame);
   const D: Domain<number> = {
     ir,
+    frame,
     lit: (value) => value,
     time: () => frame.time,
-    prop: (node, property, index) => {
-      const value = frame.value(node, property) as number | ReadonlyArray<number>;
+    prop: (layer, property, index) => {
+      if (property === "fill") {
+        const paint = frame.value(layer, "fill");
+        return paint.kind === "solid" ? paint.color[index]! : paint.stops[0]![1][index]!;
+      }
+      const value = frame.value(layer, property) as number | ReadonlyArray<number>;
       return typeof value === "number" ? value : value[index]!;
     },
     edges: boxes,
-    opacity: (node) => frame.opacity(node),
-    local: (node) => frame.value(node, "opacity"),
-    visible: (node) => [frame.value(node, "visible")],
-    scale: (node, axis) => {
-      const m = frame.node(node).world;
+    opacity: (layer) => frame.opacity(layer),
+    local: (layer) => frame.value(layer, "opacity"),
+    visible: (layer) => [frame.value(layer, "visible")],
+    scale: (layer, axis) => {
+      const m = frame.layer(layer).world;
       return axis === 0 ? Math.hypot(m[0], m[1]) : Math.hypot(m[2], m[3]);
     },
-    chars: (node) => frame.value(node, "content").length,
-    content: (node) => [frame.value(node, "content")],
-    input: (id) => [String(frame.input(id))],
+    chars: (layer) => frame.value(layer, "content").length,
+    content: (layer) => [frame.value(layer, "content")],
+    param: (id) => [String(frame.param(id))],
     clock: (id) => frame.clock(id),
     add: (a, b) => a + b,
     sub: (a, b) => a - b,
@@ -516,8 +586,8 @@ function cellDomain(ctx: Context, base: Cell, offset: number, shifts: Map<number
       const [low, high] = [Math.min(...lengths), Math.max(...lengths)];
       return low === high ? L.lit(low) : { c: (low + high) / 2, k: 0, e: [], r: (high - low) / 2, lo: low, hi: high };
     },
-    content: (node) => noted(view.over(node, "content", cell), () => view.culprits(node, "content")),
-    input: (id) => noted(view.choices(id, cell), () => [`input:${id}`]),
+    content: (layer) => noted(view.over(layer, "content", cell), () => view.culprits(layer, "content")),
+    param: (id) => noted(view.choices(id, cell), () => [`param:${id}`]),
     clock: (id) => view.clock(id, cell),
     add: (a, b) => (finite(a) && finite(b) ? L.add(a, b) : extended(cell, a, b, (x, y) => x + y)),
     sub: (a, b) => (finite(a) && finite(b) ? L.sub(a, b) : extended(cell, a, b, (x, y) => x - y)),
@@ -611,8 +681,8 @@ function cutsOf(p: Pending, from: number, to: number): ReadonlyArray<readonly [n
 
 export function solve(view: View, holds: Bool, from: number, to: number, options: SolveOptions = {}): Solved {
   const budget = options.budget ?? budgetDefault;
-  const { clocks, inputs } = footprint(view.ir, holds);
-  const spannable = clocks.length === 0 && inputs.length === 0;
+  const { clocks, params } = footprint(view.ir, holds);
+  const spannable = clocks.length === 0 && params.length === 0;
   const leaves: Leaf[] = [];
   let cells = 0;
   let complete = true;
@@ -747,7 +817,7 @@ function summarize(leaves: ReadonlyArray<Leaf>, complete: boolean, cells: number
 
 function partition(view: View, holds: Bool, from: number, to: number) {
   const { ir } = view;
-  const { props, clocks, inputs } = footprint(ir, holds);
+  const { props, clocks, params } = footprint(ir, holds);
   const marks: number[] = [from, to];
   const snaps = new Map<number, Map<number, number>>();
   const add = (k: number, shift = 0) => {
@@ -759,13 +829,13 @@ function partition(view: View, holds: Bool, from: number, to: number) {
     snaps.set(shift, snap);
     snap.set(t, k);
   };
-  for (const { node, property, shift } of props) for (const k of Array.from(view.knots(node, property))) add(k, shift);
+  for (const { layer, property, shift } of props) for (const k of Array.from(view.knots(layer, property))) add(k, shift);
   for (const { id, shift } of clocks) for (const k of Array.from(view.clockKnots(id))) add(k, shift);
-  for (const { id, shift } of inputs) {
-    if (own(ir.inputs, id) === undefined) throw new Error(`unknown input ${id}`);
+  for (const { id, shift } of params) {
+    if (own(ir.params, id) === undefined) throw new Error(`unknown param ${id}`);
     for (const at of Array.from(view.changes(id))) add(at, shift);
   }
-  const shifts = new Set([0, ...props.map((each) => each.shift), ...clocks.map((each) => each.shift), ...inputs.map((each) => each.shift)]);
+  const shifts = new Set([0, ...props.map((each) => each.shift), ...clocks.map((each) => each.shift), ...params.map((each) => each.shift)]);
   for (const mark of Array.from(view.marks())) for (const shift of shifts) add(mark, shift);
   marks.sort((a, b) => a - b);
   const out: number[] = [];

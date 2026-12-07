@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, SceneError, type ChoiceRef, type ClockRef, type Scope } from "motionir";
+import { conic, easing, hex, keyframes, linear, path, radial, scene, SceneError, solid, type ChoiceRef, type ClockRef, type Scope } from "motionir";
 
 const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
   const intro = s.span("intro", { start: 0, duration: 0.4 });
@@ -10,12 +10,12 @@ const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
   const sheet = s.group(
     "sheet",
-    { offset: keys(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]), opacity: keys(intro, [0, 0], [0.4, 1]) },
+    { offset: keyframes(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]), opacity: keyframes(intro, [0, 0], [0.4, 1]) },
     (g) => {
       const card = g.rect("bg", { size: [212, 48], radius: 10, fill: theme.match({ light: "#ffffff", dark: "#18181b" }), stroke: { width: 1, color: "#e4e4e7" } });
       const label = g.text("title", { content: screen.match({ done: "Paid" }, { default: "Pay" }), fontSize: 14 });
-      g.ellipse("spinner", { size: [18, 18], rotate: keys(spin, [0, 0], [0.9, 360]), visible: screen.is("paying") });
-      g.rect("bar", { size: keys(tip, [0, [10, 4]], [20, [200, 4]]) });
+      g.ellipse("spinner", { size: [18, 18], rotate: keyframes(spin, [0, 0], [0.9, 360]), visible: screen.is("paying") });
+      g.rect("bar", { size: keyframes(tip, [0, [10, 4]], [20, [200, 4]]) });
       return { card, label, row: rows[0]! };
     },
   );
@@ -24,40 +24,44 @@ const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
 });
 
 describe("ids and prefixing", () => {
-  test("nodes, clocks and inputs inside groups are prefixed", () => {
-    expect(Object.keys(demo.ir.nodes)).toEqual(["root", "sheet", "sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar", "plain", "plain/x"]);
+  test("layers, clocks and params inside groups are prefixed", () => {
+    expect(Object.keys(demo.ir.layers)).toEqual(["root", "sheet", "sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar", "plain", "plain/x"]);
     expect(Object.keys(demo.ir.clocks)).toEqual(["intro", "rows/0", "rows/1", "rows/2", "spin"]);
-    expect(Object.keys(demo.ir.inputs)).toEqual(["screen", "theme", "tip"]);
+    expect(Object.keys(demo.ir.params)).toEqual(["screen", "theme", "tip"]);
   });
 
-  test("nested groups and group-scoped clocks and inputs", () => {
+  test("nested groups and group-scoped clocks and params", () => {
     const s = scene({ size: [10, 10] }, (r) =>
       r.group("a", (a) => {
         const c = a.span("c", { duration: 1 });
         const i = a.choice("i", ["x", "y"]);
-        a.group("b", (b) => { b.rect("r", { opacity: keys(c, [0, 0], [1, 1]), visible: i.is("x") }); });
+        a.group("b", (b) => { b.rect("r", { opacity: keyframes(c, [0, 0], [1, 1]), visible: i.is("x") }); });
       }),
     );
-    expect(Object.keys(s.ir.nodes)).toEqual(["root", "a", "a/b", "a/b/r"]);
+    expect(Object.keys(s.ir.layers)).toEqual(["root", "a", "a/b", "a/b/r"]);
     expect(s.ir.clocks["a/c"]).toBeDefined();
-    expect(s.ir.inputs["a/i"]).toBeDefined();
-    expect(s.ir.bindings["a/b/r"]?.opacity).toEqual({ kind: "keys", clock: "a/c", keys: [{ at: 0, value: 0, ease: easing.linear }, { at: 1, value: 1, ease: easing.linear }] });
+    expect(s.ir.params["a/i"]).toBeDefined();
+    expect(s.ir.bindings["a/b/r"]?.opacity).toEqual({
+      kind: "keyframes",
+      clock: "a/c",
+      keyframes: [{ at: 0, value: 0, ease: easing.linear }, { at: 1, value: 1, ease: easing.linear }],
+    });
   });
 
   test("children follow declaration order under their groups", () => {
-    expect(demo.ir.nodes.root).toEqual({ kind: "group", children: ["sheet", "plain"] });
-    expect(demo.ir.nodes.sheet).toEqual({ kind: "group", children: ["sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar"] });
+    expect(demo.ir.layers.root).toEqual({ kind: "group", children: ["sheet", "plain"] });
+    expect(demo.ir.layers.sheet).toEqual({ kind: "group", children: ["sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar"] });
   });
 });
 
 describe("group return rules", () => {
-  test("a group returning nothing yields its node ref", () => {
-    expect(demo.refs.plain).toEqual({ ref: "node", id: "plain", kind: "group" });
+  test("a group returning nothing yields its layer ref", () => {
+    expect(demo.refs.plain).toEqual({ ref: "layer", id: "plain", kind: "group" });
   });
 
-  test("a group returning members merges them onto its node ref", () => {
-    expect({ ref: demo.refs.sheet.ref, id: demo.refs.sheet.id, kind: demo.refs.sheet.kind }).toEqual({ ref: "node", id: "sheet", kind: "group" });
-    expect(demo.refs.sheet.card).toEqual({ ref: "node", id: "sheet/bg", kind: "rect" });
+  test("a group returning members merges them onto its layer ref", () => {
+    expect({ ref: demo.refs.sheet.ref, id: demo.refs.sheet.id, kind: demo.refs.sheet.kind }).toEqual({ ref: "layer", id: "sheet", kind: "group" });
+    expect(demo.refs.sheet.card).toEqual({ ref: "layer", id: "sheet/bg", kind: "rect" });
     expect(demo.refs.sheet.label.kind).toBe("text");
     expect(demo.refs.sheet.row.id).toBe("rows/0");
   });
@@ -79,7 +83,7 @@ describe("sources", () => {
       ["spin", 's.loop("spin"'],
       ["screen", 's.choice("screen"'],
       ["tip", 's.range("tip"'],
-      ["sheet", 's.group('],
+      ["sheet", "s.group("],
       ["sheet/bg", 'g.rect("bg"'],
       ["sheet/spinner", 'g.ellipse("spinner"'],
       ["plain/x", 'g.rect("x"'],
@@ -91,7 +95,7 @@ describe("sources", () => {
   });
 
   test("every declaration has a source", () => {
-    const ids = [...Object.keys(demo.ir.nodes), ...Object.keys(demo.ir.clocks), ...Object.keys(demo.ir.inputs)];
+    const ids = [...Object.keys(demo.ir.layers), ...Object.keys(demo.ir.clocks), ...Object.keys(demo.ir.params)];
     for (const id of ids) if (id !== "root") expect(demo.sources[id]).toBeDefined();
   });
 });
@@ -118,25 +122,25 @@ describe("clock math", () => {
   test("clock.started and clock.active produce exact step bindings", () => {
     expect(demo.refs.intro.started).toEqual({ kind: "const", value: true });
     expect(demo.refs.intro.active).toEqual({
-      kind: "keys",
+      kind: "keyframes",
       clock: "time",
-      keys: [
+      keyframes: [
         { at: 0, value: true, ease: easing.step },
         { at: 0.4, value: false, ease: easing.linear },
       ],
     });
     expect(demo.refs.rows[0]!.started).toEqual({
-      kind: "keys",
+      kind: "keyframes",
       clock: "time",
-      keys: [
+      keyframes: [
         { at: 0, value: false, ease: easing.step },
         { at: 0.4, value: true, ease: easing.linear },
       ],
     });
   });
 
-  test("range drives keys directly", () => {
-    expect(demo.ir.bindings["sheet/bar"]?.size).toMatchObject({ kind: "keys", clock: "tip" });
+  test("range drives keyframes directly", () => {
+    expect(demo.ir.bindings["sheet/bar"]?.size).toMatchObject({ kind: "keyframes", clock: "tip" });
   });
 });
 
@@ -144,17 +148,17 @@ describe("match and is", () => {
   test("match builds nested const bindings", () => {
     expect(demo.ir.bindings["sheet/title"]?.content).toEqual({
       kind: "match",
-      input: "screen",
+      param: "screen",
       cases: { done: { kind: "const", value: "Paid" } },
       default: { kind: "const", value: "Pay" },
     });
-    expect(demo.ir.bindings["sheet/bg"]?.fill).toMatchObject({ kind: "match", input: "theme" });
+    expect(demo.ir.bindings["sheet/bg"]?.fill).toMatchObject({ kind: "match", param: "theme" });
   });
 
   test("is lists true cases and a false default", () => {
     expect(demo.ir.bindings["sheet/spinner"]?.visible).toEqual({
       kind: "match",
-      input: "screen",
+      param: "screen",
       cases: { paying: { kind: "const", value: true } },
       default: { kind: "const", value: false },
     });
@@ -165,26 +169,26 @@ describe("match and is", () => {
       const c = r.choice("c", ["a", "b"]);
       r.rect("x", { opacity: c.match({ a: 1 }) });
     });
-    expect(s.ir.bindings.x?.opacity).toEqual({ kind: "match", input: "c", cases: { a: { kind: "const", value: 1 } } });
+    expect(s.ir.bindings.x?.opacity).toEqual({ kind: "match", param: "c", cases: { a: { kind: "const", value: 1 } } });
   });
 
   test("choice options land in the IR", () => {
-    expect(demo.ir.inputs.screen).toEqual({ kind: "choice", values: ["bag", "paying", "done"], initial: "bag", transition: 0.25, ease: easing.linear });
-    expect(demo.ir.inputs.tip).toEqual({ kind: "range", min: 0, max: 20, initial: 10 });
+    expect(demo.ir.params.screen).toEqual({ kind: "choice", values: ["bag", "paying", "done"], initial: "bag", transition: 0.25, ease: easing.linear });
+    expect(demo.ir.params.tip).toEqual({ kind: "range", min: 0, max: 20, initial: 10 });
   });
 });
 
 describe("props", () => {
-  test("stroke maps to strokeWidth and strokeColor, hex strings normalize to Color tuples", () => {
+  test("stroke maps to strokeWidth and strokeColor, fill normalizes to Paint", () => {
     const b = demo.ir.bindings["sheet/bg"]!;
     expect(b.strokeWidth).toEqual({ kind: "const", value: 1 });
     expect(b.strokeColor).toEqual({ kind: "const", value: hex("#e4e4e7") });
     expect(b.fill).toEqual({
       kind: "match",
-      input: "theme",
+      param: "theme",
       cases: {
-        light: { kind: "const", value: hex("#ffffff") },
-        dark: { kind: "const", value: hex("#18181b") },
+        light: { kind: "const", value: solid("#ffffff") },
+        dark: { kind: "const", value: solid("#18181b") },
       },
     });
     expect(b.size).toEqual({ kind: "const", value: [212, 48] });
@@ -192,18 +196,59 @@ describe("props", () => {
     expect("stroke" in b).toBe(false);
   });
 
-  test("node specific fields stay on the node", () => {
-    const s = scene({ size: [10, 10] }, (r) => {
+  test("layer specific fields stay on the layer and text bakes metrics", () => {
+    const s = scene({ size: [10, 10], measureText: (text, style) => [text.length * style.fontSize, style.fontSize * 1.2] }, (r) => {
       r.text("t", { content: "hi" });
       r.path("p", { points: [[0, 0], [1, 1]], closed: true });
       r.image("i", { src: "a.png" });
       r.hole("h");
     });
-    expect(s.ir.nodes.t).toEqual({ kind: "text", font: "system-ui, sans-serif", fontSize: 16, weight: 400 });
-    expect(s.ir.nodes.p).toEqual({ kind: "path", points: [[0, 0], [1, 1]], closed: true });
-    expect(s.ir.nodes.i).toEqual({ kind: "image", src: "a.png" });
-    expect(s.ir.nodes.h).toEqual({ kind: "hole" });
+    expect(s.ir.layers.t).toEqual({ kind: "text", font: "system-ui, sans-serif", fontSize: 16, weight: 400, metrics: { hi: [32, 19.2] } });
+    expect(s.ir.layers.p).toEqual({ kind: "path", segments: [{ kind: "move", to: [0, 0] }, { kind: "line", to: [1, 1] }, { kind: "close" }] });
+    expect(s.ir.layers.i).toEqual({ kind: "image", src: "a.png" });
+    expect(s.ir.layers.h).toEqual({ kind: "hole" });
     expect(s.ir.bindings.t).toEqual({ content: { kind: "const", value: "hi" } });
+  });
+
+  test("path builder compiles quad and arc to exact cubics", () => {
+    const curved = path().move([0, 0]).quad([5, 10], [10, 0]).close();
+    expect(curved.segments).toHaveLength(3);
+    expect(curved.segments[0]).toEqual({ kind: "move", to: [0, 0] });
+    expect(curved.segments[1]?.kind).toBe("cubic");
+    if (curved.segments[1]?.kind === "cubic") {
+      expect(curved.segments[1].c1[0]).toBeCloseTo(10 / 3, 12);
+      expect(curved.segments[1].c1[1]).toBeCloseTo(20 / 3, 12);
+      expect(curved.segments[1].c2[0]).toBeCloseTo(20 / 3, 12);
+      expect(curved.segments[1].c2[1]).toBeCloseTo(20 / 3, 12);
+      expect(curved.segments[1].to).toEqual([10, 0]);
+    }
+    expect(curved.segments[2]).toEqual({ kind: "close" });
+    const arc = path().arc([0, 0], 10, -90, 180);
+    expect(arc.segments[0]?.kind).toBe("move");
+    if (arc.segments[0]?.kind === "move") {
+      expect(arc.segments[0].to[0]).toBeCloseTo(0, 12);
+      expect(arc.segments[0].to[1]).toBeCloseTo(-10, 12);
+    }
+    expect(arc.segments.filter((seg) => seg.kind === "cubic")).toHaveLength(3);
+  });
+
+  test("clip container and gradient paints compile cleanly", () => {
+    const s = scene({ size: [100, 100] }, (r) => {
+      const card = r.clip("card", { shape: "rect", size: [80, 60], radius: 8 }, (g) => {
+        const bg = g.rect("bg", { size: [80, 60], fill: linear([0, 0], [1, 1], [[0, "#111"], [1, "#333"]]) });
+        const halo = g.ellipse("halo", { size: [40, 40], fill: radial([0.5, 0.5], 0.5, [[0, "#fff"], [1, "#0000"]]) });
+        const dial = g.ellipse("dial", { size: [20, 20], fill: conic([0.5, 0.5], 0, [[0, "#f00"], [1, "#00f"]]) });
+        return { bg, halo, dial };
+      });
+      return { card };
+    });
+    expect(s.ir.layers.card).toEqual({ kind: "clip", shape: { kind: "rect" }, children: ["card/bg", "card/halo", "card/dial"] });
+    expect(s.refs.card.ref).toBe("layer");
+    expect(s.refs.card.kind).toBe("clip");
+    expect(s.refs.card.bg.id).toBe("card/bg");
+    expect(s.ir.bindings["card/bg"]?.fill).toMatchObject({ kind: "const", value: { kind: "linear" } });
+    expect(s.ir.bindings["card/halo"]?.fill).toMatchObject({ kind: "const", value: { kind: "radial" } });
+    expect(s.ir.bindings["card/dial"]?.fill).toMatchObject({ kind: "const", value: { kind: "conic" } });
   });
 
   test("hex parses short and long forms", () => {
@@ -224,7 +269,7 @@ describe("errors", () => {
   };
 
   test("redeclared id", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("a"); s.ellipse("a"); }))).toEqual([{ path: "nodes.a", message: "a is declared twice" }]);
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("a"); s.ellipse("a"); }))).toEqual([{ path: "layers.a", message: "a is declared twice" }]);
   });
 
   test("id shared across tables", () => {
@@ -232,11 +277,11 @@ describe("errors", () => {
   });
 
   test("root id is taken", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("root"); }))[0]?.path).toBe("nodes.root");
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("root"); }))[0]?.path).toBe("layers.root");
   });
 
-  test("group return key collision with NodeRef", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => s.group("g", () => ({ id: "oops" }))))[0]?.path).toBe("nodes.g");
+  test("group return key collision with LayerRef", () => {
+    expect(issues(() => scene({ size: [1, 1] }, (s) => s.group("g", () => ({ id: "oops" }))))[0]?.path).toBe("layers.g");
   });
 
   test("span specifying both start and after", () => {
@@ -277,11 +322,11 @@ describe("errors", () => {
       issues(() =>
         scene({ size: [1, 1] }, (s) => {
           const c = s.span("c", { duration: 1 });
-          s.rect("r", { opacity: keys(c, [1, 1], [0, 0]) });
+          s.rect("r", { opacity: keyframes(c, [1, 1], [0, 0]) });
         }),
       )[0]?.message,
-    ).toBe("keys must be sorted by at");
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.choice("c", ["a", "a"]); }))[0]?.path).toBe("inputs.c");
+    ).toBe("keyframes must be sorted by at");
+    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.choice("c", ["a", "a"]); }))[0]?.path).toBe("params.c");
   });
 });
 
@@ -289,7 +334,7 @@ describe("result", () => {
   test("scene and ir are frozen", () => {
     expect(Object.isFrozen(demo)).toBe(true);
     expect(Object.isFrozen(demo.ir)).toBe(true);
-    expect(Object.isFrozen(demo.ir.nodes.root)).toBe(true);
+    expect(Object.isFrozen(demo.ir.layers.root)).toBe(true);
   });
 
   test("ir survives a JSON round trip unchanged", () => {

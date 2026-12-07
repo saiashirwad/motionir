@@ -1,4 +1,4 @@
-import type { Binding, Color, Key, Property, Scene, Trace, Values } from "motionir";
+import type { Binding, Color, Keyframe, Paint, Property, PropertyMap, Scene, Trace } from "motionir";
 import { at, track, type Curve, type Frame } from "motionir/query";
 
 interface Piece<T> {
@@ -41,10 +41,10 @@ interface Bounds {
   readonly high: number;
 }
 
-type Value = Values[Property];
+type Value = PropertyMap[Property];
 
 interface Ranged {
-  readonly input: string;
+  readonly param: string;
   readonly min: number;
   readonly max: number;
   readonly pieces: ReadonlyArray<Piece<Value>>;
@@ -90,7 +90,11 @@ const values = 168;
 const order: ReadonlyArray<Property> = ["offset", "rotate", "scale", "opacity", "size", "fill", "radius", "strokeWidth", "strokeColor", "visible", "content"];
 
 const css = ([r, g, b, a]: Color) => `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
+const hexOf = (color: Color) => `#${color.slice(0, 3).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`;
 const isColor = (value: Value): value is Color => Array.isArray(value) && value.length === 4;
+const isPaint = (value: Value): value is Paint => typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value;
+const colorOf = (value: Value): Color | undefined =>
+  isColor(value) ? value : isPaint(value) ? (value.kind === "solid" ? value.color : value.stops[0]?.[1]) : undefined;
 const numbers = (value: Value): ReadonlyArray<number> => (typeof value === "number" ? [value] : Array.isArray(value) ? value : []);
 const trim = (n: number) => Number(n.toFixed(2));
 
@@ -98,7 +102,8 @@ export const format = (value: Value): string =>
   typeof value === "number" ? value.toFixed(2)
   : typeof value === "boolean" ? String(value)
   : typeof value === "string" ? JSON.stringify(value)
-  : isColor(value) ? `#${value.slice(0, 3).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`
+  : isColor(value) ? hexOf(value)
+  : isPaint(value) ? (value.kind === "solid" ? hexOf(value.color) : `${value.kind}(${value.stops.map(([, c]) => hexOf(c)).join("→")})`)
   : `${value[0].toFixed(1)}, ${value[1].toFixed(1)}`;
 
 const boundsOf = (pieces: ReadonlyArray<Piece<Value>>): Bounds | undefined => {
@@ -116,11 +121,11 @@ const timed = (scene: Scene, id: string): boolean => {
   }
 };
 
-const rangedOf = (scene: Scene, clock: string, keys: ReadonlyArray<Key<Value>>): Ranged | undefined => {
-  const input = scene.ir.inputs[clock];
-  if (input?.kind !== "range") return undefined;
-  const pieces = keys.slice(1).map((key, i): Piece<Value> => ({ from: keys[i]!.at, to: key.at, start: keys[i]!.value, end: key.value }));
-  return { input: clock, min: input.min, max: input.max, pieces };
+const rangedOf = (scene: Scene, clock: string, keyframes: ReadonlyArray<Keyframe<Value>>): Ranged | undefined => {
+  const param = scene.ir.params[clock];
+  if (param?.kind !== "range") return undefined;
+  const pieces = keyframes.slice(1).map((key, i): Piece<Value> => ({ from: keyframes[i]!.at, to: key.at, start: keyframes[i]!.value, end: key.value }));
+  return { param: clock, min: param.min, max: param.max, pieces };
 };
 
 function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
@@ -135,8 +140,8 @@ function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
   const nodes: string[] = [];
   const visit = (id: string) => {
     nodes.push(id);
-    const node = ir.nodes[id];
-    if (node?.kind === "group") node.children.forEach(visit);
+    const layer = ir.layers[id];
+    if (layer?.kind === "group" || layer?.kind === "clip") layer.children.forEach(visit);
   };
   visit(ir.root);
   return nodes.flatMap((node) =>
@@ -148,8 +153,8 @@ function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
           kind: "property",
           node,
           property,
-          match: binding.kind === "match" ? binding.input : undefined,
-          ranged: binding.kind === "keys" ? rangedOf(scene, binding.clock, binding.keys) : undefined,
+          match: binding.kind === "match" ? binding.param : undefined,
+          ranged: binding.kind === "keyframes" ? rangedOf(scene, binding.clock, binding.keyframes) : undefined,
         },
       ];
     }),
@@ -206,7 +211,7 @@ export function createTimeline(
   const sync = (trace: Trace) => {
     const end = viewStart + duration;
     if (duration > 0 && end > horizon) horizon = Math.ceil((end - 1e-9) / duration) * duration;
-    const key = `${horizon}|${JSON.stringify(trace.inputs)}|${JSON.stringify(trace.events)}`;
+    const key = `${horizon}|${JSON.stringify(trace.params)}|${JSON.stringify(trace.events)}`;
     if (key !== cacheKey) {
       cacheKey = key;
       curves = new Map();
@@ -217,7 +222,7 @@ export function createTimeline(
   const drawnOf = (index: number, row: PropertyRow, trace: Trace): Drawn => {
     const cached = curves.get(index);
     if (cached !== undefined) return cached;
-    const pieces = row.ranged?.pieces ?? flatten(track(scene, row.node, row.property, { inputs: trace.inputs, events: trace.events, until: horizon }));
+    const pieces = row.ranged?.pieces ?? flatten(track(scene, row.node, row.property, { params: trace.params, events: trace.events, until: horizon }));
     const drawn: Drawn = { pieces, bounds: boundsOf(pieces) };
     curves.set(index, drawn);
     return drawn;
@@ -226,7 +231,7 @@ export function createTimeline(
   const piecesOf = (index: number, row: ClockRow, trace: Trace): ReadonlyArray<Piece<number>> => {
     const cached = clocks.get(index);
     if (cached !== undefined) return cached;
-    const pieces = flatten(track(scene, row.clock, { inputs: trace.inputs, events: trace.events, until: horizon }));
+    const pieces = flatten(track(scene, row.clock, { params: trace.params, events: trace.events, until: horizon }));
     clocks.set(index, pieces);
     return pieces;
   };
@@ -270,11 +275,14 @@ export function createTimeline(
     const first = pieces[0];
     if (first !== undefined) {
       const sample = first.start;
-      if (isColor(sample)) {
+      if (isColor(sample) || isPaint(sample)) {
         for (const p of pieces) {
+          const startColor = colorOf(p.start);
+          const endColor = colorOf(p.end);
+          if (startColor === undefined || endColor === undefined) continue;
           const gradient = context.createLinearGradient(px(p.from), 0, px(p.to), 0);
-          gradient.addColorStop(0, css(p.start as Color));
-          gradient.addColorStop(1, css(p.end as Color));
+          gradient.addColorStop(0, css(startColor));
+          gradient.addColorStop(1, css(endColor));
           context.fillStyle = gradient;
           context.fillRect(px(p.from), y + 7, Math.max(1, px(p.to) - px(p.from)), rowHeight - 14);
         }
@@ -312,7 +320,7 @@ export function createTimeline(
     if (ranged !== undefined) {
       context.fillStyle = palette.text;
       context.beginPath();
-      context.arc(px(Number(frame.input(ranged.input))), y + rowHeight / 2, 3, 0, Math.PI * 2);
+      context.arc(px(Number(frame.param(ranged.param))), y + rowHeight / 2, 3, 0, Math.PI * 2);
       context.fill();
     }
   };
@@ -428,11 +436,12 @@ export function createTimeline(
           context.restore();
           context.globalAlpha = rowAlpha;
           const now = frame.value(row.node, row.property);
-          const tag = row.match === undefined ? undefined : String(frame.input(row.match));
+          const tag = row.match === undefined ? undefined : String(frame.param(row.match));
           const tagWidth = tag === undefined ? 0 : context.measureText(tag).width + 12;
           let left = labels + plot() + 12;
-          if (isColor(now)) {
-            context.fillStyle = css(now);
+          const swatch = colorOf(now);
+          if (swatch !== undefined) {
+            context.fillStyle = css(swatch);
             context.fillRect(left, middle - 5, 10, 10);
             context.strokeStyle = palette.grid;
             context.strokeRect(left + 0.5, middle - 4.5, 9, 9);

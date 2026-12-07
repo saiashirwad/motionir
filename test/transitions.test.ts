@@ -9,10 +9,10 @@ const base = (over: Partial<SceneIR>): SceneIR => ({
   size: [100, 100],
   duration: 2,
   root: "root",
-  nodes: { root: { kind: "group", children: ["n"] }, n: { kind: "rect" } },
+  layers: { root: { kind: "group", children: ["n"] }, n: { kind: "rect" } },
   bindings: {},
   clocks: {},
-  inputs: {},
+  params: {},
   ...over,
 });
 
@@ -20,21 +20,21 @@ const choice = (values: ReadonlyArray<string>, transition: number, initial = val
   ({ kind: "choice", values, initial, transition, ease: linear }) as const;
 
 const simple = base({
-  bindings: { n: { opacity: { kind: "match", input: "c", cases: { a: lit(0), b: lit(1) } } } },
-  inputs: { c: choice(["a", "b"], 1) },
+  bindings: { n: { opacity: { kind: "match", param: "c", cases: { a: lit(0), b: lit(1) } } } },
+  params: { c: choice(["a", "b"], 1) },
 });
 
-const value = (ir: SceneIR, time: number, events: ReadonlyArray<Event> = [], inputs: Record<string, string | number> = {}) =>
-  at(ir, { time, events, inputs }).value("n", "opacity");
+const value = (ir: SceneIR, time: number, events: ReadonlyArray<Event> = [], params: Record<string, string | number> = {}) =>
+  at(ir, { time, events, params }).value("n", "opacity");
 
-const choose = (input: string, value: string, time: number): Event => ({ kind: "choose", at: time, input, value });
+const choose = (param: string, value: string, time: number): Event => ({ kind: "choose", at: time, param, value });
 
 describe("settled values", () => {
-  test("initial and trace inputs", () => {
+  test("initial and trace params", () => {
     expect(value(simple, 0)).toBe(0);
     expect(value(simple, 1.5)).toBe(0);
     expect(value(simple, 0, [], { c: "b" })).toBe(1);
-    expect(at(simple, { inputs: { c: "b" } }).input("c")).toBe("b");
+    expect(at(simple, { params: { c: "b" } }).param("c")).toBe("b");
   });
 
   test("a choose event ramps linearly over the transition", () => {
@@ -43,16 +43,16 @@ describe("settled values", () => {
     expect(value(simple, 0.5, events)).toBeCloseTo(0.5, 12);
     expect(value(simple, 1, events)).toBeCloseTo(1, 12);
     expect(value(simple, 1.7, events)).toBe(1);
-    expect(at(simple, { time: 0.5, events }).input("c")).toBe("b");
+    expect(at(simple, { time: 0.5, events }).param("c")).toBe("b");
   });
 
   test("events after the time are not applied", () => {
     const events = [choose("c", "b", 1)];
     expect(value(simple, 0.9, events)).toBe(0);
-    expect(at(simple, { time: 0.9, events }).input("c")).toBe("a");
+    expect(at(simple, { time: 0.9, events }).param("c")).toBe("a");
   });
 
-  test("trace inputs settle without a transition and seed the first ramp", () => {
+  test("trace params settle without a transition and seed the first ramp", () => {
     const events = [choose("c", "a", 0)];
     expect(value(simple, 0, events, { c: "b" })).toBe(1);
     expect(value(simple, 0.5, events, { c: "b" })).toBeCloseTo(0.5, 12);
@@ -86,12 +86,12 @@ describe("moving targets", () => {
       n: {
         opacity: {
           kind: "match",
-          input: "c",
-          cases: { a: lit(0), b: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
+          param: "c",
+          cases: { a: lit(0), b: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
         },
       },
     },
-    inputs: { c: choice(["a", "b"], 1) },
+    params: { c: choice(["a", "b"], 1) },
   });
 
   test("a moving target is followed live", () => {
@@ -117,12 +117,12 @@ describe("nested matches", () => {
       n: {
         opacity: {
           kind: "match",
-          input: "outer",
-          cases: { a: lit(0), b: { kind: "match", input: "inner", cases: { x: lit(10), y: lit(20) } } },
+          param: "outer",
+          cases: { a: lit(0), b: { kind: "match", param: "inner", cases: { x: lit(10), y: lit(20) } } },
         },
       },
     },
-    inputs: { outer: choice(["a", "b"], 1), inner: choice(["x", "y"], 2) },
+    params: { outer: choice(["a", "b"], 1), inner: choice(["x", "y"], 2) },
   });
   const events = [choose("outer", "b", 0), choose("inner", "y", 0.5)];
 
@@ -145,22 +145,22 @@ describe("nested matches", () => {
 
 describe("ranges", () => {
   const ranged = base({
-    bindings: { n: { opacity: { kind: "keys", clock: "r", keys: [{ at: 0, value: 0, ease: linear }, { at: 10, value: 1, ease: linear }] } } },
-    inputs: { r: { kind: "range", min: 0, max: 10, initial: 2 } },
+    bindings: { n: { opacity: { kind: "keyframes", clock: "r", keyframes: [{ at: 0, value: 0, ease: linear }, { at: 10, value: 1, ease: linear }] } } },
+    params: { r: { kind: "range", min: 0, max: 10, initial: 2 } },
   });
-  const set = (time: number, v: number): Event => ({ kind: "set", at: time, input: "r", value: v });
+  const set = (time: number, v: number): Event => ({ kind: "set", at: time, param: "r", value: v });
 
   test("set events switch instantly", () => {
     const events = [set(0.5, 5)];
     expect(value(ranged, 0.4, events)).toBeCloseTo(0.2, 12);
     expect(value(ranged, 0.5, events)).toBeCloseTo(0.5, 12);
-    expect(at(ranged, { time: 1, events }).input("r")).toBe(5);
+    expect(at(ranged, { time: 1, events }).param("r")).toBe(5);
   });
 
-  test("trace inputs seed the range and values clamp", () => {
+  test("trace params seed the range and values clamp", () => {
     expect(value(ranged, 0, [], { r: 4 })).toBeCloseTo(0.4, 12);
     expect(value(ranged, 1, [set(0.5, 20)])).toBe(1);
-    expect(at(ranged, { time: 1, events: [set(0.5, -3)] }).input("r")).toBe(0);
+    expect(at(ranged, { time: 1, events: [set(0.5, -3)] }).param("r")).toBe(0);
   });
 
   test("the last set at or before the time wins", () => {
@@ -208,12 +208,12 @@ describe("track over transitions", () => {
         n: {
           opacity: {
             kind: "match",
-            input: "c",
-            cases: { a: lit(0), b: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
+            param: "c",
+            cases: { a: lit(0), b: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: 0, ease: linear }, { at: 2, value: 2, ease: linear }] } },
           },
         },
       },
-      inputs: { c: choice(["a", "b"], 1) },
+      params: { c: choice(["a", "b"], 1) },
     });
     const ev = [choose("c", "b", 0.5)];
     const found = track(moving, "n", "opacity", { events: ev });
@@ -225,10 +225,10 @@ describe("track over transitions", () => {
     expect(found.at(1)).toBeCloseTo(at(moving, { time: 1, events: ev }).value("n", "opacity"), 9);
   });
 
-  test("cubic keys preserve exact ease metadata", () => {
+  test("cubic keyframes preserve exact ease metadata", () => {
     const cubicEase = { kind: "cubic", x1: 0.42, y1: 0, x2: 0.58, y2: 1 } as const;
     const eased = base({
-      bindings: { n: { opacity: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: cubicEase }, { at: 1, value: 1, ease: linear }] } } },
+      bindings: { n: { opacity: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: 0, ease: cubicEase }, { at: 1, value: 1, ease: linear }] } } },
     });
     const found = track(eased, "n", "opacity");
     expect(found.exact).toBe(true);
@@ -239,8 +239,8 @@ describe("track over transitions", () => {
 
 describe("discrete properties", () => {
   const shown = base({
-    bindings: { n: { visible: { kind: "match", input: "d", cases: { off: lit(false), on: lit(true) } } } },
-    inputs: { d: choice(["off", "on"], 0) },
+    bindings: { n: { visible: { kind: "match", param: "d", cases: { off: lit(false), on: lit(true) } } } },
+    params: { d: choice(["off", "on"], 0) },
   });
   const events = [choose("d", "on", 0.7)];
 
@@ -261,22 +261,22 @@ describe("discrete properties", () => {
   });
 
   test("with a transition the switch happens as soon as progress is positive", () => {
-    const slow: SceneIR = { ...shown, inputs: { d: choice(["off", "on"], 1) } };
+    const slow: SceneIR = { ...shown, params: { d: choice(["off", "on"], 1) } };
     expect(at(slow, { time: 0.7, events }).value("n", "visible")).toBe(false);
     expect(at(slow, { time: 0.7001, events }).value("n", "visible")).toBe(true);
   });
 });
 
 describe("errors", () => {
-  test("unknown input", () => {
+  test("unknown param", () => {
     expect(() => at(simple, { time: 1, events: [choose("nope", "a", 0)] })).toThrow();
-    expect(() => at(simple, 0).input("nope")).toThrow();
+    expect(() => at(simple, 0).param("nope")).toThrow();
   });
 
   test("wrong event kinds", () => {
-    const mixed = base({ inputs: { c: choice(["a", "b"], 0), r: { kind: "range", min: 0, max: 1, initial: 0 } } });
-    expect(() => at(mixed, { events: [{ kind: "set", at: 0, input: "c", value: 1 }] })).toThrow();
-    expect(() => at(mixed, { events: [{ kind: "choose", at: 0, input: "r", value: "a" }] })).toThrow();
+    const mixed = base({ params: { c: choice(["a", "b"], 0), r: { kind: "range", min: 0, max: 1, initial: 0 } } });
+    expect(() => at(mixed, { events: [{ kind: "set", at: 0, param: "c", value: 1 }] })).toThrow();
+    expect(() => at(mixed, { events: [{ kind: "choose", at: 0, param: "r", value: "a" }] })).toThrow();
   });
 
   test("choose with a value outside the choice", () => {

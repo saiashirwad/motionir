@@ -1,10 +1,10 @@
 import { Schema } from "effect";
-import type { Input, Location, Scene } from "motionir";
+import type { Location, Param, Scene } from "motionir";
 import type { Loaded } from "../load.ts";
 import { ProofFilter, Tab, type ProofItem } from "../proofs.ts";
 import type { Tick } from "../ticks.ts";
 import { rowCount } from "../timeline.ts";
-import { Event, Inputs } from "../trace.ts";
+import { Event, Params } from "../trace.ts";
 import { observeSize, resizeHandle, scrub } from "../mounts/observe.ts";
 import { overlay } from "../mounts/overlay.ts";
 import { stage } from "../mounts/stage.ts";
@@ -14,7 +14,7 @@ import { Control, ValueTarget } from "./message.ts";
 export const Model = Schema.Struct({
   time: Schema.Finite,
   playing: Schema.Boolean,
-  inputs: Inputs,
+  params: Params,
   events: Schema.Array(Event),
   tab: Tab,
   filter: ProofFilter,
@@ -41,7 +41,7 @@ export type Model = typeof Model.Type;
 export const initial: Model = {
   time: 0,
   playing: true,
-  inputs: {},
+  params: {},
   events: [],
   tab: "proofs",
   filter: "all",
@@ -72,7 +72,7 @@ export interface Context {
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
   readonly ticks: ReadonlyArray<Tick>;
   readonly sources: Readonly<Record<string, Location>>;
-  readonly inputs: ReadonlyArray<readonly [string, Input]>;
+  readonly inputs: ReadonlyArray<readonly [string, Param]>;
   readonly counts: Readonly<Record<Tab, number>>;
   readonly stage: ReturnType<typeof stage>;
   readonly overlay: ReturnType<typeof overlay>;
@@ -93,7 +93,7 @@ export const contextOf = (loaded: Loaded): Context => {
     facts,
     ticks,
     sources,
-    inputs: Object.entries(scene.ir.inputs),
+    inputs: Object.entries(scene.ir.params),
     counts: { proofs: proofs.length, clocks: rowCount(scene, "clocks"), properties: rowCount(scene, "properties") },
     stage: stage(scene),
     overlay: overlay(scene, proofs),

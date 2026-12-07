@@ -1,6 +1,6 @@
-import { clamp, defaults, ease, mix, own, type Base, type Mix } from "./evaluate.ts";
+import { clamp, defaults, ease, isPaint, mix, own, paintChannelRange, textSizeOf, type Base, type Mix } from "./evaluate.ts";
 import { time as global } from "./ir.ts";
-import type { Binding, Clock, Ease, Event, Key, Property, SceneIR, Values } from "./ir.ts";
+import type { Binding, Clock, Ease, Event, Keyframe, Layer, Paint, Property, PropertyMap, SceneIR } from "./ir.ts";
 import { add, eased, exact, hull, lit, mul, scale, sub, type Cell, type Cubic, type Lin } from "./lin.ts";
 import type { Piece } from "./types.ts";
 
@@ -12,7 +12,13 @@ export type Shape<T> =
   | { readonly kind: "ease"; readonly t0: number; readonly t1: number; readonly from: T; readonly to: T; readonly ease: Cubic }
   | { readonly kind: "blend"; readonly t0: number; readonly t1: number; readonly from: T; readonly to: Shape<T>; readonly ease: Ease };
 
-export type Enclosure<T> = T extends number ? Lin : T extends ReadonlyArray<number> ? { readonly [K in keyof T]: Lin } : T;
+export type Enclosure<T> = T extends number
+  ? Lin
+  : T extends Paint
+    ? readonly [Lin, Lin, Lin, Lin]
+    : T extends ReadonlyArray<number>
+      ? { readonly [K in keyof T]: Lin }
+      : T;
 
 export interface Track<T> {
   readonly knots: Float64Array;
@@ -58,6 +64,15 @@ const formOf = (property: Property): Form =>
     : property === "rotate" || property === "opacity" || property === "radius" || property === "strokeWidth"
       ? "scalar"
       : "vector";
+
+const widthOf = (property: Property): number =>
+  property === "fill" || property === "strokeColor"
+    ? 4
+    : property === "offset" || property === "scale" || property === "size"
+      ? 2
+      : formOf(property) === "discrete"
+        ? 0
+        : 1;
 
 const hold = <T>(value: T): Shape<T> => ({ kind: "hold", value });
 
@@ -117,7 +132,9 @@ function copy<T>(b: Builder<T>, line: Line<T>, lo: number, hi: number, point: (t
 }
 
 const same = (a: unknown, b: unknown): boolean =>
-  a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]));
+  a === b ||
+  (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])) ||
+  (isPaint(a) && isPaint(b) && a.kind === "solid" && b.kind === "solid" && a.color.every((x, i) => x === b.color[i]));
 
 function simplify<T>(line: Builder<T>): Line<T> {
   const out = start(line.points[0]!, line.shapes[0]!);
@@ -131,37 +148,37 @@ function simplify<T>(line: Builder<T>): Line<T> {
 }
 
 function rangeAt(src: Source, id: string, t: number): number {
-  const input = own(src.ir.inputs, id);
-  if (input?.kind !== "range") throw new Error(`input ${id} is not a range`);
+  const param = own(src.ir.params, id);
+  if (param?.kind !== "range") throw new Error(`param ${id} is not a range`);
   const events = src.events(id);
   let last: Event | undefined;
   for (const event of events) if (event.at <= t) last = event;
-  const initial = src.base.inputs[id];
-  const raw = last?.kind === "set" ? last.value : typeof initial === "number" ? initial : input.initial;
-  return clamp(raw, input.min, input.max);
+  const initial = src.base.params[id];
+  const raw = last?.kind === "set" ? last.value : typeof initial === "number" ? initial : param.initial;
+  return clamp(raw, param.min, param.max);
 }
 
 export function choiceAt(src: Source, id: string, t: number): string {
-  const input = own(src.ir.inputs, id);
-  if (input === undefined) throw new Error(`unknown input ${id}`);
-  if (input.kind !== "choice") throw new Error(`input ${id} is not a choice`);
+  const param = own(src.ir.params, id);
+  if (param === undefined) throw new Error(`unknown param ${id}`);
+  if (param.kind !== "choice") throw new Error(`param ${id} is not a choice`);
   let last: string | undefined;
   for (const event of src.events(id)) if (event.at <= t && event.kind === "choose") last = event.value;
-  const initial = src.base.inputs[id];
-  return last ?? (typeof initial === "string" ? initial : input.initial);
+  const initial = src.base.params[id];
+  return last ?? (typeof initial === "string" ? initial : param.initial);
 }
 
-export function inputAt(src: Source, id: string, t: number): string | number {
-  const input = own(src.ir.inputs, id);
-  if (input === undefined) throw new Error(`unknown input ${id}`);
-  return input.kind === "range" ? rangeAt(src, id, t) : choiceAt(src, id, t);
+export function paramAt(src: Source, id: string, t: number): string | number {
+  const param = own(src.ir.params, id);
+  if (param === undefined) throw new Error(`unknown param ${id}`);
+  return param.kind === "range" ? rangeAt(src, id, t) : choiceAt(src, id, t);
 }
 
 function clockAt(src: Source, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(src.ir.clocks, id);
   if (clock === undefined) {
-    if (own(src.ir.inputs, id)?.kind === "range") return rangeAt(src, id, t);
+    if (own(src.ir.params, id)?.kind === "range") return rangeAt(src, id, t);
     throw new Error(`unknown clock ${id}`);
   }
   const parent = clockAt(src, clock.parent, t);
@@ -232,7 +249,7 @@ function piecesOf(src: Source, id: string): ReadonlyArray<Piece<number>> {
   if (id === global) return [{ from: 0, to: src.until, start: 0, end: src.until }];
   const clock = own(src.ir.clocks, id);
   if (clock === undefined) {
-    if (own(src.ir.inputs, id)?.kind === "range") return held(src, id);
+    if (own(src.ir.params, id)?.kind === "range") return held(src, id);
     throw new Error(`unknown clock ${id}`);
   }
   const { cuts, branch } = step(clock);
@@ -244,7 +261,7 @@ function piecesOf(src: Source, id: string): ReadonlyArray<Piece<number>> {
 function driverOf(ir: SceneIR, id: string): string | undefined {
   let current = id;
   for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
-    if (own(ir.inputs, current)?.kind === "range") return current;
+    if (own(ir.params, current)?.kind === "range") return current;
     const clock = own(ir.clocks, current);
     if (clock === undefined) return undefined;
     current = clock.parent;
@@ -269,7 +286,7 @@ interface Context {
 }
 
 export function project(src: Source, id: string): string {
-  const initial = own(src.base.inputs, id);
+  const initial = own(src.base.params, id);
   return JSON.stringify([initial ?? null, src.events(id).map((event) => [event.at, event.value])]);
 }
 
@@ -279,24 +296,24 @@ const read = (ctx: Context, id: string): void => {
 
 const discreteOf = (property: Property): boolean => formOf(property) === "discrete";
 
-export function sampleKeys<T>(property: Property, keys: ReadonlyArray<Key<T>>, u: number, lerp: Mix<T>): T {
-  const segment = keys.findLastIndex((key) => key.at <= u);
-  if (segment < 0) return keys[0]!.value;
-  if (segment >= keys.length - 1) return keys.at(-1)!.value;
-  const a = keys[segment]!;
-  const b = keys[segment + 1]!;
+export function sampleKeyframes<T>(property: Property, keyframes: ReadonlyArray<Keyframe<T>>, u: number, lerp: Mix<T>): T {
+  const segment = keyframes.findLastIndex((kf) => kf.at <= u);
+  if (segment < 0) return keyframes[0]!.value;
+  if (segment >= keyframes.length - 1) return keyframes.at(-1)!.value;
+  const a = keyframes[segment]!;
+  const b = keyframes[segment + 1]!;
   const p = clamp((u - a.at) / (b.at - a.at), 0, 1);
   return lerp(a.value, b.value, discreteOf(property) && a.ease.kind !== "step" ? p : ease(a.ease, p));
 }
 
-function keysLine<P extends Property>(ctx: Context, property: P, binding: Extract<Binding<Values[P]>, { kind: "keys" }>): Line<Values[P]> {
+function keyframesLine<P extends Property>(ctx: Context, property: P, binding: Extract<Binding<PropertyMap[P]>, { kind: "keyframes" }>): Line<PropertyMap[P]> {
   const { src } = ctx;
   const timing = src.timing(binding.clock);
   if (timing.driver !== undefined) read(ctx, timing.driver);
-  const lerp = mix[property] as Mix<Values[P]>;
-  const { keys } = binding;
+  const lerp = mix[property] as Mix<PropertyMap[P]>;
+  const { keyframes } = binding;
   const discrete = discreteOf(property);
-  const value = (u: number) => sampleKeys(property, keys, u, lerp);
+  const value = (u: number) => sampleKeyframes(property, keyframes, u, lerp);
   const point = (t: number) => value(timing.at(t));
   const clock = timing.line;
   const b = start(point(-Infinity), hold(value(clock.points[0]!)));
@@ -312,17 +329,17 @@ function keysLine<P extends Property>(ctx: Context, property: P, binding: Extrac
     const u = (t: number) => from + ((t - t0) / (t1 - t0)) * (to - from);
     const timeOf = (k: number) => t0 + ((k - from) / (to - from)) * (t1 - t0);
     const [low, high] = [Math.min(u(g0), u(g1)), Math.max(u(g0), u(g1))];
-    const cuts = keys.map((key) => key.at).filter((k) => k > low && k < high).map(timeOf).filter((t) => t > g0 && t < g1);
+    const cuts = keyframes.map((kf) => kf.at).filter((k) => k > low && k < high).map(timeOf).filter((t) => t > g0 && t < g1);
     const bounds = [g0, ...sortedUnique(cuts, 0), g1];
     for (let j = 0; j + 1 < bounds.length; j++) {
       const s0 = bounds[j]!;
       const s1 = bounds[j + 1]!;
-      const segment = keys.findLastIndex((key) => key.at <= u((s0 + s1) / 2));
-      const piece = ((): Shape<Values[P]> => {
-        if (segment < 0) return hold(keys[0]!.value);
-        if (segment >= keys.length - 1) return hold(keys.at(-1)!.value);
-        const a = keys[segment]!;
-        const next = keys[segment + 1]!;
+      const segment = keyframes.findLastIndex((kf) => kf.at <= u((s0 + s1) / 2));
+      const piece = ((): Shape<PropertyMap[P]> => {
+        if (segment < 0) return hold(keyframes[0]!.value);
+        if (segment >= keyframes.length - 1) return hold(keyframes.at(-1)!.value);
+        const a = keyframes[segment]!;
+        const next = keyframes[segment + 1]!;
         if (a.ease.kind === "step") return hold(a.value);
         if (discrete) return hold(next.value);
         if (a.ease.kind === "cubic") return { kind: "ease", t0: timeOf(a.at), t1: timeOf(next.at), from: a.value, to: next.value, ease: a.ease };
@@ -335,19 +352,19 @@ function keysLine<P extends Property>(ctx: Context, property: P, binding: Extrac
   return simplify(b);
 }
 
-function matchLine<P extends Property>(ctx: Context, property: P, binding: Extract<Binding<Values[P]>, { kind: "match" }>): Line<Values[P]> {
+function matchLine<P extends Property>(ctx: Context, property: P, binding: Extract<Binding<PropertyMap[P]>, { kind: "match" }>): Line<PropertyMap[P]> {
   const { src } = ctx;
-  const input = own(src.ir.inputs, binding.input);
-  if (input === undefined) throw new Error(`unknown input ${binding.input}`);
-  if (input.kind !== "choice") throw new Error(`input ${binding.input} is not a choice`);
-  read(ctx, binding.input);
-  const lerp = mix[property] as Mix<Values[P]>;
+  const param = own(src.ir.params, binding.param);
+  if (param === undefined) throw new Error(`unknown param ${binding.param}`);
+  if (param.kind !== "choice") throw new Error(`param ${binding.param} is not a choice`);
+  read(ctx, binding.param);
+  const lerp = mix[property] as Mix<PropertyMap[P]>;
   const discrete = discreteOf(property);
-  const initial = own(src.base.inputs, binding.input);
-  const settled = typeof initial === "string" ? initial : input.initial;
-  const events = src.events(binding.input).filter((event) => event.kind === "choose");
-  const lines = new Map<string, Line<Values[P]>>();
-  const caseLine = (value: string): Line<Values[P]> => {
+  const initial = own(src.base.params, binding.param);
+  const settled = typeof initial === "string" ? initial : param.initial;
+  const events = src.events(binding.param).filter((event) => event.kind === "choose");
+  const lines = new Map<string, Line<PropertyMap[P]>>();
+  const caseLine = (value: string): Line<PropertyMap[P]> => {
     const found = lines.get(value);
     if (found !== undefined) return found;
     const chosen = own(binding.cases, value) ?? binding.default;
@@ -355,12 +372,12 @@ function matchLine<P extends Property>(ctx: Context, property: P, binding: Extra
     lines.set(value, made);
     return made;
   };
-  const { transition } = input;
-  const curve = input.ease;
-  const blendValue = (a: Values[P], b: Values[P], p: number): Values[P] =>
+  const { transition } = param;
+  const curve = param.ease;
+  const blendValue = (a: PropertyMap[P], b: PropertyMap[P], p: number): PropertyMap[P] =>
     p >= 1 ? b : discrete ? (curve.kind !== "step" && p > 0 ? b : a) : lerp(a, b, ease(curve, p));
-  const frozen = new Map<number, Values[P]>();
-  const foldAt = (j: number, t: number): Values[P] => {
+  const frozen = new Map<number, PropertyMap[P]>();
+  const foldAt = (j: number, t: number): PropertyMap[P] => {
     if (j === 0) return lineAt(caseLine(settled), t, lerp);
     const event = events[j - 1]!;
     const p = transition === 0 ? 1 : clamp((t - event.at) / transition, 0, 1);
@@ -368,14 +385,14 @@ function matchLine<P extends Property>(ctx: Context, property: P, binding: Extra
     if (p >= 1) return target;
     return blendValue(frozenAt(j), target, p);
   };
-  const frozenAt = (j: number): Values[P] => {
+  const frozenAt = (j: number): PropertyMap[P] => {
     if (!frozen.has(j)) frozen.set(j, foldAt(j - 1, events[j - 1]!.at));
     return frozen.get(j)!;
   };
   const first = caseLine(settled);
   const b = start(first.points[0]!, first.shapes[0]!);
-  const keep = (_: number, p: Values[P]) => p;
-  const kept = (s: Shape<Values[P]>) => s;
+  const keep = (_: number, p: PropertyMap[P]) => p;
+  const kept = (s: Shape<PropertyMap[P]>) => s;
   copy(b, first, -Infinity, events[0]?.at ?? Infinity, keep, kept);
   events.forEach((event, index) => {
     const k = index + 1;
@@ -389,7 +406,7 @@ function matchLine<P extends Property>(ctx: Context, property: P, binding: Extra
     }
     const end = a + transition;
     const from = frozenAt(k);
-    const blended = (s: Shape<Values[P]>): Shape<Values[P]> => {
+    const blended = (s: Shape<PropertyMap[P]>): Shape<PropertyMap[P]> => {
       if (curve.kind === "step") return hold(from);
       if (discrete) return s;
       if (s.kind === "hold") {
@@ -410,20 +427,20 @@ function matchLine<P extends Property>(ctx: Context, property: P, binding: Extra
 
 const constant = <T>(value: T): Line<T> => start(value, hold(value));
 
-function lineOf<P extends Property>(ctx: Context, property: P, binding: Binding<Values[P]>): Line<Values[P]> {
+function lineOf<P extends Property>(ctx: Context, property: P, binding: Binding<PropertyMap[P]>): Line<PropertyMap[P]> {
   switch (binding.kind) {
     case "const":
       return constant(binding.value);
-    case "keys":
-      return keysLine(ctx, property, binding);
+    case "keyframes":
+      return keyframesLine(ctx, property, binding);
     case "match":
       return matchLine(ctx, property, binding);
   }
 }
 
-function textSize(line: Line<string>, fontSize: number): Line<Values["size"]> {
-  const size = (content: string): Values["size"] => [content.length * fontSize * 0.56, fontSize * 1.25];
-  const b: Builder<Values["size"]> = {
+function textSize(line: Line<string>, layer: Extract<Layer, { readonly kind: "text" }>): Line<PropertyMap["size"]> {
+  const size = (content: string): PropertyMap["size"] => textSizeOf(layer, content);
+  const b: Builder<PropertyMap["size"]> = {
     knots: [...line.knots],
     points: line.points.map(size),
     shapes: line.shapes.map((s) => hold(size(s.kind === "hold" ? s.value : ""))),
@@ -431,7 +448,19 @@ function textSize(line: Line<string>, fontSize: number): Line<Values["size"]> {
   return simplify(b);
 }
 
-export const component = (value: unknown, i: number): number => (typeof value === "number" ? value : (value as ReadonlyArray<number>)[i]!);
+export function componentRange(value: unknown, i: number): readonly [number, number] {
+  if (typeof value === "number") return [value, value];
+  if (isPaint(value)) return paintChannelRange(value, i);
+  const n = (value as ReadonlyArray<number>)[i]!;
+  return [n, n];
+}
+
+export function componentLin(value: unknown, i: number): Lin {
+  const [lo, hi] = componentRange(value, i);
+  return lo === hi ? lit(lo) : { c: (lo + hi) / 2, k: 0, e: [], r: (hi - lo) / 2, lo, hi };
+}
+
+export const component = (value: unknown, i: number): number => componentRange(value, i)[0];
 
 function clip(x: Lin, a: number, b: number): Lin {
   return { ...x, lo: Math.max(x.lo, Math.min(a, b)), hi: Math.min(x.hi, Math.max(a, b)) };
@@ -440,25 +469,33 @@ function clip(x: Lin, a: number, b: number): Lin {
 function shapeLin<T>(shape: Shape<T>, cell: Cell, a: number, b: number, i: number): Lin {
   switch (shape.kind) {
     case "hold":
-      return lit(component(shape.value, i));
+      return componentLin(shape.value, i);
     case "ramp": {
-      const from = component(shape.from, i);
-      const to = component(shape.to, i);
-      if (shape.t1 === shape.t0) return lit(to);
-      const k = (to - from) / (shape.t1 - shape.t0);
-      const at = (t: number) => from + (t - shape.t0) * k;
-      return clip(exact(cell, at(cell.mid), k), at(a), at(b));
+      const [fLo, fHi] = componentRange(shape.from, i);
+      const [tLo, tHi] = componentRange(shape.to, i);
+      if (fLo === fHi && tLo === tHi) {
+        if (shape.t1 === shape.t0) return lit(tLo);
+        const k = (tLo - fLo) / (shape.t1 - shape.t0);
+        const at = (t: number) => fLo + (t - shape.t0) * k;
+        return clip(exact(cell, at(cell.mid), k), at(a), at(b));
+      }
+      return hull(cell, componentLin(shape.from, i), componentLin(shape.to, i));
     }
     case "ease": {
-      const from = component(shape.from, i);
-      const to = component(shape.to, i);
-      return add(lit(from), scale(eased(cell, shape.t0, shape.t1, shape.ease, a, b), to - from));
+      const [fLo, fHi] = componentRange(shape.from, i);
+      const [tLo, tHi] = componentRange(shape.to, i);
+      const p = eased(cell, shape.t0, shape.t1, shape.ease, a, b);
+      if (fLo === fHi && tLo === tHi) return add(lit(fLo), scale(p, tLo - fLo));
+      const from = componentLin(shape.from, i);
+      const to = componentLin(shape.to, i);
+      return hull(cell, hull(cell, from, to), add(from, mul(cell, sub(to, from), p)));
     }
     case "blend": {
-      const from = lit(component(shape.from, i));
+      const from = componentLin(shape.from, i);
       const target = shapeLin(shape.to, cell, a, b, i);
       const p = progressLin(shape.t0, shape.t1, shape.ease, cell, a, b);
-      return add(from, mul(cell, sub(target, from), p));
+      const mixed = add(from, mul(cell, sub(target, from), p));
+      return isPaint(shape.from) && shape.from.kind !== "solid" ? hull(cell, hull(cell, from, target), mixed) : mixed;
     }
   }
 }
@@ -471,8 +508,8 @@ function progressLin(t0: number, t1: number, curve: Ease, cell: Cell, a: number,
   return clip(exact(cell, (cell.mid - t0) * k, k), at(a), at(b));
 }
 
-function seal<P extends Property>(line: Line<Values[P]>, property: P, reads: ReadonlyMap<string, string>): Track<Values[P]> {
-  type T = Values[P];
+function seal<P extends Property>(line: Line<PropertyMap[P]>, property: P, reads: ReadonlyMap<string, string>): Track<PropertyMap[P]> {
+  type T = PropertyMap[P];
   const lerp = mix[property] as Mix<T>;
   const form = formOf(property);
   const knots = Float64Array.from(line.knots);
@@ -483,18 +520,21 @@ function seal<P extends Property>(line: Line<Values[P]>, property: P, reads: Rea
     const i = locate(knots, t);
     return knots[i] === t ? points[i]! : shapeAt(shapes[i]!, t, lerp);
   };
-  const width = form === "scalar" ? 1 : form === "discrete" ? 0 : (defaults[property] as ReadonlyArray<number>).length;
+  const width = widthOf(property);
   const near = (x: T, y: T): boolean => {
     for (let i = 0; i < width; i++) {
-      const [p, q] = [component(x, i), component(y, i)];
-      if (Math.abs(p - q) > 1e-12 * (1 + Math.abs(p))) return false;
+      const [pLo, pHi] = componentRange(x, i);
+      const [qLo, qHi] = componentRange(y, i);
+      if (Math.abs(pLo - qLo) > 1e-12 * (1 + Math.abs(pLo)) || Math.abs(pHi - qHi) > 1e-12 * (1 + Math.abs(pHi))) return false;
     }
     return true;
   };
   const over = (cell: Cell): Enclosure<T> => {
     if (!(cell.to > cell.from)) {
       const value = at(cell.from);
-      return (form === "discrete" ? value : form === "scalar" ? lit(value as number) : (value as ReadonlyArray<number>).map(lit)) as Enclosure<T>;
+      if (form === "discrete") return value as Enclosure<T>;
+      if (form === "scalar") return lit(value as number) as Enclosure<T>;
+      return Array.from({ length: width }, (_, i) => componentLin(value, i)) as unknown as Enclosure<T>;
     }
     const i0 = locate(knots, cell.from);
     let i1 = locate(knots, cell.to);
@@ -519,7 +559,7 @@ function seal<P extends Property>(line: Line<Values[P]>, property: P, reads: Rea
         if (j > i0) {
           const t = knots[j]!;
           const p = points[j]!;
-          if (!near(p, shapeAt(shapes[j - 1]!, t, lerp)) && !near(p, shapeAt(shapes[j]!, t, lerp))) join(lit(component(p, c)));
+          if (!near(p, shapeAt(shapes[j - 1]!, t, lerp)) && !near(p, shapeAt(shapes[j]!, t, lerp))) join(componentLin(p, c));
         }
       }
       return out!;
@@ -534,7 +574,7 @@ export function quiet(ir: SceneIR, until: number): Source {
   const none: ReadonlyArray<Event> = [];
   const src: Source = {
     ir,
-    base: { inputs: {}, events: none },
+    base: { params: {}, events: none },
     until,
     events: () => none,
     timing: (id) => {
@@ -548,21 +588,21 @@ export function quiet(ir: SceneIR, until: number): Source {
   return src;
 }
 
-export function keyed<P extends Property>(src: Source, property: P, binding: Extract<Binding<Values[P]>, { kind: "keys" }>): Track<Values[P]> {
+export function keyed<P extends Property>(src: Source, property: P, binding: Extract<Binding<PropertyMap[P]>, { kind: "keyframes" }>): Track<PropertyMap[P]> {
   const ctx: Context = { src, reads: new Map() };
-  return seal(keysLine(ctx, property, binding), property, ctx.reads);
+  return seal(keyframesLine(ctx, property, binding), property, ctx.reads);
 }
 
-export function compile<P extends Property>(src: Source, id: string, property: P): Track<Values[P]> {
-  const node = own(src.ir.nodes, id);
-  if (node === undefined) throw new Error(`unknown node ${id}`);
+export function compile<P extends Property>(src: Source, id: string, property: P): Track<PropertyMap[P]> {
+  const layer = own(src.ir.layers, id);
+  if (layer === undefined) throw new Error(`unknown layer ${id}`);
   const ctx: Context = { src, reads: new Map() };
-  const binding = own(src.ir.bindings, id)?.[property] as Binding<Values[P]> | undefined;
+  const binding = own(src.ir.bindings, id)?.[property] as Binding<PropertyMap[P]> | undefined;
   if (binding !== undefined) return seal(lineOf(ctx, property, binding), property, ctx.reads);
-  if (property === "size" && node.kind === "text") {
+  if (property === "size" && layer.kind === "text") {
     const content = own(src.ir.bindings, id)?.content;
     const line = content === undefined ? constant(defaults.content) : lineOf(ctx, "content", content);
-    return seal(textSize(line, node.fontSize) as Line<Values[P]>, property, ctx.reads);
+    return seal(textSize(line, layer) as Line<PropertyMap[P]>, property, ctx.reads);
   }
   return seal(constant(defaults[property]), property, ctx.reads);
 }

@@ -32,10 +32,10 @@ export const playground = (loaded: Loaded) => {
   const liveOf = (trace: Trace) => liveProofs(scene, proofs, trace);
   const choose = ($: Step, index: number | null): Component.Step<Model, Message, never, Act> => {
     const item = index === null ? undefined : proofs[index];
-    return withActions($, { selected: index ?? null, expanded: false, focused: item?.nodes ?? [], target: null }, actionsOf(item));
+    return withActions($, { selected: index ?? null, expanded: false, focused: item?.layers ?? [], target: null }, actionsOf(item));
   };
   const transportChanges = Stream.unwrap(
-    Effect.map(Transport, (transport) => Stream.map(transport.changes, ({ trace, playing }) => Message.Moved({ time: trace.time, playing, inputs: trace.inputs, events: trace.events }))),
+    Effect.map(Transport, (transport) => Stream.map(transport.changes, ({ trace, playing }) => Message.Moved({ time: trace.time, playing, params: trace.params, events: trace.events }))),
   );
   const frame = Stream.unwrap(
     Effect.map(Effect.all([Transport, Frames]), ([transport, frames]) =>
@@ -45,8 +45,8 @@ export const playground = (loaded: Loaded) => {
   return Html.component({ name: "Playground", model: Model, message: Message }).make({
     init: () => initial,
     update: {
-    Ticked: ($, { time }) => $.evolve({ time, live: liveOf({ time, inputs: $.model.inputs, events: $.model.events }) }),
-    Moved: ($, { time, playing, inputs, events }) => $.evolve({ time, playing, inputs, events, live: liveOf({ time, inputs, events }) }),
+    Ticked: ($, { time }) => $.evolve({ time, live: liveOf({ time, params: $.model.params, events: $.model.events }) }),
+    Moved: ($, { time, playing, params, events }) => $.evolve({ time, playing, params, events, live: liveOf({ time, params, events }) }),
     PressedToggle: ($) => $.run(Act.make({ action: { kind: $.model.playing ? "pause" : "resume" } })),
     PressedRestart: ($) =>
       $.run(Act.make({ action: { kind: "restart" } })).evolve({ selected: null, expanded: false, focused: [], target: null, restarts: $.model.restarts + 1 }),
@@ -68,9 +68,9 @@ export const playground = (loaded: Loaded) => {
     SelectedProof: ($, { index }) => choose($, index),
     HoveredProof: ($, { index }) => $.evolve({ hovered: index }),
     PointedNode: ($, { node }) => $.evolve({ pointed: node }),
-    PickedChoice: ($, { input, value }) => $.run(Act.make({ action: { kind: "choose", input, value } })).evolve({ openSelect: null, query: "" }),
+    PickedChoice: ($, { input, value }) => $.run(Act.make({ action: { kind: "choose", param: input, value } })).evolve({ openSelect: null, query: "" }),
     QueriedChoice: ($, { input, query }) => ($.model.openSelect === input ? $.evolve({ query }) : $.model),
-    SetRange: ($, { input, value }) => $.run(Act.make({ action: { kind: "set", input, value } })),
+    SetRange: ($, { input, value }) => $.run(Act.make({ action: { kind: "set", param: input, value } })),
     SelectOpened: ($, { input }) => $.evolve({ openSelect: input, query: "" }),
     SelectClosed: ($) => $.evolve({ openSelect: null, query: "" }),
     FocusedValue: ($, { target }) => $.evolve({ target, focused: target.kind === "property" ? [target.node] : [] }),

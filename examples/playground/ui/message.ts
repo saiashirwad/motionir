@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Event, Inputs, Property, Trace } from "../trace.ts";
+import { Event, Params, Property, Trace } from "../trace.ts";
 import { ProofFilter, Tab } from "../proofs.ts";
 
 export const Control = Schema.Literals(["button", "field"]);
@@ -14,7 +14,7 @@ export type ValueTarget = typeof ValueTarget.Type;
 
 export const Message = UiSchema.TaggedEnum({
   Ticked: { time: Schema.Finite },
-  Moved: { time: Schema.Finite, playing: Schema.Boolean, inputs: Inputs, events: Schema.Array(Event) },
+  Moved: { time: Schema.Finite, playing: Schema.Boolean, params: Params, events: Schema.Array(Event) },
   PressedToggle: {},
   PressedRestart: {},
   Scrubbed: { time: Schema.Finite },

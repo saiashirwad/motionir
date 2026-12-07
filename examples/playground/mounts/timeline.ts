@@ -2,12 +2,12 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import type { Scene } from "motionir";
 import { createTimeline, type TimelineMode } from "../timeline.ts";
-import { Event, Inputs, Property } from "../trace.ts";
+import { Event, Params, Property } from "../trace.ts";
 import { palette } from "./palette.ts";
 
 export const TimelineArgs = Schema.Struct({
   time: Schema.Finite,
-  inputs: Inputs,
+  params: Params,
   events: Schema.Array(Event),
   focused: Schema.Array(Schema.String),
   active: Schema.Boolean,
@@ -42,7 +42,7 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
           const { ruler, rows, scroller, spacer } = elementsOf(panel);
           const instance = createTimeline(ruler, rows, scene, mode, palette(), scroller.clientWidth, scroller.clientHeight);
           spacer.style.height = `${instance.height}px`;
-          let latest = { time: args.time, inputs: args.inputs, events: args.events };
+          let latest = { time: args.time, params: args.params, events: args.events };
           let width = scroller.clientWidth;
           let height = scroller.clientHeight;
           let restarts = args.restarts;
@@ -123,7 +123,7 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
           );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
-              latest = { time: next.time, inputs: next.inputs, events: next.events };
+              latest = { time: next.time, params: next.params, events: next.events };
               if (next.restarts !== restarts) {
                 restarts = next.restarts;
                 instance.reset();

@@ -19,7 +19,7 @@ export const asideView = (h: Html.H<Message>, model: Model, context: Context) =>
             events.length === 0
               ? h.li.class("empty").children("None yet")
               : events.toReversed().map((event) =>
-                  h.li.class("event").children(h.span.children(seconds(Math.max(0, event.at))), h.span.children(`${event.input} → ${event.value}`)),
+                  h.li.class("event").children(h.span.children(seconds(Math.max(0, event.at))), h.span.children(`${event.param} → ${event.value}`)),
                 ),
           ),
         model.events,

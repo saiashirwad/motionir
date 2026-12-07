@@ -81,7 +81,7 @@ const action = (h: H, label: string, message: Message, node: string | null) =>
 
 const inputAction = (h: H, context: Context, id: string, value: string | number) => {
   const shown = typeof value === "number" ? Number(value.toFixed(3)) : value;
-  const found = context.scene.ir.inputs[id];
+  const found = context.scene.ir.params[id];
   return action(
     h,
     `${id} = ${shown}`,
@@ -106,18 +106,18 @@ const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Co
   if (item.status === "unknown") return [...field(h, "Status", h.span.class("value").children("Unknown")), ...head];
   const found = item.counterexample;
   if (found === undefined) return head;
-  const settled = Object.entries(found.trace.inputs);
+  const settled = Object.entries(found.trace.params);
   const fields: ReadonlyArray<Content>[] = [
     head,
     field(
       h,
       "Fails",
       ...found.during.map((interval) =>
-        action(h, span(interval), Message.Replayed({ trace: { time: interval.from + (interval.to - interval.from) / 2, inputs: found.trace.inputs, events: found.trace.events } }), null),
+        action(h, span(interval), Message.Replayed({ trace: { time: interval.from + (interval.to - interval.from) / 2, params: found.trace.params, events: found.trace.events } }), null),
       ),
     ),
   ];
-  if (settled.length > 0) fields.push(field(h, "Inputs", ...settled.map(([id, value]) => inputAction(h, context, id, value))));
+  if (settled.length > 0) fields.push(field(h, "Params", ...settled.map(([id, value]) => inputAction(h, context, id, value))));
   if (found.trace.events.length > 0) {
     fields.push(
       field(
@@ -126,8 +126,8 @@ const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Co
         ...found.trace.events.map((event) =>
           action(
             h,
-            `${event.input} = ${event.value} at ${seconds(event.at)}`,
-            event.kind === "choose" ? Message.PickedChoice({ input: event.input, value: event.value }) : Message.SetRange({ input: event.input, value: event.value }),
+            `${event.param} = ${event.value} at ${seconds(event.at)}`,
+            event.kind === "choose" ? Message.PickedChoice({ input: event.param, value: event.value }) : Message.SetRange({ input: event.param, value: event.value }),
             null,
           ),
         ),
@@ -140,9 +140,9 @@ const detailFields = (h: H, item: ProofItem, context: Context): ReadonlyArray<Co
 
 const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
   const limit = 8;
-  const shown = model.expanded ? item.nodes : item.nodes.slice(0, limit);
+  const shown = model.expanded ? item.layers : item.layers.slice(0, limit);
   const nodes = shown.map((node) => action(h, node, Message.FocusedNode({ node }), node));
-  if (!model.expanded && item.nodes.length > limit) nodes.push(focusButton(h).class("value", "more").on("click", Message.ExpandedNodes()).children(`+${item.nodes.length - limit} more`));
+  if (!model.expanded && item.layers.length > limit) nodes.push(focusButton(h).class("value", "more").on("click", Message.ExpandedNodes()).children(`+${item.layers.length - limit} more`));
   const buttons: ReadonlyArray<Content> =
     item.status === "fail" && item.counterexample !== undefined
       ? [focusButton(h).class("primary").on("click", Message.Replayed({ trace: item.counterexample.trace })).children("Replay")]
@@ -160,7 +160,7 @@ const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
           .children(close(h)),
       ),
     ),
-    h.dl.children(...detailFields(h, item, context), ...(item.nodes.length > 0 ? field(h, "Nodes", ...nodes) : [])),
+    h.dl.children(...detailFields(h, item, context), ...(item.layers.length > 0 ? field(h, "Layers", ...nodes) : [])),
   );
 };
 

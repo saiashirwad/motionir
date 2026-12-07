@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ChoiceRef, NodeRef } from "motionir";
+import type { ChoiceRef, LayerRef } from "motionir";
 import * as P from "motionir/expr";
 import { expr as E } from "./support/internal.ts";
 
@@ -21,8 +21,8 @@ export type Checks = [
   Expect<Equal<Fits<P.Bool, Parameters<typeof P.delay>[1]>, false>>,
   Expect<Equal<Fits<P.Num, Parameters<typeof P.and>[0]>, false>>,
   Expect<Equal<Fits<P.Num, Parameters<P.Bool["implies"]>[0]>, false>>,
-  Expect<Equal<Fits<NodeRef<"rect">, Parameters<typeof P.chars>[0]>, false>>,
-  Expect<Equal<Fits<NodeRef<"text">, Parameters<typeof P.chars>[0]>, true>>,
+  Expect<Equal<Fits<LayerRef<"rect">, Parameters<typeof P.chars>[0]>, false>>,
+  Expect<Equal<Fits<LayerRef<"text">, Parameters<typeof P.chars>[0]>, true>>,
   Expect<Equal<Fits<"offset.z", Parameters<typeof P.prop>[1]>, false>>,
   Expect<Equal<Fits<"fill.a", Parameters<typeof P.prop>[1]>, true>>,
   Expect<Equal<Fits<"done", Parameters<typeof P.is<"bag" | "paying">>[1]>, false>>,
@@ -31,16 +31,16 @@ export type Checks = [
 ];
 
 test("builders produce the documented shapes", () => {
-  const box = { ref: "node", id: "card", kind: "rect" } as const;
-  expect(P.left(box).ge(4)).toMatchObject({ kind: "ge", a: { kind: "edge", node: "card", side: "left" }, b: { kind: "lit", value: 4 }, slack: 1e-6 });
-  expect(P.width("card")).toMatchObject({ kind: "sub", a: { kind: "edge", node: "card", side: "right" }, b: { kind: "edge", node: "card", side: "left" } });
+  const box = { ref: "layer", id: "card", kind: "rect" } as const;
+  expect(P.left(box).ge(4)).toMatchObject({ kind: "ge", a: { kind: "edge", layer: "card", side: "left" }, b: { kind: "lit", value: 4 }, slack: 1e-6 });
+  expect(P.width("card")).toMatchObject({ kind: "sub", a: { kind: "edge", layer: "card", side: "right" }, b: { kind: "edge", layer: "card", side: "left" } });
   expect(P.shown("a").iff(P.is("screen", "paying"))).toEqual(
     E.and(E.or(E.not(E.shown("a")), E.is("screen", "paying")), E.or(E.not(E.is("screen", "paying")), E.shown("a"))),
   );
   expect(P.delay(0.5, 3)).toMatchObject({ kind: "delay", by: 0.5, of: { kind: "lit", value: 3 } });
   expect(P.is("screen", "bag").implies(P.inside("a", "b"))).toMatchObject({
     kind: "ruleImplies",
-    when: { kind: "is", input: "screen", values: ["bag"] },
-    then: { kind: "inside", node: "a", container: "b" },
+    when: { kind: "is", param: "screen", values: ["bag"] },
+    then: { kind: "inside", layer: "a", container: "b" },
   });
 });

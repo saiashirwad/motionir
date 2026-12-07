@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, time, type Scene, type SceneLike } from "motionir";
+import { easing, hex, keyframes, linear, scene, time, type Scene, type SceneLike } from "motionir";
 import { and, apart, inside, is, legible, not, onStage, or, readableSize, shown, speedLimit, width, within, type Predicate } from "motionir/expr";
 import { check, prove, type Outcome } from "motionir/prove";
 import { intervals } from "motionir/query";
@@ -26,7 +26,7 @@ const white = hex("#ffffff");
 const crossing = (end: number) =>
   scene({ size: [400, 200], duration: 2 }, (s) => {
     const a = s.rect("a", { size: [100, 100], offset: [0, 100] });
-    const b = s.rect("b", { size: [100, 100], offset: keys(time, [0, [300, 100]], [2, [end, 100]]) });
+    const b = s.rect("b", { size: [100, 100], offset: keyframes(time, [0, [300, 100]], [2, [end, 100]]) });
     return { a, b };
   });
 
@@ -42,7 +42,7 @@ describe("apart", () => {
     const found = failure(target, apart(target.refs.a, target.refs.b));
     expect(found.kind).toBe("apart");
     expect(found.message).toContain("a overlaps b");
-    expect(found.nodes).toEqual(["a", "b"]);
+    expect(found.layers).toEqual(["a", "b"]);
     const during = found.counterexample!.during[0]!;
     near(during.from, 2 * (200 / 300));
     near(during.to, 2);
@@ -62,7 +62,7 @@ describe("apart", () => {
     });
     const { a, b, c } = target.refs;
     const found = failure(target, apart(a, b, c));
-    expect(found.nodes).toEqual(["a", "c"]);
+    expect(found.layers).toEqual(["a", "c"]);
     expect(found.counterexample!.during).toEqual([{ from: 0, to: 0 }]);
     passes(target, apart(a, b));
   });
@@ -71,13 +71,13 @@ describe("apart", () => {
 describe("inside and onStage", () => {
   const drifting = scene({ size: [200, 200], duration: 2 }, (s) => {
     const box = s.rect("box", { size: [200, 200], offset: [100, 100] });
-    const chip = s.rect("chip", { size: [40, 40], offset: keys(time, [0, [100, 100]], [2, [250, 100]]) });
+    const chip = s.rect("chip", { size: [40, 40], offset: keyframes(time, [0, [100, 100]], [2, [250, 100]]) });
     return { box, chip };
   });
 
-  test("inside fails once the node leaves its container", () => {
+  test("inside fails once the layer leaves its container", () => {
     const found = failure(drifting, inside(drifting.refs.chip, drifting.refs.box));
-    expect(found.nodes).toEqual(["chip", "box"]);
+    expect(found.layers).toEqual(["chip", "box"]);
     near(found.counterexample!.during[0]!.from, (2 * 80) / 150);
     near(found.counterexample!.during[0]!.to, 2);
   });
@@ -116,8 +116,8 @@ describe("inside and onStage", () => {
 
 describe("within", () => {
   const spin = scene({ size: [600, 600], duration: 2 }, (s) => {
-    const spinner = s.ellipse("spinner", { size: [10, 10], rotate: keys(time, [0, 0], [2, 400]) });
-    const card = s.rect("card", { size: [10, 10], offset: keys(time, [0, [0, 0]], [2, [500, 100]]) });
+    const spinner = s.ellipse("spinner", { size: [10, 10], rotate: keyframes(time, [0, 0], [2, 400]) });
+    const card = s.rect("card", { size: [10, 10], offset: keyframes(time, [0, [0, 0]], [2, [500, 100]]) });
     return { spinner, card };
   });
 
@@ -147,7 +147,7 @@ describe("legible", () => {
     passes(plain(black), legible());
     const found = failure(plain(hex("#eeeeee")), legible());
     expect(found.message).toContain("label");
-    expect(found.nodes).toEqual(["label", "bg"]);
+    expect(found.layers).toEqual(["label", "bg"]);
     const data = found.data as { text: string; background: ReadonlyArray<string>; contrast: number; foreground: unknown; backdrop: unknown };
     expect(data.text).toBe("label");
     expect(data.background).toEqual(["bg"]);
@@ -160,7 +160,7 @@ describe("legible", () => {
     const target = plain(hex("#767676"));
     passes(target, legible());
     failure(target, legible({ minContrast: 7 }));
-    passes(target, legible({ background: "bg", nodes: ["label"] }));
+    passes(target, legible({ background: "bg", layers: ["label"] }));
   });
 
   test("an unrelated rect that does not contain the text is ignored", () => {
@@ -174,7 +174,7 @@ describe("legible", () => {
   test("track-animated colors are evaluated per frame", () => {
     const target = scene({ size: [200, 100], duration: 2 }, (s) => {
       s.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
-      s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: keys(time, [0, black], [2, hex("#f0f0f0")]) });
+      s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: keyframes(time, [0, black], [2, hex("#f0f0f0")]) });
     });
     const found = failure(target, legible());
     expect(found.counterexample!.during[0]!.from).toBeGreaterThan(0.9);
@@ -184,7 +184,7 @@ describe("legible", () => {
   test("fails only while partially faded, ignoring invisible text", () => {
     const target = scene({ size: [200, 100], duration: 1 }, (s) => {
       s.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
-      s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black, opacity: keys(time, [0, 0], [1, 1]) });
+      s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black, opacity: keyframes(time, [0, 0], [1, 1]) });
     });
     const found = failure(target, legible());
     const during = found.counterexample!.during;
@@ -196,19 +196,19 @@ describe("legible", () => {
 
   test("a card and its text fading together as a group pass", () => {
     const target = scene({ size: [200, 100], duration: 1 }, (s) => {
-      s.group("g", { opacity: keys(time, [0, 0], [1, 1]) }, (g) => {
+      s.group("g", { opacity: keyframes(time, [0, 0], [1, 1]) }, (g) => {
         g.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
         g.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black });
       });
     });
     passes(target, legible());
-    passes(target, legible({ background: "g/bg", nodes: ["g/label"] }));
+    passes(target, legible({ background: "g/bg", layers: ["g/label"] }));
   });
 
   test("text fading alone over a dark card fails while partly faded", () => {
     const target = scene({ size: [200, 100], duration: 1 }, (s) => {
       s.rect("bg", { size: [200, 100], offset: [100, 50], fill: black });
-      s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: white, opacity: keys(time, [0, 0], [1, 1]) });
+      s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: white, opacity: keyframes(time, [0, 0], [1, 1]) });
     });
     const found = failure(target, legible());
     const during = found.counterexample!.during;
@@ -235,15 +235,53 @@ describe("legible", () => {
       s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: theme.match({ light: black, dark: white }) });
     });
     const found = failure(target, legible());
-    expect(found.counterexample!.trace.inputs).toEqual({ theme: "dark", mode: "light" });
+    expect(found.counterexample!.trace.params).toEqual({ theme: "dark", mode: "light" });
     expect(found.counterexample!.trace.events).toEqual([]);
     expect((found.data as { contrast: number }).contrast).toBeCloseTo(1, 5);
+  });
+
+  test("gradient backgrounds prove high-contrast stops and catch low-contrast stops", () => {
+    const high = scene({ size: [200, 100] }, (s) => {
+      const bg = s.rect("bg", { size: [200, 100], offset: [100, 50], fill: linear([0, 0], [1, 0], [[0, "#111111"], [1, "#1e3a8a"]]) });
+      const label = s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: "#ffffff" });
+      return { bg, label };
+    });
+    passes(high, legible({ layers: [high.refs.label], background: high.refs.bg }));
+    const weak = scene({ size: [200, 100] }, (s) => {
+      const bg = s.rect("bg", { size: [200, 100], offset: [100, 50], fill: linear([0, 0], [1, 0], [[0, "#111111"], [1, "#eeeeee"]]) });
+      const label = s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: "#ffffff" });
+      return { bg, label };
+    });
+    const found = failure(weak, legible({ layers: [weak.refs.label], background: weak.refs.bg }));
+    expect((found.data as { contrast: number }).contrast).toBeLessThan(2);
+  });
+
+  test("clip layers keep clipped children inside and on stage", () => {
+    const clipped = scene({ size: [200, 100], duration: 1 }, (s) => {
+      const frame = s.rect("frame", { size: [100, 60], offset: [100, 50] });
+      const win = s.clip("win", { shape: "rect", size: [80, 40], offset: [100, 50] }, (g) => {
+        const ticker = g.rect("ticker", { size: [300, 20], offset: keyframes(time, [0, [-100, 0]], [1, [100, 0]]) });
+        return { ticker };
+      });
+      return { frame, win };
+    });
+    passes(clipped, inside(clipped.refs.win.ticker, clipped.refs.frame));
+    passes(clipped, onStage(clipped.refs.win.ticker));
+  });
+
+  test("baked custom text metrics govern inside proofs", () => {
+    const narrow = scene({ size: [200, 100], measureText: (text) => [text.length * 30, 20] }, (s) => {
+      const card = s.rect("card", { size: [100, 40], offset: [100, 50] });
+      const title = s.text("title", { content: "Wide", fontSize: 14, offset: [100, 50] });
+      return { card, title };
+    });
+    failure(narrow, inside(narrow.refs.title, narrow.refs.card));
   });
 });
 
 describe("readableSize", () => {
   const shrinking = scene({ size: [200, 100], duration: 2 }, (s) => {
-    s.group("g", { scale: keys(time, [0, [1, 1]], [2, [0.5, 0.5]]) }, (g) => {
+    s.group("g", { scale: keyframes(time, [0, [1, 1]], [2, [0.5, 0.5]]) }, (g) => {
       g.text("t", { content: "Hi", fontSize: 20 });
     });
   });
@@ -251,7 +289,7 @@ describe("readableSize", () => {
   test("fails once the rendered size drops under the minimum", () => {
     const found = failure(shrinking, readableSize());
     near(found.counterexample!.during[0]!.from, 1.6);
-    expect(found.nodes).toEqual(["g/t"]);
+    expect(found.layers).toEqual(["g/t"]);
     expect(found.message).toContain("12px");
   });
 
@@ -263,7 +301,7 @@ describe("readableSize", () => {
 
 describe("speedLimit", () => {
   const sprint = scene({ size: [400, 100], duration: 2 }, (s) => {
-    const dot = s.ellipse("dot", { size: [10, 10], offset: keys(time, [0, [0, 50]], [1, [300, 50]]) });
+    const dot = s.ellipse("dot", { size: [10, 10], offset: keyframes(time, [0, [0, 50]], [1, [300, 50]]) });
     return { dot };
   });
 
@@ -277,7 +315,7 @@ describe("speedLimit", () => {
 
   test("the window is configurable and a jump fails for the whole window", () => {
     const hop = scene({ size: [400, 100], duration: 2 }, (s) => {
-      s.ellipse("dot", { size: [10, 10], offset: keys(time, [0, [0, 50], easing.step], [1, [100, 50]]) });
+      s.ellipse("dot", { size: [10, 10], offset: keyframes(time, [0, [0, 50], easing.step], [1, [100, 50]]) });
     });
     const found = failure(hop, speedLimit("dot", { max: 1000, over: 0.05 }));
     near(found.counterexample!.during[0]!.from, 1, 1e-6);
@@ -303,8 +341,8 @@ describe("predicates and composed rules", () => {
     passes(toggled, or(is(mode, "a"), shown(n)));
     const found = failure(toggled, or(is(mode, "a"), not(shown(n))));
     expect(found.message).toBe("condition is false");
-    expect(found.nodes).toEqual(["n"]);
-    expect(found.counterexample!.trace.inputs).toEqual({ mode: "b" });
+    expect(found.layers).toEqual(["n"]);
+    expect(found.counterexample!.trace.params).toEqual({ mode: "b" });
   });
 
   test("rules compose with implies and keep rich failure messages", () => {
@@ -312,7 +350,7 @@ describe("predicates and composed rules", () => {
     passes(toggled, is(mode, "a").implies(inside(n, box)));
     const found = failure(toggled, is(mode, "b").implies(inside(n, box)));
     expect(found.message).toContain("n sticks out of box");
-    expect(found.counterexample!.trace.inputs).toEqual({ mode: "b" });
+    expect(found.counterexample!.trace.params).toEqual({ mode: "b" });
   });
 });
 
@@ -327,8 +365,8 @@ describe("transitions", () => {
   test("a crossing that exists only while the transition is in flight", () => {
     const found = failure(sliding, apart(sliding.refs.a, sliding.refs.b));
     const { trace, during } = found.counterexample!;
-    expect(trace.inputs).toEqual({ pos: "left" });
-    expect(trace.events).toMatchObject([{ kind: "choose", input: "pos", value: "right" }]);
+    expect(trace.params).toEqual({ pos: "left" });
+    expect(trace.events).toMatchObject([{ kind: "choose", param: "pos", value: "right" }]);
     const start = trace.events[0]!.at;
     near(during[0]!.from, start + 0.3);
     near(during[0]!.to, start + 0.7);
@@ -350,12 +388,12 @@ describe("transitions", () => {
 describe("dependencies", () => {
   const wide = scene({ size: [100, 100], duration: 1 }, (s) => {
     const big = s.choice("big", Array.from({ length: 50 }, (_, i) => `v${i}`), { transition: 0.5 });
-    const quiet = s.rect("quiet", { size: [10, 10], offset: keys(time, [0, [0, 0]], [1, [50, 0]]) });
+    const quiet = s.rect("quiet", { size: [10, 10], offset: keyframes(time, [0, [0, 0]], [1, [50, 0]]) });
     const loud = s.rect("loud", { size: big.match({ v1: [20, 20] }, { default: [10, 10] }) });
     return { quiet, loud };
   });
 
-  const explored = (target: Scene, holds: expr.Bool) => scenarios(target.ir, new Set(expr.reads(target.ir, holds).inputs)).length;
+  const explored = (target: Scene, holds: expr.Bool) => scenarios(target.ir, new Set(expr.reads(target.ir, holds).params)).length;
 
   test("a node unaffected by a choice explores a single scenario", () => {
     const holds = shown(wide.refs.quiet);
@@ -379,7 +417,7 @@ describe("dependencies", () => {
     });
     const { n, m, gate, deep } = target.refs;
     const found = failure(target, not(and(is(gate, "open"), is(deep, "y"), shown(n), not(shown(m)))));
-    expect(found.counterexample!.trace.inputs).toEqual({ gate: "open", deep: "y" });
+    expect(found.counterexample!.trace.params).toEqual({ gate: "open", deep: "y" });
   });
 });
 
@@ -396,7 +434,7 @@ describe("reports", () => {
   test("checks preserve order and warnings do not flip ok", () => {
     const target = scene({ size: [400, 200], duration: 2 }, (s) => {
       const a = s.rect("a", { size: [100, 100], offset: [100, 100] });
-      const b = s.rect("b", { size: [100, 100], offset: keys(time, [0, [300, 100]], [2, [100, 100]]) });
+      const b = s.rect("b", { size: [100, 100], offset: keyframes(time, [0, [300, 100]], [2, [100, 100]]) });
       return { a, b };
     });
     const warn = check("never touch", apart(target.refs.a, target.refs.b), { severity: "warning" });
@@ -428,9 +466,9 @@ describe("performance", () => {
     s.rect("bg", { size: [800, 600], offset: [400, 300], fill: theme.match({ light: white, dark: hex("#111111") }) });
     const cards = Array.from({ length: 12 }, (_, i) =>
       s.group(`card${i}`, { offset: [60 + (i % 4) * 190, 80 + Math.floor(i / 4) * 150], visible: dense.is("yes", "no") }, (g) => {
-        g.rect("face", { size: [100, 50], fill: theme.match({ light: hex("#f4f4f5"), dark: hex("#27272a") }), opacity: keys(intro, [0, 0], [1, 1]) });
+        g.rect("face", { size: [100, 50], fill: theme.match({ light: hex("#f4f4f5"), dark: hex("#27272a") }), opacity: keyframes(intro, [0, 0], [1, 1]) });
         g.text("title", { content: screen.match({ a: "Alpha", b: "Beta" }, { default: "Other" }), fontSize: 14, fill: theme.match({ light: black, dark: white }) });
-        g.rect("bar", { size: keys(level, [0, [0, 4]], [10, [90, 4]]), offset: [0, 20], fill: hex("#3b82f6") });
+        g.rect("bar", { size: keyframes(level, [0, [0, 4]], [10, [90, 4]]), offset: [0, 20], fill: hex("#3b82f6") });
       }),
     );
     return { cards };
@@ -446,8 +484,8 @@ describe("performance", () => {
     check("shown", shown("card0")),
   ];
 
-  test("a ~40 node scene proves well under two seconds", () => {
-    expect(Object.keys(big.ir.nodes).length).toBeGreaterThan(40);
+  test("a ~40 layer scene proves well under two seconds", () => {
+    expect(Object.keys(big.ir.layers).length).toBeGreaterThan(40);
     const started = performance.now();
     const report = prove(big, bigChecks);
     const elapsed = performance.now() - started;

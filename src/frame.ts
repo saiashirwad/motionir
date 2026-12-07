@@ -1,9 +1,9 @@
 import { own } from "./evaluate.ts";
-import type { Property, SceneIR, Values, Vec } from "./ir.ts";
+import type { Property, PropertyMap, SceneIR, Vec } from "./ir.ts";
 import type { Timeline } from "./motion.ts";
-import { apply, centered, covers, hull, intersects, invert, local, multiply, transform, union } from "./space.ts";
-import { parentsOf } from "./tree.ts";
-import type { Box, FrameBase, Matrix, NodeState } from "./types.ts";
+import { apply, centered, covers, coversEllipse, coversRoundedRect, intersect, intersects, invert, local, multiply, pathBounds, transform, union } from "./space.ts";
+import { clipsOf, isContainer, parentsOf } from "./tree.ts";
+import type { Box, FrameBase, LayerState, Matrix } from "./types.ts";
 
 const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
 
@@ -23,7 +23,7 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
   const alphas = new Map<string, number>();
   const shown = new Map<string, boolean>();
   const boxes = new Map<string, Box | undefined>();
-  const states = new Map<string, NodeState>();
+  const states = new Map<string, LayerState>();
 
   const cached = <K, V>(store: Map<K, V>, key: K, make: () => V): V => {
     if (store.has(key)) return store.get(key) as V;
@@ -32,14 +32,14 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
     return made;
   };
 
-  const nodeOf = (id: string) => {
-    const node = own(ir.nodes, id);
-    if (node === undefined) throw new Error(`unknown node ${id}`);
-    return node;
+  const layerOf = (id: string) => {
+    const layer = own(ir.layers, id);
+    if (layer === undefined) throw new Error(`unknown layer ${id}`);
+    return layer;
   };
 
-  const value = <P extends Property>(id: string, property: P): Values[P] => {
-    nodeOf(id);
+  const value = <P extends Property>(id: string, property: P): PropertyMap[P] => {
+    layerOf(id);
     return timeline.track(id, property).at(t);
   };
 
@@ -64,13 +64,25 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
       return value(id, "visible") && opacityOf(id) > 0 && (parent === undefined || visibleOf(parent));
     });
 
+  const localAperture = (id: string): Box | undefined => {
+    const layer = layerOf(id);
+    if (layer.kind !== "clip") return undefined;
+    return layer.shape.kind === "path" ? pathBounds(layer.shape.segments) : centered(value(id, "size"));
+  };
+
+  const apertureWorld = (id: string): Box | undefined => {
+    const box = localAperture(id);
+    return box === undefined ? undefined : transform(worldOf(id), box);
+  };
+
   const localBox = (id: string): Box | undefined => {
-    const node = nodeOf(id);
-    switch (node.kind) {
+    const layer = layerOf(id);
+    switch (layer.kind) {
       case "group":
+      case "clip":
         return undefined;
       case "path":
-        return hull(node.points);
+        return pathBounds(layer.segments);
       default:
         return centered(value(id, "size"));
     }
@@ -78,25 +90,49 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
 
   const boundsOf = (id: string): Box | undefined =>
     cached(boxes, id, () => {
-      const node = nodeOf(id);
-      if (node.kind === "group") {
+      const layer = layerOf(id);
+      if (isContainer(layer)) {
         return union(
-          node.children
+          layer.children
             .filter(visibleOf)
             .map(boundsOf)
             .filter((box): box is Box => box !== undefined),
         );
       }
       const box = localBox(id);
-      return box === undefined ? undefined : transform(worldOf(id), box);
+      if (box === undefined) return undefined;
+      let current: Box | undefined = transform(worldOf(id), box);
+      for (const ancestor of clipsOf(ir, id)) {
+        const aperture = apertureWorld(ancestor);
+        if (aperture === undefined) return undefined;
+        current = intersect(current, aperture);
+        if (current === undefined) return undefined;
+      }
+      return current;
     });
 
-  const state = (id: string): NodeState =>
+  const insideClip = (clipId: string, point: Vec): boolean => {
+    const layer = layerOf(clipId);
+    if (layer.kind !== "clip") return true;
+    const localPoint = apply(invert(worldOf(clipId)), point);
+    switch (layer.shape.kind) {
+      case "rect":
+        return coversRoundedRect(value(clipId, "size"), value(clipId, "radius"), localPoint);
+      case "ellipse":
+        return coversEllipse(value(clipId, "size"), localPoint);
+      case "path": {
+        const box = pathBounds(layer.shape.segments);
+        return box !== undefined && covers(box, localPoint);
+      }
+    }
+  };
+
+  const state = (id: string): LayerState =>
     cached(states, id, () => {
-      const node = nodeOf(id);
+      const layer = layerOf(id);
       return {
         id,
-        kind: node.kind,
+        kind: layer.kind,
         local: localOf(id),
         world: worldOf(id),
         bounds: boundsOf(id),
@@ -107,18 +143,18 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
         fill: value(id, "fill"),
         radius: value(id, "radius"),
         stroke: { width: value(id, "strokeWidth"), color: value(id, "strokeColor") },
-        content: node.kind === "text" ? value(id, "content") : undefined,
+        content: layer.kind === "text" ? value(id, "content") : undefined,
       };
     });
 
   const leaves = (id: string): ReadonlyArray<string> => {
-    const node = nodeOf(id);
-    return node.kind === "group" ? node.children.flatMap(leaves) : [id];
+    const layer = layerOf(id);
+    return isContainer(layer) ? layer.children.flatMap(leaves) : [id];
   };
 
-  const input = (like: { readonly id: string } | string): string | number => {
+  const param = (like: { readonly id: string } | string): string | number => {
     const id = idOf(like);
-    return timeline.input(id, t);
+    return timeline.param(id, t);
   };
 
   const clock = (like: { readonly id: string } | string): number => {
@@ -138,20 +174,21 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
       .find((id) => {
         if (!visibleOf(id)) return false;
         const box = localBox(id);
-        return box !== undefined && covers(box, apply(invert(worldOf(id)), point));
+        if (box === undefined || !covers(box, apply(invert(worldOf(id)), point))) return false;
+        return clipsOf(ir, id).every((ancestor) => insideClip(ancestor, point));
       });
 
   const frame: FrameBase = {
     scene: ir,
     time: t,
     trace,
-    node: (id) => state(idOf(id)),
+    layer: (id) => state(idOf(id)),
     bounds: (id) => boundsOf(idOf(id)),
     opacity: (id) => opacityOf(idOf(id)),
     visible: (id) => visibleOf(idOf(id)),
     value: (id, property) => value(idOf(id), property),
     clock,
-    input: input as FrameBase["input"],
+    param: param as FrameBase["param"],
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
   };

@@ -380,7 +380,7 @@
     "phone/bag/title": {
       "file": "examples/checkout.ts",
       "line": 52,
-      "column": 26
+      "column": 27
     },
     "phone/bag/item0": {
       "file": "examples/checkout.ts",
@@ -480,12 +480,12 @@
     "phone/bag/total-label": {
       "file": "examples/checkout.ts",
       "line": 52,
-      "column": 26
+      "column": 27
     },
     "phone/bag/total": {
       "file": "examples/checkout.ts",
       "line": 52,
-      "column": 26
+      "column": 27
     },
     "phone/pay": {
       "file": "examples/checkout.ts",
@@ -786,242 +786,242 @@
   "deploy": {
     "intro": {
       "file": "examples/deploy.ts",
-      "line": 32,
+      "line": 26,
       "column": 19
     },
     "progress": {
       "file": "examples/deploy.ts",
-      "line": 33,
+      "line": 27,
       "column": 22
     },
     "toast-in": {
       "file": "examples/deploy.ts",
-      "line": 34,
+      "line": 28,
       "column": 21
     },
     "reveal/0": {
       "file": "examples/deploy.ts",
-      "line": 35,
+      "line": 29,
       "column": 20
     },
     "reveal/1": {
       "file": "examples/deploy.ts",
-      "line": 35,
+      "line": 29,
       "column": 20
     },
     "reveal/2": {
       "file": "examples/deploy.ts",
-      "line": 35,
+      "line": 29,
       "column": 20
     },
     "reveal/3": {
       "file": "examples/deploy.ts",
-      "line": 35,
+      "line": 29,
       "column": 20
     },
     "spin": {
       "file": "examples/deploy.ts",
-      "line": 36,
+      "line": 30,
       "column": 18
     },
     "outcome": {
       "file": "examples/deploy.ts",
-      "line": 37,
+      "line": 31,
       "column": 21
     },
     "env": {
       "file": "examples/deploy.ts",
-      "line": 38,
+      "line": 32,
       "column": 17
     },
     "zoom": {
       "file": "examples/deploy.ts",
-      "line": 39,
+      "line": 33,
       "column": 18
     },
     "backdrop": {
       "file": "examples/deploy.ts",
-      "line": 41,
+      "line": 35,
       "column": 22
     },
     "title": {
       "file": "examples/deploy.ts",
-      "line": 42,
+      "line": 36,
       "column": 19
     },
     "chip": {
       "file": "examples/deploy.ts",
-      "line": 44,
+      "line": 38,
       "column": 18
     },
     "chip/bg": {
       "file": "examples/deploy.ts",
-      "line": 45,
+      "line": 39,
       "column": 18
     },
     "chip/label": {
       "file": "examples/deploy.ts",
-      "line": 46,
+      "line": 40,
       "column": 21
     },
     "pipeline": {
       "file": "examples/deploy.ts",
-      "line": 55,
+      "line": 49,
       "column": 22
     },
     "pipeline/rail": {
       "file": "examples/deploy.ts",
-      "line": 59,
+      "line": 53,
       "column": 9
     },
     "pipeline/bar": {
       "file": "examples/deploy.ts",
-      "line": 60,
+      "line": 54,
       "column": 21
     },
     "pipeline/step0": {
       "file": "examples/deploy.ts",
-      "line": 66,
+      "line": 60,
       "column": 27
     },
     "pipeline/step0/dot": {
       "file": "examples/deploy.ts",
-      "line": 71,
+      "line": 65,
       "column": 25
     },
     "pipeline/step0/spinner": {
       "file": "examples/deploy.ts",
-      "line": 83,
+      "line": 77,
       "column": 29
     },
     "pipeline/step0/label": {
       "file": "examples/deploy.ts",
-      "line": 89,
+      "line": 83,
       "column": 27
     },
     "pipeline/step1": {
       "file": "examples/deploy.ts",
-      "line": 66,
+      "line": 60,
       "column": 27
     },
     "pipeline/step1/dot": {
       "file": "examples/deploy.ts",
-      "line": 71,
+      "line": 65,
       "column": 25
     },
     "pipeline/step1/spinner": {
       "file": "examples/deploy.ts",
-      "line": 83,
+      "line": 77,
       "column": 29
     },
     "pipeline/step1/label": {
       "file": "examples/deploy.ts",
-      "line": 89,
+      "line": 83,
       "column": 27
     },
     "pipeline/step2": {
       "file": "examples/deploy.ts",
-      "line": 66,
+      "line": 60,
       "column": 27
     },
     "pipeline/step2/dot": {
       "file": "examples/deploy.ts",
-      "line": 71,
+      "line": 65,
       "column": 25
     },
     "pipeline/step2/spinner": {
       "file": "examples/deploy.ts",
-      "line": 83,
+      "line": 77,
       "column": 29
     },
     "pipeline/step2/label": {
       "file": "examples/deploy.ts",
-      "line": 89,
+      "line": 83,
       "column": 27
     },
     "pipeline/step3": {
       "file": "examples/deploy.ts",
-      "line": 66,
+      "line": 60,
       "column": 27
     },
     "pipeline/step3/dot": {
       "file": "examples/deploy.ts",
-      "line": 71,
+      "line": 65,
       "column": 25
     },
     "pipeline/step3/spinner": {
       "file": "examples/deploy.ts",
-      "line": 83,
+      "line": 77,
       "column": 29
     },
     "pipeline/step3/label": {
       "file": "examples/deploy.ts",
-      "line": 89,
+      "line": 83,
       "column": 27
     },
     "pipeline/banner": {
       "file": "examples/deploy.ts",
-      "line": 94,
+      "line": 88,
       "column": 24
     },
     "pipeline/banner/bg": {
       "file": "examples/deploy.ts",
-      "line": 98,
+      "line": 92,
       "column": 24
     },
     "pipeline/banner/text": {
       "file": "examples/deploy.ts",
-      "line": 99,
+      "line": 93,
       "column": 26
     },
     "preview": {
       "file": "examples/deploy.ts",
-      "line": 107,
+      "line": 101,
       "column": 21
     },
     "preview/screenshot": {
       "file": "examples/deploy.ts",
-      "line": 108,
+      "line": 102,
       "column": 7
     },
     "preview/frame": {
       "file": "examples/deploy.ts",
-      "line": 109,
+      "line": 103,
       "column": 7
     },
     "preview/badge": {
       "file": "examples/deploy.ts",
-      "line": 110,
+      "line": 104,
       "column": 21
     },
     "preview/badge/bg": {
       "file": "examples/deploy.ts",
-      "line": 114,
+      "line": 108,
       "column": 22
     },
     "preview/badge/text": {
       "file": "examples/deploy.ts",
-      "line": 115,
+      "line": 109,
       "column": 24
     },
     "logs": {
       "file": "examples/deploy.ts",
-      "line": 122,
+      "line": 116,
       "column": 18
     },
     "toast": {
       "file": "examples/deploy.ts",
-      "line": 124,
+      "line": 118,
       "column": 19
     },
     "toast/bg": {
       "file": "examples/deploy.ts",
-      "line": 128,
+      "line": 122,
       "column": 20
     },
     "toast/text": {
       "file": "examples/deploy.ts",
-      "line": 129,
+      "line": 123,
       "column": 22
     }
   }

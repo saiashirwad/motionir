@@ -10,7 +10,7 @@ export const fit = ([w, h]: Vec, main: Size) => {
   return { width: Math.floor(w * ratio), height: Math.floor(h * ratio) };
 };
 
-export const traceOf = (model: Model): Trace => ({ time: model.time, inputs: model.inputs, events: model.events });
+export const traceOf = (model: Model): Trace => ({ time: model.time, params: model.params, events: model.events });
 
 export const stageView = (h: Html.H<Message>, model: Model, context: Context) => {
   const fitted = model.main === null ? null : fit(context.scene.ir.size, model.main);

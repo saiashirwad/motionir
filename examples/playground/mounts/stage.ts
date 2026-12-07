@@ -21,7 +21,7 @@ const surface = (node: HTMLCanvasElement, size: Vec) =>
       }),
   );
 
-const sourcesOf = (scene: Scene) => Object.values(scene.ir.nodes).flatMap((node) => (node.kind === "image" ? [node.src] : []));
+const sourcesOf = (scene: Scene) => Object.values(scene.ir.layers).flatMap((layer) => (layer.kind === "image" ? [layer.src] : []));
 
 const loadImage = (src: string) =>
   Effect.sync(() => {

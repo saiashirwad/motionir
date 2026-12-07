@@ -1,4 +1,4 @@
-import type { Input } from "motionir";
+import type { Param } from "motionir";
 import { at } from "motionir/query";
 import { Combobox, Slider } from "effect/ui/kit";
 import type { Html } from "effect/ui/html";
@@ -9,9 +9,9 @@ import { traceOf } from "./stage.ts";
 
 type H = Html.H<Message>;
 
-const choice = (h: H, model: Model, context: Context, id: string, input: Extract<Input, { kind: "choice" }>) => {
+const choice = (h: H, model: Model, context: Context, id: string, input: Extract<Param, { kind: "choice" }>) => {
   const items = input.values.map((value) => ({ value, label: value }));
-  const current = String(at(context.scene, traceOf(model)).input(id));
+  const current = String(at(context.scene, traceOf(model)).param(id));
   const open = model.openSelect === id;
   return h.div.class("control").children(
     h.label.class("control-label").children(id),
@@ -66,8 +66,8 @@ const choice = (h: H, model: Model, context: Context, id: string, input: Extract
   );
 };
 
-const range = (h: H, model: Model, context: Context, id: string, input: Extract<Input, { kind: "range" }>) => {
-  const current = Number(at(context.scene, traceOf(model)).input(id));
+const range = (h: H, model: Model, context: Context, id: string, input: Extract<Param, { kind: "range" }>) => {
+  const current = Number(at(context.scene, traceOf(model)).param(id));
   return h.div.class("control").children(
     h.label.class("control-label").children(id),
     h.div.class("slider").children(

@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { capabilities, easing, hex, keys, scene, SceneError } from "motionir";
+import { capabilities, easing, hex, keyframes, linear, path, scene, SceneError } from "motionir";
 import { decodeIR } from "motionir/schema";
 
 const valid = () => ({
   size: [10, 10],
   duration: 1,
   root: "root",
-  nodes: { root: { kind: "group", children: ["a"] }, a: { kind: "rect" } },
+  layers: { root: { kind: "group", children: ["a"] }, a: { kind: "rect" } },
   bindings: {},
   clocks: {},
-  inputs: {},
+  params: {},
 });
 
 const issuesOf = (input: unknown) => {
@@ -33,9 +33,14 @@ const demo = scene({ size: [100, 80], duration: 2 }, (s) => {
   const spin = s.loop("spin", { period: 1 });
   const mode = s.choice("mode", ["a", "b"], { transition: 0.2, ease: easing.inOut });
   const level = s.range("level", { min: 0, max: 5 });
-  s.group("g", (g) => {
-    g.rect("r", { size: [4, 4], fill: mode.match({ a: hex("#fff") }, { default: hex("#000") }), opacity: keys(intro, [0, 0], [1, 1]) });
-    g.ellipse("e", { rotate: keys(spin, [0, 0], [1, 360]), size: keys(level, [0, [1, 1]], [5, [5, 5]]) });
+  s.clip("g", { shape: "rect", size: [60, 40], radius: 4 }, (g) => {
+    g.rect("r", {
+      size: [4, 4],
+      fill: mode.match({ a: hex("#fff") }, { default: linear([0, 0], [1, 1], [[0, "#000"], [1, "#333"]]) }),
+      opacity: keyframes(intro, [0, 0], [1, 1]),
+    });
+    g.ellipse("e", { rotate: keyframes(spin, [0, 0], [1, 360]), size: keyframes(level, [0, [1, 1]], [5, [5, 5]]) });
+    g.path("p", { segments: path().arc([0, 0], 10, 0, 180) });
     g.text("t", { content: mode.match({ a: "A", b: "B" }) });
   });
 });
@@ -47,7 +52,7 @@ describe("decodeIR", () => {
     expect(Object.isFrozen(ir)).toBe(true);
   });
 
-  test("round trips a built scene through JSON", () => {
+  test("round trips a built scene with clip, paths, gradients and text metrics through JSON", () => {
     expect(decodeIR(JSON.parse(JSON.stringify(demo.ir)))).toEqual(demo.ir);
   });
 
@@ -70,14 +75,14 @@ describe("decode errors", () => {
     expect(issuesOf(mutate((d) => (d.duration = "x")))).toEqual([{ path: "duration", message: "Expected number" }]);
   });
 
-  test("missing nodes table", () => {
-    expect(issuesOf(mutate((d) => delete d.nodes))).toEqual([{ path: "nodes", message: "Missing key" }]);
+  test("missing layers table", () => {
+    expect(issuesOf(mutate((d) => delete d.layers))).toEqual([{ path: "layers", message: "Missing key" }]);
   });
 
-  test("unknown node kind", () => {
-    const out = issuesOf(mutate((d) => (d.nodes.a = { kind: "blob" })));
+  test("unknown layer kind", () => {
+    const out = issuesOf(mutate((d) => (d.layers.a = { kind: "blob" })));
     expect(out).toHaveLength(1);
-    expect(out[0]!.path).toBe("nodes.a");
+    expect(out[0]!.path).toBe("layers.a");
   });
 
   test("unknown binding kind", () => {
@@ -91,18 +96,18 @@ describe("decode errors", () => {
     ]);
   });
 
-  test("key time of the wrong type", () => {
-    const keysBinding = { kind: "keys", clock: "time", keys: [{ at: "z", value: 1, ease: { kind: "linear" } }] };
+  test("keyframe time of the wrong type", () => {
+    const keysBinding = { kind: "keyframes", clock: "time", keyframes: [{ at: "z", value: 1, ease: { kind: "linear" } }] };
     expect(issuesOf(mutate((d) => (d.bindings.a = { opacity: keysBinding })))).toEqual([
-      { path: "bindings.a.opacity.keys.0.at", message: "Expected number" },
+      { path: "bindings.a.opacity.keyframes.0.at", message: "Expected number" },
     ]);
   });
 
   test("nested match case with the wrong type", () => {
-    const match = { kind: "match", input: "i", cases: { a: { kind: "const", value: "x" } } };
+    const match = { kind: "match", param: "i", cases: { a: { kind: "const", value: "x" } } };
     const out = issuesOf(
       mutate((d) => {
-        d.inputs.i = { kind: "choice", values: ["a"], initial: "a", transition: 0, ease: { kind: "linear" } };
+        d.params.i = { kind: "choice", values: ["a"], initial: "a", transition: 0, ease: { kind: "linear" } };
         d.bindings.a = { opacity: match };
       }),
     );
@@ -110,15 +115,15 @@ describe("decode errors", () => {
   });
 
   test("bad choice ease", () => {
-    const out = issuesOf(mutate((d) => (d.inputs.i = { kind: "choice", values: ["a"], initial: "a", transition: 0, ease: { kind: "bad" } })));
-    expect(out[0]!.path).toBe("inputs.i.ease");
+    const out = issuesOf(mutate((d) => (d.params.i = { kind: "choice", values: ["a"], initial: "a", transition: 0, ease: { kind: "bad" } })));
+    expect(out[0]!.path).toBe("params.i.ease");
   });
 
   test("structural problems from validateIR", () => {
-    expect(issuesOf(mutate((d) => (d.bindings.zz = {})))).toEqual([{ path: "bindings.zz", message: "binding for unknown node" }]);
+    expect(issuesOf(mutate((d) => (d.bindings.zz = {})))).toEqual([{ path: "bindings.zz", message: "binding for unknown layer" }]);
     expect(issuesOf(mutate((d) => (d.root = "nope")))[0]).toEqual({ path: "root", message: "unknown root nope" });
-    expect(issuesOf(mutate((d) => d.nodes.root.children.push("a")))[0]).toEqual({ path: "nodes.root", message: "duplicate child a" });
-    expect(issuesOf(mutate((d) => (d.nodes.b = { kind: "hole" })))).toEqual([{ path: "nodes.b", message: "is not reachable from the root" }]);
+    expect(issuesOf(mutate((d) => d.layers.root.children.push("a")))[0]).toEqual({ path: "layers.root", message: "duplicate child a" });
+    expect(issuesOf(mutate((d) => (d.layers.b = { kind: "hole" })))).toEqual([{ path: "layers.b", message: "is not reachable from the root" }]);
     expect(issuesOf(mutate((d) => (d.clocks.time = { kind: "loop", parent: "time", period: 1 })))[0]).toEqual({
       path: "clocks.time",
       message: "time is a reserved id",
@@ -128,32 +133,32 @@ describe("decode errors", () => {
   test("numeric constraints from validateIR", () => {
     expect(issuesOf(mutate((d) => (d.size = [0, 5])))[0]).toEqual({ path: "size", message: "size must be two positive finite numbers" });
     expect(issuesOf(mutate((d) => (d.clocks.l = { kind: "loop", parent: "time", period: 0 })))[0]!.path).toBe("clocks.l");
-    expect(issuesOf(mutate((d) => (d.inputs.r = { kind: "range", min: 5, max: 1, initial: 3 })))[0]).toEqual({
-      path: "inputs.r",
+    expect(issuesOf(mutate((d) => (d.params.r = { kind: "range", min: 5, max: 1, initial: 3 })))[0]).toEqual({
+      path: "params.r",
       message: "min must not exceed max",
     });
   });
 
-  test("clock cycles and bad keys", () => {
+  test("clock cycles and bad keyframes", () => {
     const cycle = mutate((d) => {
       d.clocks.x = { kind: "loop", parent: "y", period: 1 };
       d.clocks.y = { kind: "loop", parent: "x", period: 1 };
     });
     expect(issuesOf(cycle).map((i) => i.message)).toContain("clock parents form a cycle");
-    const unsorted = { kind: "keys", clock: "time", keys: [1, 0].map((at) => ({ at, value: 0, ease: { kind: "linear" } })) };
-    expect(issuesOf(mutate((d) => (d.bindings.a = { opacity: unsorted })))).toEqual([{ path: "bindings.a.opacity.keys.1", message: "keys must be sorted by at" }]);
-    const empty = { kind: "keys", clock: "time", keys: [] };
-    expect(issuesOf(mutate((d) => (d.bindings.a = { opacity: empty })))).toEqual([{ path: "bindings.a.opacity", message: "keys must not be empty" }]);
+    const unsorted = { kind: "keyframes", clock: "time", keyframes: [1, 0].map((at) => ({ at, value: 0, ease: { kind: "linear" } })) };
+    expect(issuesOf(mutate((d) => (d.bindings.a = { opacity: unsorted })))).toEqual([{ path: "bindings.a.opacity.keyframes.1", message: "keyframes must be sorted by at" }]);
+    const empty = { kind: "keyframes", clock: "time", keyframes: [] };
+    expect(issuesOf(mutate((d) => (d.bindings.a = { opacity: empty })))).toEqual([{ path: "bindings.a.opacity", message: "keyframes must not be empty" }]);
   });
 
   test("match on a non-choice or with an unknown case", () => {
-    const withMatch = (input: unknown, cases: object) =>
+    const withMatch = (param: unknown, cases: object) =>
       mutate((d) => {
-        d.inputs.c = { kind: "choice", values: ["a", "b"], initial: "a", transition: 0, ease: { kind: "linear" } };
-        d.inputs.r = { kind: "range", min: 0, max: 1, initial: 0 };
-        d.bindings.a = { opacity: { kind: "match", input, cases } };
+        d.params.c = { kind: "choice", values: ["a", "b"], initial: "a", transition: 0, ease: { kind: "linear" } };
+        d.params.r = { kind: "range", min: 0, max: 1, initial: 0 };
+        d.bindings.a = { opacity: { kind: "match", param, cases } };
       });
-    expect(issuesOf(withMatch("r", {}))[0]).toEqual({ path: "bindings.a.opacity", message: "match input r is not a choice" });
+    expect(issuesOf(withMatch("r", {}))[0]).toEqual({ path: "bindings.a.opacity", message: "match param r is not a choice" });
     expect(issuesOf(withMatch("c", { z: { kind: "const", value: 1 } }))[0]).toEqual({
       path: "bindings.a.opacity.cases.z",
       message: "z is not a value of c",
@@ -176,17 +181,17 @@ describe("capabilities", () => {
     });
   });
 
-  test("animated needs duration and a time-driven keys binding", () => {
+  test("animated needs duration and a time-driven keyframes binding", () => {
     const build = (duration: number) =>
       scene({ size: [5, 5], duration }, (s) => {
         const c = s.span("c", { duration: 1 });
-        s.rect("r", { opacity: keys(c, [0, 0], [1, 1]) });
+        s.rect("r", { opacity: keyframes(c, [0, 0], [1, 1]) });
       });
     expect(capabilities(build(1)).animated).toBe(true);
     expect(capabilities(build(0)).animated).toBe(false);
     const rangeOnly = scene({ size: [5, 5], duration: 3 }, (s) => {
       const r = s.range("r", { min: 0, max: 1 });
-      s.rect("x", { opacity: keys(r, [0, 0], [1, 1]) });
+      s.rect("x", { opacity: keyframes(r, [0, 0], [1, 1]) });
     });
     expect(capabilities(rangeOnly)).toMatchObject({ animated: false, interactive: true });
   });

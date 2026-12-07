@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, time, type Binding, type Scene } from "motionir";
+import { easing, hex, keyframes, scene, time, type Binding, type Scene } from "motionir";
 import { apart, inside, legible, onStage, readableSize, speedLimit, within, type Predicate, type Rule } from "motionir/expr";
 import { check, prove } from "motionir/prove";
 import { checkout, checkoutChecks } from "../examples/checkout.ts";
@@ -15,9 +15,9 @@ const isClassic = (spec: Predicate): spec is Classic => classicKinds.has(spec.ki
 const verdict = (target: Scene, spec: Predicate) => prove(target, [check("c", spec)]).outcomes[0]!.status;
 
 function sampledOracle(target: Scene, spec: Classic): "pass" | "fail" {
-  const inputs = new Set(lower(target.ir, spec).flatMap((obligation) => expr.reads(target.ir, obligation.holds).inputs));
+  const params = new Set(lower(target.ir, spec).flatMap((obligation) => expr.reads(target.ir, obligation.holds).params));
   const testFrame = oracle(spec);
-  for (const scenario of scenarios(target.ir, inputs)) {
+  for (const scenario of scenarios(target.ir, params)) {
     const timeline = motionOf(target.ir).timeline(scenario);
     const marks = timeline.moments();
     const times = marks.flatMap((mark, i) => {
@@ -60,28 +60,28 @@ describe("lowered checks agree with the reference oracle", () => {
   const crossing = (end: number) =>
     scene({ size: [400, 200], duration: 2 }, (s) => {
       s.rect("a", { size: [100, 100], offset: [0, 100] });
-      s.rect("b", { size: [100, 100], offset: keys(time, [0, [300, 100]], [2, [end, 100]]) });
+      s.rect("b", { size: [100, 100], offset: keyframes(time, [0, [300, 100]], [2, [end, 100]]) });
     });
 
   const drifting = scene({ size: [200, 200], duration: 2 }, (s) => {
     s.rect("box", { size: [200, 200], offset: [100, 100] });
-    s.rect("chip", { size: [40, 40], offset: keys(time, [0, [100, 100]], [2, [250, 100]]) });
+    s.rect("chip", { size: [40, 40], offset: keyframes(time, [0, [100, 100]], [2, [250, 100]]) });
     s.rect("gone", { size: [400, 40], visible: false });
   });
 
   const spin = scene({ size: [600, 600], duration: 2 }, (s) => {
-    s.ellipse("spinner", { size: [10, 10], rotate: keys(time, [0, 0], [2, 400]) });
-    s.rect("card", { size: [10, 10], offset: keys(time, [0, [0, 0]], [2, [500, 100]]) });
+    s.ellipse("spinner", { size: [10, 10], rotate: keyframes(time, [0, 0], [2, 400]) });
+    s.rect("card", { size: [10, 10], offset: keyframes(time, [0, [0, 0]], [2, [500, 100]]) });
   });
 
-  const plain = (fill: ReturnType<typeof hex>, opacity: Binding<number> = keys(time, [0, 1], [1, 1])) =>
+  const plain = (fill: ReturnType<typeof hex>, opacity: Binding<number> = keyframes(time, [0, 1], [1, 1])) =>
     scene({ size: [200, 100], duration: 1 }, (s) => {
       s.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
       s.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill, opacity });
     });
 
   const grouped = scene({ size: [200, 100], duration: 1 }, (s) => {
-    s.group("g", { opacity: keys(time, [0, 0], [1, 1]) }, (g) => {
+    s.group("g", { opacity: keyframes(time, [0, 0], [1, 1]) }, (g) => {
       g.rect("bg", { size: [200, 100], offset: [100, 50], fill: white });
       g.text("label", { content: "Hello", fontSize: 16, offset: [100, 50], fill: black });
     });
@@ -95,13 +95,13 @@ describe("lowered checks agree with the reference oracle", () => {
   });
 
   const shrinking = scene({ size: [200, 100], duration: 2 }, (s) => {
-    s.group("g", { scale: keys(time, [0, [1, 1]], [2, [0.5, 0.5]]) }, (g) => {
+    s.group("g", { scale: keyframes(time, [0, [1, 1]], [2, [0.5, 0.5]]) }, (g) => {
       g.text("t", { content: "Hi", fontSize: 20 });
     });
   });
 
   const sprint = scene({ size: [400, 100], duration: 2 }, (s) => {
-    s.ellipse("dot", { size: [10, 10], offset: keys(time, [0, [0, 50]], [1, [300, 50]]) });
+    s.ellipse("dot", { size: [10, 10], offset: keyframes(time, [0, [0, 50]], [1, [300, 50]]) });
   });
 
   const sliding = scene({ size: [300, 200] }, (s) => {
@@ -131,8 +131,8 @@ describe("lowered checks agree with the reference oracle", () => {
       ["legible passes", plain(black), legible()],
       ["legible fails", plain(hex("#eeeeee")), legible()],
       ["legible min contrast", plain(hex("#767676")), legible({ minContrast: 7 })],
-      ["legible explicit background", plain(hex("#767676")), legible({ background: "bg", nodes: ["label"] })],
-      ["legible while fading", plain(black, keys(time, [0, 0], [1, 1])), legible()],
+      ["legible explicit background", plain(hex("#767676")), legible({ background: "bg", layers: ["label"] })],
+      ["legible while fading", plain(black, keyframes(time, [0, 0], [1, 1])), legible()],
       ["legible shared fade", grouped, legible()],
       ["legible choices", themed, legible()],
       ["readableSize fails", shrinking, readableSize()],
@@ -148,7 +148,7 @@ describe("lowered checks agree with the reference oracle", () => {
 
   test("speedLimit differs from the sampled central difference on a jump", () => {
     const hop = scene({ size: [400, 100], duration: 2 }, (s) => {
-      s.ellipse("dot", { size: [10, 10], offset: keys(time, [0, [0, 50], easing.step], [1, [100, 50]]) });
+      s.ellipse("dot", { size: [10, 10], offset: keyframes(time, [0, [0, 50], easing.step], [1, [100, 50]]) });
     });
     const spec = speedLimit("dot", { max: 10000 });
     expect(differences([["jump of 100px", hop, spec]])).toEqual(["jump of 100px: fail -> pass"]);

@@ -52,8 +52,8 @@ export const subtree = (scene: Scene, id: string): ReadonlyArray<string> => {
   const visit = (current: string) => {
     if (ids.includes(current)) return;
     ids.push(current);
-    const found = scene.ir.nodes[current];
-    if (found?.kind === "group") found.children.forEach(visit);
+    const found = scene.ir.layers[current];
+    if (found?.kind === "group" || found?.kind === "clip") found.children.forEach(visit);
   };
   visit(id);
   return ids;
@@ -65,11 +65,11 @@ export const tonesOf = (proofs: ReadonlyArray<ProofItem>): ReadonlyMap<string, S
   const tones = new Map<string, Severity | "pass">();
   for (const item of proofs) {
     const tone = toneOf(item);
-    for (const node of item.nodes) {
-      const prev = tones.get(node);
+    for (const layer of item.layers) {
+      const prev = tones.get(layer);
       if (prev === "error") continue;
       if (prev === "warning" && tone === "pass") continue;
-      tones.set(node, tone);
+      tones.set(layer, tone);
     }
   }
   return tones;
@@ -94,15 +94,15 @@ export const marksOf = (scene: Scene, proofs: ReadonlyArray<ProofItem>, selectio
   const marks = new Map<string, Mark["kind"]>();
   const selected = selection.selected === null ? undefined : proofs[selection.selected];
   const hovered = selection.hovered === null ? undefined : proofs[selection.hovered];
-  if (selected === undefined) for (const index of selection.live) for (const node of proofs[index]?.nodes ?? []) marks.set(node, "live");
-  for (const node of hovered?.nodes ?? []) marks.set(node, "hovered");
-  for (const node of selected?.nodes ?? []) marks.set(node, "selected");
+  if (selected === undefined) for (const index of selection.live) for (const layer of proofs[index]?.layers ?? []) marks.set(layer, "live");
+  for (const layer of hovered?.layers ?? []) marks.set(layer, "hovered");
+  for (const layer of selected?.layers ?? []) marks.set(layer, "selected");
   if (selection.pointed !== null) marks.set(selection.pointed, "hovered");
   const selectedTone = selected === undefined ? undefined : toneOf(selected);
   const frame = at(scene, trace);
   const out: Mark[] = [];
   for (const [node, kind] of marks) {
-    if (!Object.hasOwn(scene.ir.nodes, node)) continue;
+    if (!Object.hasOwn(scene.ir.layers, node)) continue;
     const box = frame.bounds(node);
     if (box === undefined || !frame.visible(node)) continue;
     out.push({

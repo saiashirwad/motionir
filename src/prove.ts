@@ -3,7 +3,7 @@ import { horizon } from "./evaluate.ts";
 import type { SceneIR, Trace } from "./ir.ts";
 import { motionOf } from "./motion.ts";
 import { horizonOf, initialRegion, refine, regionView, variants, witness, type ChoiceState, type Origin, type Region } from "./region.ts";
-import { kindOf, lower, nodesOf, type Explanation, type Obligation } from "./rules.ts";
+import { kindOf, layersIn, lower, type Explanation, type Obligation } from "./rules.ts";
 import { holdsAt, solve, type Solved } from "./solve.ts";
 import { irOf, type Check, type Coverage, type FrameBase, type Head, type Interval, type Outcome, type Report, type SceneLike, type Severity } from "./types.ts";
 import { traceView } from "./view.ts";
@@ -22,7 +22,7 @@ type Found =
   | { readonly status: "unknown"; readonly message: string }
   | { readonly status: "fail"; readonly explanation: Explanation; readonly trace: Trace; readonly solved: Solved };
 
-const frameAt = (ir: SceneIR, trace: Trace): FrameBase => motionOf(ir).timeline({ inputs: trace.inputs, events: trace.events }).frame(trace.time);
+const frameAt = (ir: SceneIR, trace: Trace): FrameBase => motionOf(ir).timeline({ params: trace.params, events: trace.events }).frame(trace.time);
 
 const candidates = 8;
 const regionCap = 2e4;
@@ -44,7 +44,7 @@ function witnesses(fails: ReadonlyArray<Interval>): ReadonlyArray<number> {
 
 function concrete(ir: SceneIR, obligation: Obligation, trace: Trace, end: number): Found | undefined {
   const { holds } = obligation;
-  const base = { inputs: trace.inputs, events: trace.events };
+  const base = { params: trace.params, events: trace.events };
   const timeline = motionOf(ir).timeline(base, Math.max(horizon(ir, trace.events), end));
   const solved = solve(traceView(timeline), holds, 0, timeline.until, { budget: replayBudget });
   const times = [trace.time, ...witnesses(solved.fails)];
@@ -56,7 +56,7 @@ function concrete(ir: SceneIR, obligation: Obligation, trace: Trace, end: number
   return undefined;
 }
 
-function choose(ir: SceneIR, region: Region, blame: ReadonlyMap<string, number>, inputs: ReadonlyArray<string>): ReadonlyArray<Region> | undefined {
+function choose(ir: SceneIR, region: Region, blame: ReadonlyMap<string, number>, params: ReadonlyArray<string>): ReadonlyArray<Region> | undefined {
   const finite = [...blame].filter(([, weight]) => Number.isFinite(weight)).sort((a, b) => b[1] - a[1]);
   const hard = [...blame].filter(([, weight]) => !Number.isFinite(weight)).map(([dim]) => dim);
   let remaining = finite.reduce((sum, [, weight]) => sum + weight, 0);
@@ -71,8 +71,8 @@ function choose(ir: SceneIR, region: Region, blame: ReadonlyMap<string, number>,
     if (made !== undefined) return made;
   }
   if (blame.size > 0) return undefined;
-  for (const id of inputs) {
-    const made = refine(ir, region, `input:${id}`, overlap, true);
+  for (const id of params) {
+    const made = refine(ir, region, `param:${id}`, overlap, true);
     if (made !== undefined) return made;
   }
   return undefined;
@@ -88,11 +88,11 @@ function complexity(region: Region): number {
 
 function discharge(ir: SceneIR, obligation: Obligation): Found {
   const { holds } = obligation;
-  const inputs = reads(ir, holds).inputs;
-  const end = horizonOf(ir, inputs);
+  const params = reads(ir, holds).params;
+  const end = horizonOf(ir, params);
   const motion = motionOf(ir);
   type Item = { readonly region: Region; readonly spans: ReadonlyArray<Interval> };
-  const levels: Item[][] = [[{ region: initialRegion(ir, inputs), spans: [{ from: 0, to: end }] }]];
+  const levels: Item[][] = [[{ region: initialRegion(ir, params), spans: [{ from: 0, to: end }] }]];
   const next = (): Item | undefined => {
     for (const level of levels) if (level.length > 0) return level.pop();
     return undefined;
@@ -105,7 +105,7 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
   let bounded = false;
   for (let item = next(); item !== undefined; item = next()) {
     const { region, spans } = item;
-    if (++regions > regionCap) return { status: "unknown", message: `undecided after splitting inputs into ${regionCap} regions` };
+    if (++regions > regionCap) return { status: "unknown", message: `undecided after splitting params into ${regionCap} regions` };
     const view = regionView(motion, region);
     const fails: Interval[] = [];
     const open: Interval[] = [];
@@ -132,7 +132,7 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
       const found = attempt(trace);
       if (found !== undefined) return found;
     }
-    const children = choose(ir, region, blame, inputs);
+    const children = choose(ir, region, blame, params);
     if (children === undefined) {
       if (terminals++ < concretised) {
         for (const time of witnesses(open).slice(0, tries)) {
@@ -168,7 +168,7 @@ function proved(ir: SceneIR, predicate: Predicate): readonly [Body, ReadonlyArra
         ...(explanation.data === undefined ? {} : { data: explanation.data }),
         counterexample: { trace, during: solved.fails, precision: solved.precision },
       };
-      return [body, explanation.nodes ?? obligation.nodes];
+      return [body, explanation.layers ?? obligation.layers];
     }
     if (found.status === "unknown") unknown ??= found.message;
     else if (found.scope === "bounded") bounded = true;
@@ -179,10 +179,10 @@ function proved(ir: SceneIR, predicate: Predicate): readonly [Body, ReadonlyArra
 
 function run(ir: SceneIR, item: Check): Outcome {
   const { label, severity, holds } = item;
-  const head: Head = { label, kind: kindOf(holds), severity, nodes: nodesOf(holds), check: item };
+  const head: Head = { label, kind: kindOf(holds), severity, layers: layersIn(holds), check: item };
   try {
-    const [body, nodes = head.nodes] = proved(ir, holds);
-    return { ...head, nodes, ...body };
+    const [body, layers = head.layers] = proved(ir, holds);
+    return { ...head, layers, ...body };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { ...head, status: "fail", message };

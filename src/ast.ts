@@ -1,7 +1,7 @@
 import { own } from "./evaluate.ts";
-import type { Binding, Continuous, Property, SceneIR, Values } from "./ir.ts";
-import { layersOf, lineage } from "./tree.ts";
-import type { ChoiceRef, ClockRef, NodeRef, RangeRef } from "./types.ts";
+import type { Binding, Continuous, Property, PropertyMap, SceneIR } from "./ir.ts";
+import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
+import type { ChoiceRef, ClockRef, LayerLike, LayerRef, RangeRef } from "./types.ts";
 
 export type Channel =
   | "rotate"
@@ -36,10 +36,10 @@ export interface NumOps {
 export type NumData =
   | { readonly kind: "lit"; readonly value: number }
   | { readonly kind: "time" }
-  | { readonly kind: "prop"; readonly node: string; readonly channel: Channel }
-  | { readonly kind: "edge"; readonly node: string; readonly side: Side }
-  | { readonly kind: "world"; readonly node: string; readonly field: "opacity" | "scaleX" | "scaleY" }
-  | { readonly kind: "chars"; readonly node: string }
+  | { readonly kind: "prop"; readonly layer: string; readonly channel: Channel }
+  | { readonly kind: "edge"; readonly layer: string; readonly side: Side }
+  | { readonly kind: "world"; readonly layer: string; readonly field: "opacity" | "scaleX" | "scaleY" }
+  | { readonly kind: "chars"; readonly layer: string }
   | { readonly kind: "clock"; readonly id: string }
   | { readonly kind: "add" | "sub" | "mul" | "min" | "max"; readonly a: Num; readonly b: Num }
   | { readonly kind: "neg" | "abs" | "sq"; readonly a: Num }
@@ -71,10 +71,10 @@ export interface RuleOps {
 export type BoolData =
   | { readonly kind: "const"; readonly value: boolean }
   | { readonly kind: "ge"; readonly a: Num; readonly b: Num; readonly slack: number }
-  | { readonly kind: "shown"; readonly node: string }
-  | { readonly kind: "has"; readonly node: string }
-  | { readonly kind: "is"; readonly input: string; readonly values: ReadonlyArray<string> }
-  | { readonly kind: "content"; readonly node: string; readonly values: ReadonlyArray<string> }
+  | { readonly kind: "shown"; readonly layer: string }
+  | { readonly kind: "has"; readonly layer: string }
+  | { readonly kind: "is"; readonly param: string; readonly values: ReadonlyArray<string> }
+  | { readonly kind: "content"; readonly layer: string; readonly values: ReadonlyArray<string> }
   | { readonly kind: "contrast"; readonly text: string; readonly background?: string; readonly min: number; readonly slack: number }
   | { readonly kind: "and" | "or"; readonly of: ReadonlyArray<Bool> }
   | { readonly kind: "not"; readonly of: Bool };
@@ -82,13 +82,13 @@ export type BoolData =
 export type Bool = BoolData & BoolOps;
 
 export type RuleData =
-  | { readonly kind: "apart"; readonly nodes: ReadonlyArray<string> }
-  | { readonly kind: "inside"; readonly node: string; readonly container: string }
-  | { readonly kind: "onStage"; readonly node: string }
-  | { readonly kind: "within"; readonly node: string; readonly property: Continuous; readonly min: ReadonlyArray<number>; readonly max: ReadonlyArray<number> }
-  | { readonly kind: "legible"; readonly nodes?: ReadonlyArray<string>; readonly background?: string; readonly minContrast: number }
+  | { readonly kind: "apart"; readonly layers: ReadonlyArray<string> }
+  | { readonly kind: "inside"; readonly layer: string; readonly container: string }
+  | { readonly kind: "onStage"; readonly layer: string }
+  | { readonly kind: "within"; readonly layer: string; readonly property: Continuous; readonly min: ReadonlyArray<number>; readonly max: ReadonlyArray<number> }
+  | { readonly kind: "legible"; readonly layers?: ReadonlyArray<string>; readonly background?: string; readonly minContrast: number }
   | { readonly kind: "readableSize"; readonly min: number }
-  | { readonly kind: "speedLimit"; readonly node: string; readonly max: number; readonly over: number }
+  | { readonly kind: "speedLimit"; readonly layer: string; readonly max: number; readonly over: number }
   | { readonly kind: "ruleAnd"; readonly of: ReadonlyArray<Predicate> }
   | { readonly kind: "ruleOr"; readonly of: ReadonlyArray<Predicate> }
   | { readonly kind: "ruleNot"; readonly of: Predicate }
@@ -101,8 +101,7 @@ export type RuleKind = "apart" | "inside" | "onStage" | "within" | "legible" | "
 export type Predicate = Bool | Rule;
 
 export type NumLike = Num | number;
-export type NodeLike = NodeRef | string;
-export type TextLike = NodeRef<"text"> | string;
+export type TextLike = LayerRef<"text"> | string;
 
 export type Span<V> = V extends number ? readonly [min: number, max: number] : V extends ReadonlyArray<number> ? readonly [min: V, max: V] : never;
 
@@ -229,28 +228,28 @@ export const delay = (by: number, of: NumLike): Num => mkNum({ kind: "delay", by
 
 export const clock = (like: ClockRef | RangeRef | string): Num => mkNum({ kind: "clock", id: idOf(like) });
 
-export const prop = (node: NodeLike, channel: Channel): Num => mkNum({ kind: "prop", node: idOf(node), channel });
+export const prop = (layer: LayerLike, channel: Channel): Num => mkNum({ kind: "prop", layer: idOf(layer), channel });
 
-const edge = (side: Side) => (node: NodeLike): Num => mkNum({ kind: "edge", node: idOf(node), side });
+const edge = (side: Side) => (layer: LayerLike): Num => mkNum({ kind: "edge", layer: idOf(layer), side });
 
 export const left = edge("left");
 export const right = edge("right");
 export const top = edge("top");
 export const bottom = edge("bottom");
 
-export const width = (node: NodeLike): Num => sub(right(node), left(node));
-export const height = (node: NodeLike): Num => sub(bottom(node), top(node));
-export const centerX = (node: NodeLike): Num => mul(add(left(node), right(node)), 0.5);
-export const centerY = (node: NodeLike): Num => mul(add(top(node), bottom(node)), 0.5);
+export const width = (layer: LayerLike): Num => sub(right(layer), left(layer));
+export const height = (layer: LayerLike): Num => sub(bottom(layer), top(layer));
+export const centerX = (layer: LayerLike): Num => mul(add(left(layer), right(layer)), 0.5);
+export const centerY = (layer: LayerLike): Num => mul(add(top(layer), bottom(layer)), 0.5);
 
-export const gap = (a: NodeLike, b: NodeLike): Num =>
+export const gap = (a: LayerLike, b: LayerLike): Num =>
   max(max(sub(left(b), right(a)), sub(left(a), right(b))), max(sub(top(b), bottom(a)), sub(top(a), bottom(b))));
 
-export const opacity = (node: NodeLike): Num => mkNum({ kind: "world", node: idOf(node), field: "opacity" });
-export const scaleX = (node: NodeLike): Num => mkNum({ kind: "world", node: idOf(node), field: "scaleX" });
-export const scaleY = (node: NodeLike): Num => mkNum({ kind: "world", node: idOf(node), field: "scaleY" });
+export const opacity = (layer: LayerLike): Num => mkNum({ kind: "world", layer: idOf(layer), field: "opacity" });
+export const scaleX = (layer: LayerLike): Num => mkNum({ kind: "world", layer: idOf(layer), field: "scaleX" });
+export const scaleY = (layer: LayerLike): Num => mkNum({ kind: "world", layer: idOf(layer), field: "scaleY" });
 
-export const chars = (node: TextLike): Num => mkNum({ kind: "chars", node: idOf(node) });
+export const chars = (layer: TextLike): Num => mkNum({ kind: "chars", layer: idOf(layer) });
 
 export const bool = (value: boolean): Bool => mkBool({ kind: "const", value });
 
@@ -291,64 +290,64 @@ export function iff(a: Predicate, b: Predicate): Predicate {
   return isBool(a) && isBool(b) ? and(implies(a, b), implies(b, a)) : mkRule({ kind: "ruleAnd", of: [implies(a, b), implies(b, a)] });
 }
 
-export const shown = (node: NodeLike): Bool => mkBool({ kind: "shown", node: idOf(node) });
-export const has = (node: NodeLike): Bool => mkBool({ kind: "has", node: idOf(node) });
+export const shown = (layer: LayerLike): Bool => mkBool({ kind: "shown", layer: idOf(layer) });
+export const has = (layer: LayerLike): Bool => mkBool({ kind: "has", layer: idOf(layer) });
 
 export function is<V extends string>(choice: ChoiceRef<V> | string, ...values: ReadonlyArray<NoInfer<V>>): Bool {
-  return mkBool({ kind: "is", input: idOf(choice), values });
+  return mkBool({ kind: "is", param: idOf(choice), values });
 }
 
-export const says = (node: TextLike, ...values: ReadonlyArray<string>): Bool => mkBool({ kind: "content", node: idOf(node), values });
+export const says = (layer: TextLike, ...values: ReadonlyArray<string>): Bool => mkBool({ kind: "content", layer: idOf(layer), values });
 
-export const contrast = (text: TextLike, options: { readonly background?: NodeLike; readonly min: number; readonly slack?: number }): Bool =>
+export const contrast = (text: TextLike, options: { readonly background?: LayerLike; readonly min: number; readonly slack?: number }): Bool =>
   options.background === undefined
     ? mkBool({ kind: "contrast", text: idOf(text), min: options.min, slack: options.slack ?? slack })
     : mkBool({ kind: "contrast", text: idOf(text), background: idOf(options.background), min: options.min, slack: options.slack ?? slack });
 
-export function overlaps(a: NodeLike, b: NodeLike): Bool {
+export function overlaps(a: LayerLike, b: LayerLike): Bool {
   const [x, y] = [idOf(a), idOf(b)];
   const across = sub(min(right(x), right(y)), max(left(x), left(y)));
   const down = sub(min(bottom(x), bottom(y)), max(top(x), top(y)));
   return and(shown(x), shown(y), has(x), has(y), gt(across, 0), gt(down, 0));
 }
 
-export function apart(...nodes: ReadonlyArray<NodeLike>): Rule {
-  if (nodes.length < 2) throw new Error("apart needs at least two nodes");
-  return mkRule({ kind: "apart", nodes: nodes.map(idOf) });
+export function apart(...layers: ReadonlyArray<LayerLike>): Rule {
+  if (layers.length < 2) throw new Error("apart needs at least two layers");
+  return mkRule({ kind: "apart", layers: layers.map(idOf) });
 }
 
-export function inside(node: NodeLike, container: NodeLike): Rule {
-  return mkRule({ kind: "inside", node: idOf(node), container: idOf(container) });
+export function inside(layer: LayerLike, container: LayerLike): Rule {
+  return mkRule({ kind: "inside", layer: idOf(layer), container: idOf(container) });
 }
 
-export function onStage(node: NodeLike): Rule {
-  return mkRule({ kind: "onStage", node: idOf(node) });
+export function onStage(layer: LayerLike): Rule {
+  return mkRule({ kind: "onStage", layer: idOf(layer) });
 }
 
 const numbers = (value: number | ReadonlyArray<number>): ReadonlyArray<number> => (typeof value === "number" ? [value] : value);
 
-export function within<P extends Continuous>(node: NodeLike, property: P, span: Span<Values[P]>): Rule {
+export function within<P extends Exclude<Continuous, "fill">>(layer: LayerLike, property: P, span: Span<PropertyMap[P]>): Rule {
   const [low, high] = span as readonly [number | ReadonlyArray<number>, number | ReadonlyArray<number>];
-  return mkRule({ kind: "within", node: idOf(node), property, min: numbers(low), max: numbers(high) });
+  return mkRule({ kind: "within", layer: idOf(layer), property, min: numbers(low), max: numbers(high) });
 }
 
-export function legible(options: { readonly minContrast?: number; readonly nodes?: ReadonlyArray<NodeLike>; readonly background?: NodeLike } = {}): Rule {
+export function legible(options: { readonly minContrast?: number; readonly layers?: ReadonlyArray<LayerLike>; readonly background?: LayerLike } = {}): Rule {
   const base = { kind: "legible", minContrast: options.minContrast ?? 4.5 } as const;
-  const nodes = options.nodes === undefined ? {} : { nodes: options.nodes.map(idOf) };
+  const layers = options.layers === undefined ? {} : { layers: options.layers.map(idOf) };
   const background = options.background === undefined ? {} : { background: idOf(options.background) };
-  return mkRule({ ...base, ...nodes, ...background });
+  return mkRule({ ...base, ...layers, ...background });
 }
 
 export function readableSize(options: { readonly min?: number } = {}): Rule {
   return mkRule({ kind: "readableSize", min: options.min ?? 12 });
 }
 
-export function speedLimit(node: NodeLike, options: { readonly max: number; readonly over?: number }): Rule {
-  return mkRule({ kind: "speedLimit", node: idOf(node), max: options.max, over: options.over ?? 1 / 60 });
+export function speedLimit(layer: LayerLike, options: { readonly max: number; readonly over?: number }): Rule {
+  return mkRule({ kind: "speedLimit", layer: idOf(layer), max: options.max, over: options.over ?? 1 / 60 });
 }
 
 export interface Read {
-  readonly node: string;
+  readonly layer: string;
   readonly property: Property;
   readonly shift: number;
 }
@@ -361,18 +360,18 @@ export interface Shifted {
 export interface Footprint {
   readonly props: ReadonlyArray<Read>;
   readonly clocks: ReadonlyArray<Shifted>;
-  readonly inputs: ReadonlyArray<Shifted>;
+  readonly params: ReadonlyArray<Shifted>;
 }
 
 export interface Reads {
-  readonly pairs: ReadonlyArray<readonly [node: string, property: Property]>;
-  readonly inputs: ReadonlyArray<string>;
+  readonly pairs: ReadonlyArray<readonly [layer: string, property: Property]>;
+  readonly params: ReadonlyArray<string>;
 }
 
 export function rangeDriver(ir: SceneIR, id: string): string | undefined {
   let current = id;
   for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
-    if (own(ir.inputs, current)?.kind === "range") return current;
+    if (own(ir.params, current)?.kind === "range") return current;
     const clock = own(ir.clocks, current);
     if (clock === undefined) return undefined;
     current = clock.parent;
@@ -384,13 +383,13 @@ export function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<str
   switch (binding.kind) {
     case "const":
       return;
-    case "keys": {
+    case "keyframes": {
       const driver = rangeDriver(ir, binding.clock);
       if (driver !== undefined) into.add(driver);
       return;
     }
     case "match":
-      into.add(binding.input);
+      into.add(binding.param);
       for (const inner of Object.values(binding.cases)) referenced(ir, inner, into);
       if (binding.default !== undefined) referenced(ir, binding.default, into);
   }
@@ -405,28 +404,36 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
   if (found !== undefined) return found;
   const props = new Map<string, Read>();
   const clocks = new Map<string, Shifted>();
-  const inputs = new Map<string, Shifted>();
-  const read = (node: string, property: Property, shift: number) => {
-    if (own(ir.nodes, node) === undefined) throw new Error(`unknown node ${node}`);
-    props.set(`${node}\u0000${property}\u0000${shift}`, { node, property, shift });
+  const params = new Map<string, Shifted>();
+  const read = (layer: string, property: Property, shift: number) => {
+    if (own(ir.layers, layer) === undefined) throw new Error(`unknown layer ${layer}`);
+    props.set(`${layer}\u0000${property}\u0000${shift}`, { layer, property, shift });
   };
   const up = (id: string, properties: ReadonlyArray<Property>, shift: number) => {
     for (const each of lineage(ir, id)) for (const property of properties) read(each, property, shift);
   };
   const visibility = (id: string, shift: number) => up(id, ["visible", "opacity"], shift);
+  const aperture = (id: string, shift: number) => {
+    const layer = own(ir.layers, id);
+    if (layer?.kind !== "clip") return;
+    up(id, ["offset", "rotate", "scale"], shift);
+    if (layer.shape.kind !== "path") read(id, "size", shift);
+  };
   const geometry = (id: string, shift: number): void => {
-    const node = own(ir.nodes, id);
-    if (node === undefined) throw new Error(`unknown node ${id}`);
-    if (node.kind === "group") {
-      for (const child of node.children) {
+    const layer = own(ir.layers, id);
+    if (layer === undefined) throw new Error(`unknown layer ${id}`);
+    for (const ancestor of clipsOf(ir, id)) aperture(ancestor, shift);
+    if (layer.kind === "clip") aperture(id, shift);
+    if (isContainer(layer)) {
+      for (const child of layer.children) {
         visibility(child, shift);
         geometry(child, shift);
       }
       return;
     }
     up(id, ["offset", "rotate", "scale"], shift);
-    if (node.kind === "path") return;
-    if (node.kind === "text" && own(ir.bindings, id)?.size === undefined) read(id, "content", shift);
+    if (layer.kind === "path") return;
+    if (layer.kind === "text" && own(ir.bindings, id)?.size === undefined) read(id, "content", shift);
     else read(id, "size", shift);
   };
   const numeric = (n: Num, shift: number): void => {
@@ -435,13 +442,13 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       case "time":
         return;
       case "prop":
-        return read(n.node, channels[n.channel][0], shift);
+        return read(n.layer, channels[n.channel][0], shift);
       case "edge":
-        return geometry(n.node, shift);
+        return geometry(n.layer, shift);
       case "world":
-        return n.field === "opacity" ? up(n.node, ["opacity"], shift) : up(n.node, ["rotate", "scale"], shift);
+        return n.field === "opacity" ? up(n.layer, ["opacity"], shift) : up(n.layer, ["rotate", "scale"], shift);
       case "chars":
-        return read(n.node, "content", shift);
+        return read(n.layer, "content", shift);
       case "clock":
         clocks.set(`${n.id}\u0000${shift}`, { id: n.id, shift });
         return;
@@ -472,14 +479,14 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
         numeric(b.a, shift);
         return numeric(b.b, shift);
       case "shown":
-        return visibility(b.node, shift);
+        return visibility(b.layer, shift);
       case "has":
-        return geometry(b.node, shift);
+        return geometry(b.layer, shift);
       case "is":
-        inputs.set(`${b.input}\u0000${shift}`, { id: b.input, shift });
+        params.set(`${b.param}\u0000${shift}`, { id: b.param, shift });
         return;
       case "content":
-        return read(b.node, "content", shift);
+        return read(b.layer, "content", shift);
       case "contrast": {
         read(b.text, "fill", shift);
         visibility(b.text, shift);
@@ -501,23 +508,23 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
   };
   if (isBool(expr)) logical(expr, 0);
   else numeric(expr, 0);
-  const made: Footprint = { props: [...props.values()], clocks: [...clocks.values()], inputs: [...inputs.values()] };
+  const made: Footprint = { props: [...props.values()], clocks: [...clocks.values()], params: [...params.values()] };
   byExpr.set(expr, made);
   return made;
 }
 
 export function reads(ir: SceneIR, expr: Num | Bool): Reads {
-  const { props, clocks, inputs } = footprint(ir, expr);
+  const { props, clocks, params } = footprint(ir, expr);
   const pairs = new Map<string, readonly [string, Property]>();
-  for (const { node, property } of props) pairs.set(`${node}\u0000${property}`, [node, property]);
-  const found = new Set<string>(inputs.map((input) => input.id));
+  for (const { layer, property } of props) pairs.set(`${layer}\u0000${property}`, [layer, property]);
+  const found = new Set<string>(params.map((param) => param.id));
   for (const { id } of clocks) {
     const driver = rangeDriver(ir, id);
     if (driver !== undefined) found.add(driver);
   }
-  for (const [node, property] of pairs.values()) {
-    const binding = own(ir.bindings, node)?.[property] as Binding<unknown> | undefined;
+  for (const [layer, property] of pairs.values()) {
+    const binding = own(ir.bindings, layer)?.[property] as Binding<unknown> | undefined;
     if (binding !== undefined) referenced(ir, binding, found);
   }
-  return { pairs: [...pairs.values()], inputs: [...found].sort() };
+  return { pairs: [...pairs.values()], params: [...found].sort() };
 }

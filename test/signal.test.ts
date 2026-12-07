@@ -23,7 +23,7 @@ test("derived signals enclose world matrices, opacity, visibility and bounds", (
         if (!(to > from)) continue;
         const cell = lin.cell(from, to);
         const signals = signalsOf(traceView(timeline), cell);
-        for (const id of Object.keys(ir.nodes)) {
+        for (const id of Object.keys(ir.layers)) {
           const world = signals.world(id);
           const opacity = signals.opacity(id);
           const shown = signals.shown(id);
@@ -32,7 +32,7 @@ test("derived signals enclose world matrices, opacity, visibility and bounds", (
           for (let s = 1; s < 60; s++) {
             const t = from + ((to - from) * s) / 60;
             const frame = timeline.frame(t);
-            const state = frame.node(id);
+            const state = frame.layer(id);
             state.world.forEach((v, i) => {
               if (!inside(cell, world[i]!, v)) misses.push(`seed ${seed} ${id} world[${i}] t=${t}`);
             });
@@ -59,18 +59,18 @@ test("a full-turn spinner is bounded by its circle in one cell", () => {
     size: [100, 100],
     duration: 1,
     root: "root",
-    nodes: { root: { kind: "group", children: ["s"] }, s: { kind: "rect" } },
+    layers: { root: { kind: "group", children: ["s"] }, s: { kind: "rect" } },
     bindings: {
       s: {
         offset: { kind: "const", value: [50, 50] },
         size: { kind: "const", value: [20, 0.0001] },
-        rotate: { kind: "keys", clock: "time", keys: [{ at: 0, value: 0, ease: { kind: "linear" } }, { at: 1, value: 360, ease: { kind: "linear" } }] },
+        rotate: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: 0, ease: { kind: "linear" } }, { at: 1, value: 360, ease: { kind: "linear" } }] },
       },
     },
     clocks: {},
-    inputs: {},
+    params: {},
   } as const;
-  const timeline = motionOf(ir as never).timeline({ inputs: {}, events: [] });
+  const timeline = motionOf(ir as never).timeline({ params: {}, events: [] });
   const cell = lin.cell(0, 1);
   const edges = signalsOf(traceView(timeline), cell).edges("s")!;
   const [lo] = lin.range(cell, edges.left);

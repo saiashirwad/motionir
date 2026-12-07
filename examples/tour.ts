@@ -12,9 +12,9 @@ const round = (n: number) => n.toFixed(3);
 const compact = (outcome: Extract<Outcome, { status: "fail" }>): string => {
   const found = outcome.counterexample;
   if (found === undefined) return "";
-  const { inputs, events } = found.trace;
+  const { params, events } = found.trace;
   const lines = [
-    `    inputs: ${JSON.stringify(inputs)}`,
+    `    params: ${JSON.stringify(params)}`,
     `    events: ${JSON.stringify(events)}`,
     `    during: ${found.during.map(({ from, to }) => `${round(from)}–${round(to)}`).join(", ")}`,
     `    witness: ${round(found.trace.time)}s, precision ${found.precision}`,

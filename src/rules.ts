@@ -1,4 +1,3 @@
-import { own } from "./evaluate.ts";
 import {
   add,
   and,
@@ -33,6 +32,7 @@ import {
   type Predicate,
   type RuleKind,
 } from "./ast.ts";
+import { own, paintColors, paintMaxAlpha } from "./evaluate.ts";
 import type { Color, Continuous, SceneIR, Vec } from "./ir.ts";
 import { covers } from "./space.ts";
 import { layersOf, leavesOf, lineage } from "./tree.ts";
@@ -40,13 +40,13 @@ import type { Box, FrameBase } from "./types.ts";
 
 export interface Explanation {
   readonly message: string;
-  readonly nodes?: ReadonlyArray<string>;
+  readonly layers?: ReadonlyArray<string>;
   readonly data?: unknown;
 }
 
 export interface Obligation {
   readonly holds: Bool;
-  readonly nodes: ReadonlyArray<string>;
+  readonly layers: ReadonlyArray<string>;
   explain(frame: FrameBase, atOffset: (dt: number) => FrameBase): Explanation;
 }
 
@@ -64,7 +64,7 @@ function mentioned(holds: Bool): ReadonlyArray<string> {
       case "edge":
       case "world":
       case "chars":
-        found.add(n.node);
+        found.add(n.layer);
         return;
       case "add":
       case "sub":
@@ -95,7 +95,7 @@ function mentioned(holds: Bool): ReadonlyArray<string> {
       case "shown":
       case "has":
       case "content":
-        found.add(b.node);
+        found.add(b.layer);
         return;
       case "contrast":
         found.add(b.text);
@@ -129,32 +129,32 @@ export function kindOf(pred: Predicate): RuleKind | "predicate" {
   }
 }
 
-export function nodesOf(pred: Predicate): ReadonlyArray<string> {
+export function layersIn(pred: Predicate): ReadonlyArray<string> {
   if (isBool(pred)) return mentioned(pred);
   switch (pred.kind) {
     case "apart":
-      return pred.nodes;
+      return pred.layers;
     case "inside":
-      return [pred.node, pred.container];
+      return [pred.layer, pred.container];
     case "onStage":
     case "within":
     case "speedLimit":
-      return [pred.node];
+      return [pred.layer];
     case "legible":
-      return pred.nodes ?? [];
+      return pred.layers ?? [];
     case "readableSize":
       return [];
     case "ruleAnd":
     case "ruleOr":
-      return [...new Set(pred.of.flatMap(nodesOf))];
+      return [...new Set(pred.of.flatMap(layersIn))];
     case "ruleNot":
-      return nodesOf(pred.of);
+      return layersIn(pred.of);
     case "ruleImplies":
-      return [...new Set([...nodesOf(pred.when), ...nodesOf(pred.then)])];
+      return [...new Set([...layersIn(pred.when), ...layersIn(pred.then)])];
   }
 }
 
-const textsOf = (ir: SceneIR): ReadonlyArray<string> => leavesOf(ir).filter((id) => own(ir.nodes, id)?.kind === "text");
+const textsOf = (ir: SceneIR): ReadonlyArray<string> => leavesOf(ir).filter((id) => own(ir.layers, id)?.kind === "text");
 
 const channelOf = (property: Continuous, index: number, width: number): Channel => {
   if (width === 1) return property as Channel;
@@ -162,12 +162,12 @@ const channelOf = (property: Continuous, index: number, width: number): Channel 
   return `${property}.${parts[index]}` as Channel;
 };
 
-const contained = (node: string, around: { readonly left: Num; readonly top: Num; readonly right: Num; readonly bottom: Num }): Bool =>
+const contained = (layer: string, around: { readonly left: Num; readonly top: Num; readonly right: Num; readonly bottom: Num }): Bool =>
   and(
-    ge(left(node), sub(around.left, tolerance), tolerance / 2),
-    ge(top(node), sub(around.top, tolerance), tolerance / 2),
-    le(right(node), add(around.right, tolerance), tolerance / 2),
-    le(bottom(node), add(around.bottom, tolerance), tolerance / 2),
+    ge(left(layer), sub(around.left, tolerance), tolerance / 2),
+    ge(top(layer), sub(around.top, tolerance), tolerance / 2),
+    le(right(layer), add(around.right, tolerance), tolerance / 2),
+    le(bottom(layer), add(around.bottom, tolerance), tolerance / 2),
   );
 
 const combine = (items: ReadonlyArray<Bool>): Bool => (items.length === 0 ? bool(true) : items.length === 1 ? items[0]! : and(...items));
@@ -190,46 +190,46 @@ export function toBool(ir: SceneIR, pred: Predicate): Bool {
 
 export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
   if (isBool(pred)) {
-    const nodes = mentioned(pred);
-    return [{ holds: pred, nodes, explain: () => ({ message: "condition is false", nodes }) }];
+    const layers = mentioned(pred);
+    return [{ holds: pred, layers, explain: () => ({ message: "condition is false", layers }) }];
   }
   switch (pred.kind) {
     case "apart":
-      return pred.nodes.flatMap((a, i) =>
-        pred.nodes.slice(i + 1).map((b) => ({
+      return pred.layers.flatMap((a, i) =>
+        pred.layers.slice(i + 1).map((b) => ({
           holds: not(overlaps(a, b)),
-          nodes: [a, b],
-          explain: (f: FrameBase) => ({ message: `${a} overlaps ${b}`, nodes: [a, b], data: { [a]: boxData(f.bounds(a)), [b]: boxData(f.bounds(b)) } }),
+          layers: [a, b],
+          explain: (f: FrameBase) => ({ message: `${a} overlaps ${b}`, layers: [a, b], data: { [a]: boxData(f.bounds(a)), [b]: boxData(f.bounds(b)) } }),
         })),
       );
     case "inside": {
-      const { node, container } = pred;
+      const { layer, container } = pred;
       const around = { left: left(container), top: top(container), right: right(container), bottom: bottom(container) };
       return [
         {
-          holds: implies(and(shown(node), has(node), has(container)), contained(node, around)),
-          nodes: [node, container],
-          explain: (f) => ({ message: `${node} sticks out of ${container}`, nodes: [node, container], data: { [node]: boxData(f.bounds(node)), [container]: boxData(f.bounds(container)) } }),
+          holds: implies(and(shown(layer), has(layer), has(container)), contained(layer, around)),
+          layers: [layer, container],
+          explain: (f) => ({ message: `${layer} sticks out of ${container}`, layers: [layer, container], data: { [layer]: boxData(f.bounds(layer)), [container]: boxData(f.bounds(container)) } }),
         },
       ];
     }
     case "onStage": {
-      const { node } = pred;
+      const { layer } = pred;
       const [w, h] = ir.size;
       return [
         {
-          holds: implies(and(shown(node), has(node)), contained(node, { left: lit(0), top: lit(0), right: lit(w), bottom: lit(h) })),
-          nodes: [node],
-          explain: (f) => ({ message: `${node} is cut off by the stage edge`, nodes: [node], data: { bounds: boxData(f.bounds(node)), stage: boxData({ min: [0, 0], max: ir.size }) } }),
+          holds: implies(and(shown(layer), has(layer)), contained(layer, { left: lit(0), top: lit(0), right: lit(w), bottom: lit(h) })),
+          layers: [layer],
+          explain: (f) => ({ message: `${layer} is cut off by the stage edge`, layers: [layer], data: { bounds: boxData(f.bounds(layer)), stage: boxData({ min: [0, 0], max: ir.size }) } }),
         },
       ];
     }
     case "within": {
-      const { node, property } = pred;
+      const { layer, property } = pred;
       const width = Math.max(pred.min.length, pred.max.length);
       const scalar = width === 1;
       const bounds = Array.from({ length: width }, (_, i): Bool => {
-        const x = prop(node, channelOf(property, i, width));
+        const x = prop(layer, channelOf(property, i, width));
         const low = pred.min[i];
         const high = pred.max[i];
         return and(...(low === undefined ? [] : [ge(x, low - tolerance)]), ...(high === undefined ? [] : [le(x, high + tolerance)]));
@@ -237,52 +237,52 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       const bound = scalar ? `[${pred.min[0]}, ${pred.max[0]}]` : `[${JSON.stringify(pred.min)}, ${JSON.stringify(pred.max)}]`;
       return [
         {
-          holds: implies(shown(node), and(...bounds)),
-          nodes: [node],
+          holds: implies(shown(layer), and(...bounds)),
+          layers: [layer],
           explain: (f) => {
-            const value = f.value(node, property) as number | ReadonlyArray<number>;
+            const value = f.value(layer, property) as number | ReadonlyArray<number>;
             const text = typeof value === "number" ? `${round(value)}` : `[${value.map(round).join(", ")}]`;
             const [low, high] = scalar ? [pred.min[0], pred.max[0]] : [pred.min, pred.max];
-            return { message: `${node}.${property} is ${text}, outside ${bound}`, nodes: [node], data: { property, value, min: low, max: high } };
+            return { message: `${layer}.${property} is ${text}, outside ${bound}`, layers: [layer], data: { property, value, min: low, max: high } };
           },
         },
       ];
     }
     case "legible":
-      return (pred.nodes ?? textsOf(ir)).map((text) => ({
+      return (pred.layers ?? textsOf(ir)).map((text) => ({
         holds: implies(shown(text), contrast(text, pred.background === undefined ? { min: pred.minContrast } : { background: pred.background, min: pred.minContrast })),
-        nodes: [text, ...(pred.background === undefined ? [] : [pred.background])],
+        layers: [text, ...(pred.background === undefined ? [] : [pred.background])],
         explain: (f) => legibility(f, text, pred.background, pred.minContrast),
       }));
     case "readableSize":
       return textsOf(ir).map((text) => {
-        const node = own(ir.nodes, text);
-        const fontSize = node?.kind === "text" ? node.fontSize : 0;
+        const layer = own(ir.layers, text);
+        const fontSize = layer?.kind === "text" ? layer.fontSize : 0;
         return {
           holds: implies(shown(text), ge(mul(fontSize, scaleY(text)), pred.min - tolerance)),
-          nodes: [text],
+          layers: [text],
           explain: (f) => {
-            const world = f.node(text).world;
+            const world = f.layer(text).world;
             const size = fontSize * Math.hypot(world[2], world[3]);
-            return { message: `${text} renders at ${round(size)}px, needs at least ${pred.min}px`, nodes: [text], data: { text, size, min: pred.min } };
+            return { message: `${text} renders at ${round(size)}px, needs at least ${pred.min}px`, layers: [text], data: { text, size, min: pred.min } };
           },
         };
       });
     case "speedLimit": {
-      const { node, over: span } = pred;
-      const [x, y] = [centerX(node), centerY(node)];
+      const { layer, over: span } = pred;
+      const [x, y] = [centerX(layer), centerY(layer)];
       const [dx, dy] = [sub(x, delay(span, x)), sub(y, delay(span, y))];
-      const before = ge(delay(span, pick(has(node), 1, 0)), 0.5);
+      const before = ge(delay(span, pick(has(layer), 1, 0)), 0.5);
       const reach = pred.max * span;
       return [
         {
-          holds: implies(and(shown(node), has(node), before), le(add(sq(dx), sq(dy)), sq(reach))),
-          nodes: [node],
+          holds: implies(and(shown(layer), has(layer), before), le(add(sq(dx), sq(dy)), sq(reach))),
+          layers: [layer],
           explain: (f, atOffset) => {
             const centre = (box: Box | undefined): Vec => (box === undefined ? [NaN, NaN] : [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2]);
-            const [a, b] = [centre(atOffset(-span).bounds(node)), centre(f.bounds(node))];
+            const [a, b] = [centre(atOffset(-span).bounds(layer)), centre(f.bounds(layer))];
             const speed = Math.hypot(b[0] - a[0], b[1] - a[1]) / span;
-            return { message: `${node} moves ${Math.round(speed)} px/s, limit is ${pred.max}`, nodes: [node], data: { speed, max: pred.max, over: span } };
+            return { message: `${layer} moves ${Math.round(speed)} px/s, limit is ${pred.max}`, layers: [layer], data: { speed, max: pred.max, over: span } };
           },
         },
       ];
@@ -291,18 +291,18 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       return pred.of.flatMap((each) => lower(ir, each));
     case "ruleImplies": {
       const when = toBool(ir, pred.when);
-      const condNodes = mentioned(when);
+      const condLayers = mentioned(when);
       return lower(ir, pred.then).map((obligation) => ({
         holds: implies(when, obligation.holds),
-        nodes: [...new Set([...condNodes, ...obligation.nodes])],
+        layers: [...new Set([...condLayers, ...obligation.layers])],
         explain: obligation.explain,
       }));
     }
     case "ruleOr":
     case "ruleNot": {
       const holds = toBool(ir, pred);
-      const nodes = mentioned(holds);
-      return [{ holds, nodes, explain: () => ({ message: "condition is false", nodes }) }];
+      const layers = mentioned(holds);
+      return [{ holds, layers, explain: () => ({ message: "condition is false", layers }) }];
     }
   }
 }
@@ -329,7 +329,7 @@ function legibility(f: FrameBase, text: string, background: string | undefined, 
   const box = f.bounds(text);
   const center: Vec = box === undefined ? [NaN, NaN] : [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2];
   const layers = layersOf(ir, text, background).filter((id) => {
-    if (!f.visible(id) || f.value(id, "fill")[3] * f.opacity(id) <= 0) return false;
+    if (!f.visible(id) || paintMaxAlpha(f.value(id, "fill")) * f.opacity(id) <= 0) return false;
     const around = f.bounds(id);
     return background !== undefined || (around !== undefined && covers(around, center));
   });
@@ -340,16 +340,25 @@ function legibility(f: FrameBase, text: string, background: string | undefined, 
     const chain = lineage(ir, id);
     return chain.slice(0, chain.indexOf(common)).reduce((product, each) => product * f.value(each, "opacity"), 1);
   };
-  const fill = f.value(text, "fill");
-  const backdrop = layers.reduce<Rgb>((below, layer) => {
-    const color = f.value(layer, "fill");
-    return over(color, color[3] * relative(layer), below);
-  }, [1, 1, 1]);
-  const foreground = over(fill, fill[3] * relative(text), backdrop);
-  const contrastRatio = ratio(foreground, backdrop);
+  let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
+  for (const layer of layers) {
+    const rel = relative(layer);
+    const colors = paintColors(f.value(layer, "fill"));
+    backdrops = backdrops.flatMap((below) => colors.map((color) => over(color, color[3] * rel, below)));
+  }
+  const textRel = relative(text);
+  const textColors = paintColors(f.value(text, "fill"));
+  let worst = { contrast: Infinity, foreground: [0, 0, 0] as Rgb, backdrop: [1, 1, 1] as Rgb };
+  for (const backdrop of backdrops) {
+    for (const fill of textColors) {
+      const foreground = over(fill, fill[3] * textRel, backdrop);
+      const c = ratio(foreground, backdrop);
+      if (c < worst.contrast) worst = { contrast: c, foreground, backdrop };
+    }
+  }
   return {
-    message: `${text} has contrast ${contrastRatio.toFixed(2)} against its background, needs ${min}`,
-    nodes: [text, ...layers],
-    data: { text, background: layers, contrast: contrastRatio, foreground, backdrop },
+    message: `${text} has contrast ${worst.contrast.toFixed(2)} against its background, needs ${min}`,
+    layers: [text, ...layers],
+    data: { text, background: layers, contrast: worst.contrast, foreground: worst.foreground, backdrop: worst.backdrop },
   };
 }

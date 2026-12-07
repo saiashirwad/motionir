@@ -1,18 +1,37 @@
 export type Vec = readonly [x: number, y: number];
 export type Color = readonly [r: number, g: number, b: number, a: number];
 
+export type PaintStop = readonly [at: number, color: Color];
+
+export type Paint =
+  | { readonly kind: "solid"; readonly color: Color }
+  | { readonly kind: "linear"; readonly from: Vec; readonly to: Vec; readonly stops: ReadonlyArray<PaintStop> }
+  | { readonly kind: "radial"; readonly center: Vec; readonly radius: number; readonly stops: ReadonlyArray<PaintStop> }
+  | { readonly kind: "conic"; readonly center: Vec; readonly angle: number; readonly stops: ReadonlyArray<PaintStop> };
+
+export type PathSeg =
+  | { readonly kind: "move"; readonly to: Vec }
+  | { readonly kind: "line"; readonly to: Vec }
+  | { readonly kind: "cubic"; readonly c1: Vec; readonly c2: Vec; readonly to: Vec }
+  | { readonly kind: "close" };
+
+export type ClipShape =
+  | { readonly kind: "rect" }
+  | { readonly kind: "ellipse" }
+  | { readonly kind: "path"; readonly segments: ReadonlyArray<PathSeg> };
+
 export type Ease =
   | { readonly kind: "linear" }
   | { readonly kind: "step" }
   | { readonly kind: "cubic"; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
 
-export interface Values {
+export interface PropertyMap {
   readonly offset: Vec;
   readonly rotate: number;
   readonly scale: Vec;
   readonly opacity: number;
   readonly size: Vec;
-  readonly fill: Color;
+  readonly fill: Paint;
   readonly radius: number;
   readonly strokeWidth: number;
   readonly strokeColor: Color;
@@ -20,11 +39,11 @@ export interface Values {
   readonly content: string;
 }
 
-export type Property = keyof Values;
+export type Property = keyof PropertyMap;
 export type Continuous = Exclude<Property, "visible" | "content">;
 export type Discrete = "visible" | "content";
 
-export interface Key<T> {
+export interface Keyframe<T> {
   readonly at: number;
   readonly value: T;
   readonly ease: Ease;
@@ -32,32 +51,39 @@ export interface Key<T> {
 
 export type Binding<T> =
   | { readonly kind: "const"; readonly value: T }
-  | { readonly kind: "keys"; readonly clock: string; readonly keys: ReadonlyArray<Key<T>> }
+  | { readonly kind: "keyframes"; readonly clock: string; readonly keyframes: ReadonlyArray<Keyframe<T>> }
   | {
       readonly kind: "match";
-      readonly input: string;
+      readonly param: string;
       readonly cases: Readonly<Record<string, Binding<T>>>;
       readonly default?: Binding<T>;
     };
 
-export type Bindings = { readonly [P in Property]?: Binding<Values[P]> };
+export type Bindings = { readonly [P in Property]?: Binding<PropertyMap[P]> };
 
-export type Node =
+export type Layer =
   | { readonly kind: "group"; readonly children: ReadonlyArray<string> }
+  | { readonly kind: "clip"; readonly shape: ClipShape; readonly children: ReadonlyArray<string> }
   | { readonly kind: "rect" }
   | { readonly kind: "ellipse" }
-  | { readonly kind: "path"; readonly points: ReadonlyArray<Vec>; readonly closed: boolean }
-  | { readonly kind: "text"; readonly font: string; readonly fontSize: number; readonly weight: number }
+  | { readonly kind: "path"; readonly segments: ReadonlyArray<PathSeg> }
+  | {
+      readonly kind: "text";
+      readonly font: string;
+      readonly fontSize: number;
+      readonly weight: number;
+      readonly metrics?: Readonly<Record<string, Vec>>;
+    }
   | { readonly kind: "image"; readonly src: string }
   | { readonly kind: "hole" };
 
-export type NodeKind = Node["kind"];
+export type LayerKind = Layer["kind"];
 
 export type Clock =
   | { readonly kind: "span"; readonly parent: string; readonly start: number; readonly duration: number }
   | { readonly kind: "loop"; readonly parent: string; readonly period: number };
 
-export type Input =
+export type Param =
   | {
       readonly kind: "choice";
       readonly values: ReadonlyArray<string>;
@@ -71,19 +97,19 @@ export interface SceneIR {
   readonly size: Vec;
   readonly duration: number;
   readonly root: string;
-  readonly nodes: Readonly<Record<string, Node>>;
+  readonly layers: Readonly<Record<string, Layer>>;
   readonly bindings: Readonly<Record<string, Bindings>>;
   readonly clocks: Readonly<Record<string, Clock>>;
-  readonly inputs: Readonly<Record<string, Input>>;
+  readonly params: Readonly<Record<string, Param>>;
 }
 
 export type Event =
-  | { readonly kind: "choose"; readonly at: number; readonly input: string; readonly value: string }
-  | { readonly kind: "set"; readonly at: number; readonly input: string; readonly value: number };
+  | { readonly kind: "choose"; readonly at: number; readonly param: string; readonly value: string }
+  | { readonly kind: "set"; readonly at: number; readonly param: string; readonly value: number };
 
 export interface Trace {
   readonly time: number;
-  readonly inputs: Readonly<Record<string, string | number>>;
+  readonly params: Readonly<Record<string, string | number>>;
   readonly events: ReadonlyArray<Event>;
 }
 

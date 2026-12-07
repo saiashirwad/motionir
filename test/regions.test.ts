@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { easing, hex, keys, scene, time, type Event, type Scene, type SceneLike } from "motionir";
+import { easing, hex, keyframes, scene, time, type Event, type Scene, type SceneLike } from "motionir";
 import { apart, inside, legible, within, type Predicate } from "motionir/expr";
 import { check, prove, type Outcome } from "motionir/prove";
 import { at } from "motionir/query";
@@ -27,14 +27,14 @@ describe("ranges are spans", () => {
   const slider = scene({ size: [300, 100], duration: 1 }, (s) => {
     const level = s.range("level", { min: 0, max: 10, initial: 0 });
     s.rect("post", { size: [10, 10], offset: [150, 50] });
-    s.rect("knob", { size: [10, 10], offset: keys(level, [0, [0, 50]], [10, [300, 50]]) });
+    s.rect("knob", { size: [10, 10], offset: keyframes(level, [0, [0, 50]], [10, [300, 50]]) });
     return { level };
   });
 
   test("an overlap that exists only for mid-range values is caught with the failing value", () => {
     missedBefore(slider, apart("post", "knob"));
     const found = failure(slider, apart("post", "knob"));
-    const value = found.counterexample!.trace.inputs["level"];
+    const value = found.counterexample!.trace.params["level"];
     expect(typeof value).toBe("number");
     expect(value as number).toBeGreaterThan(14 / 3);
     expect(value as number).toBeLessThan(16 / 3);
@@ -44,7 +44,7 @@ describe("ranges are spans", () => {
     const short = scene({ size: [300, 100], duration: 1 }, (s) => {
       const level = s.range("level", { min: 0, max: 4 });
       s.rect("post", { size: [10, 10], offset: [150, 50] });
-      s.rect("knob", { size: [10, 10], offset: keys(level, [0, [0, 50]], [10, [300, 50]]) });
+      s.rect("knob", { size: [10, 10], offset: keyframes(level, [0, [0, 50]], [10, [300, 50]]) });
       return { level };
     });
     expect(outcome(short, apart("post", "knob"))).toMatchObject({ status: "pass", scope: "all" });
@@ -55,7 +55,7 @@ describe("choices move at any time", () => {
   test("a failure that needs a choose during the intro animation is caught", () => {
     const intro = scene({ size: [300, 100], duration: 2 }, (s) => {
       const pos = s.choice("pos", ["left", "right"], { transition: 0.5 });
-      s.rect("flash", { size: [20, 20], offset: [100, 50], visible: keys(time, [0, false, { kind: "step" }], [1, true, { kind: "step" }], [1.2, false]) });
+      s.rect("flash", { size: [20, 20], offset: [100, 50], visible: keyframes(time, [0, false, { kind: "step" }], [1, true, { kind: "step" }], [1.2, false]) });
       s.rect("puck", { size: [20, 20], offset: pos.match({ left: [0, 50], right: [200, 50] }) });
       return { pos };
     });
@@ -78,7 +78,7 @@ describe("choices move at any time", () => {
     });
     missedBefore(diagonal, apart("post", "lane/puck"));
     const { trace } = failure(diagonal, apart("post", "lane/puck")).counterexample!;
-    expect(new Set(trace.events.map((event) => event.input))).toEqual(new Set(["across", "down"]));
+    expect(new Set(trace.events.map((event) => event.param))).toEqual(new Set(["across", "down"]));
   });
 
   test("an interrupted transition is caught at a non-midpoint time", () => {
@@ -119,11 +119,11 @@ describe("frozen values remember other inputs", () => {
             : promo.match({ applied: theme.match(green) }, { default: theme.match(ink) }),
         });
       });
-    const spec = legible({ nodes: ["total"], background: "bg" });
+    const spec = legible({ layers: ["total"], background: "bg" });
     const flat = build(false);
     missedBefore(flat, spec);
     const { trace } = failure(flat, spec).counterexample!;
-    expect(new Set(trace.events.map((event) => event.input))).toEqual(new Set(["promo", "theme"]));
+    expect(new Set(trace.events.map((event) => event.param))).toEqual(new Set(["promo", "theme"]));
     expect(outcome(build(true), spec)).toMatchObject({ status: "pass", scope: "all" });
   });
 });
@@ -141,28 +141,28 @@ describe("a pass over every scenario holds on random traces", () => {
         const found = prove(ir, [check("c", holds)]).outcomes[0]!;
         if (found.status !== "pass" || found.scope !== "all") continue;
         covered++;
-        const end = horizonOf(ir, expr.reads(ir, holds).inputs);
+        const end = horizonOf(ir, expr.reads(ir, holds).params);
         const r = random(stream * 13 + 5);
         const sets = !delayed(holds);
         for (let k = 0; k < 12; k++) {
-          const inputs: Record<string, string | number> = {};
-          for (const [id, input] of Object.entries(ir.inputs)) {
-            if (r.chance(0.5)) inputs[id] = input.kind === "choice" ? r.pick(input.values) : r.between(input.min - 1, input.max + 1);
+          const params: Record<string, string | number> = {};
+          for (const [id, param] of Object.entries(ir.params)) {
+            if (r.chance(0.5)) params[id] = param.kind === "choice" ? r.pick(param.values) : r.between(param.min - 1, param.max + 1);
           }
           const events: Event[] = [];
           let last = r.between(0, end);
           for (let j = r.int(0, 4); j > 0; j--) {
-            const id = r.pick(Object.keys(ir.inputs));
-            const input = ir.inputs[id]!;
+            const id = r.pick(Object.keys(ir.params));
+            const param = ir.params[id]!;
             const atTime = r.chance(0.5) ? Math.max(0, last + r.between(-0.3, 0.3)) : r.between(0, end);
             last = atTime;
-            if (input.kind === "choice") events.push({ kind: "choose", at: atTime, input: id, value: r.pick(input.values) });
-            else if (sets) events.push({ kind: "set", at: atTime, input: id, value: r.between(input.min - 1, input.max + 1) });
+            if (param.kind === "choice") events.push({ kind: "choose", at: atTime, param: id, value: r.pick(param.values) });
+            else if (sets) events.push({ kind: "set", at: atTime, param: id, value: r.between(param.min - 1, param.max + 1) });
           }
-          const timeline = motionOf(ir).timeline({ inputs, events }, end + 1);
+          const timeline = motionOf(ir).timeline({ params, events }, end + 1);
           const times = [...Array.from({ length: 160 }, (_, i) => (end * i) / 159), ...events.flatMap((event) => [event.at + 1e-4, event.at + 0.02, event.at + 0.1])];
           const bad = times.find((t) => t >= 0 && t <= end && !verdictAt(timeline.frame(t), loose).wt);
-          if (bad !== undefined) problems.push(`seed ${seed}/${n} at ${bad}: ${JSON.stringify({ inputs, events })}`);
+          if (bad !== undefined) problems.push(`seed ${seed}/${n} at ${bad}: ${JSON.stringify({ params, events })}`);
         }
       }
     }

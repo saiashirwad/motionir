@@ -8,6 +8,27 @@ export type { Issue };
 
 const Vec = Schema.Tuple([Schema.Finite, Schema.Finite]);
 const Color = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]);
+const PaintStop = Schema.Tuple([Schema.Finite, Color]);
+
+const Paint = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("solid"), color: Color }),
+  Schema.Struct({ kind: Schema.Literal("linear"), from: Vec, to: Vec, stops: Schema.Array(PaintStop) }),
+  Schema.Struct({ kind: Schema.Literal("radial"), center: Vec, radius: Schema.Finite, stops: Schema.Array(PaintStop) }),
+  Schema.Struct({ kind: Schema.Literal("conic"), center: Vec, angle: Schema.Finite, stops: Schema.Array(PaintStop) }),
+]);
+
+const PathSeg = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("move"), to: Vec }),
+  Schema.Struct({ kind: Schema.Literal("line"), to: Vec }),
+  Schema.Struct({ kind: Schema.Literal("cubic"), c1: Vec, c2: Vec, to: Vec }),
+  Schema.Struct({ kind: Schema.Literal("close") }),
+]);
+
+const ClipShape = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("rect") }),
+  Schema.Struct({ kind: Schema.Literal("ellipse") }),
+  Schema.Struct({ kind: Schema.Literal("path"), segments: Schema.Array(PathSeg) }),
+]);
 
 const Ease = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("linear") }),
@@ -19,13 +40,13 @@ const bindingOf = <T, E>(value: Schema.Codec<T, E>): Schema.Codec<Binding<T>> =>
   const self: Schema.Codec<Binding<T>> = Schema.Union([
     Schema.Struct({ kind: Schema.Literal("const"), value }),
     Schema.Struct({
-      kind: Schema.Literal("keys"),
+      kind: Schema.Literal("keyframes"),
       clock: Schema.String,
-      keys: Schema.Array(Schema.Struct({ at: Schema.Finite, value, ease: Ease })),
+      keyframes: Schema.Array(Schema.Struct({ at: Schema.Finite, value, ease: Ease })),
     }),
     Schema.Struct({
       kind: Schema.Literal("match"),
-      input: Schema.String,
+      param: Schema.String,
       cases: Schema.Record(Schema.String, Schema.suspend((): Schema.Codec<Binding<T>> => self)),
       default: Schema.optionalKey(Schema.suspend((): Schema.Codec<Binding<T>> => self)),
     }),
@@ -33,12 +54,19 @@ const bindingOf = <T, E>(value: Schema.Codec<T, E>): Schema.Codec<Binding<T>> =>
   return self;
 };
 
-const Node = Schema.Union([
+const Layer = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("group"), children: Schema.Array(Schema.String) }),
+  Schema.Struct({ kind: Schema.Literal("clip"), shape: ClipShape, children: Schema.Array(Schema.String) }),
   Schema.Struct({ kind: Schema.Literal("rect") }),
   Schema.Struct({ kind: Schema.Literal("ellipse") }),
-  Schema.Struct({ kind: Schema.Literal("path"), points: Schema.Array(Vec), closed: Schema.Boolean }),
-  Schema.Struct({ kind: Schema.Literal("text"), font: Schema.String, fontSize: Schema.Finite, weight: Schema.Finite }),
+  Schema.Struct({ kind: Schema.Literal("path"), segments: Schema.Array(PathSeg) }),
+  Schema.Struct({
+    kind: Schema.Literal("text"),
+    font: Schema.String,
+    fontSize: Schema.Finite,
+    weight: Schema.Finite,
+    metrics: Schema.optionalKey(Schema.Record(Schema.String, Vec)),
+  }),
   Schema.Struct({ kind: Schema.Literal("image"), src: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("hole") }),
 ]);
@@ -49,7 +77,7 @@ const Bindings = Schema.Struct({
   scale: Schema.optionalKey(bindingOf(Vec)),
   opacity: Schema.optionalKey(bindingOf(Schema.Finite)),
   size: Schema.optionalKey(bindingOf(Vec)),
-  fill: Schema.optionalKey(bindingOf(Color)),
+  fill: Schema.optionalKey(bindingOf(Paint)),
   radius: Schema.optionalKey(bindingOf(Schema.Finite)),
   strokeWidth: Schema.optionalKey(bindingOf(Schema.Finite)),
   strokeColor: Schema.optionalKey(bindingOf(Color)),
@@ -62,7 +90,7 @@ const Clock = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("loop"), parent: Schema.String, period: Schema.Finite }),
 ]);
 
-const Input = Schema.Union([
+const Param = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("choice"),
     values: Schema.Array(Schema.String),
@@ -77,10 +105,10 @@ export const SceneIRSchema = Schema.Struct({
   size: Vec,
   duration: Schema.Finite,
   root: Schema.String,
-  nodes: Schema.Record(Schema.String, Node),
+  layers: Schema.Record(Schema.String, Layer),
   bindings: Schema.Record(Schema.String, Bindings),
   clocks: Schema.Record(Schema.String, Clock),
-  inputs: Schema.Record(Schema.String, Input),
+  params: Schema.Record(Schema.String, Param),
 });
 
 const pathOf = (path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>): string =>

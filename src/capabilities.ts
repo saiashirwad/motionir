@@ -5,7 +5,7 @@ function drivers(binding: Binding<unknown>): ReadonlyArray<string> {
   switch (binding.kind) {
     case "const":
       return [];
-    case "keys":
+    case "keyframes":
       return [binding.clock];
     case "match":
       return [...Object.values(binding.cases), ...(binding.default === undefined ? [] : [binding.default])].flatMap(drivers);
@@ -22,10 +22,10 @@ export function capabilities(scene: SceneLike): Capabilities {
   const ir = irOf(scene);
   const used = Object.values(ir.bindings).flatMap((bindings) => Object.values(bindings).flatMap((binding) => drivers(binding as Binding<unknown>)));
   const chains = used.map((id) => chain(ir.clocks, id));
-  const kinds = new Set(Object.values(ir.nodes).map((node) => node.kind));
+  const kinds = new Set(Object.values(ir.layers).map((layer) => layer.kind));
   return {
     animated: ir.duration > 0 && chains.some((ids) => ids.includes("time")),
-    interactive: Object.keys(ir.inputs).length > 0,
+    interactive: Object.keys(ir.params).length > 0,
     loops: chains.some((ids) => ids.some((id) => ir.clocks[id]?.kind === "loop")),
     holes: kinds.has("hole"),
     images: kinds.has("image"),

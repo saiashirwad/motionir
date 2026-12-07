@@ -1,25 +1,25 @@
-import type { Discrete, Property, SceneIR, Values } from "./ir.ts";
+import type { Discrete, Property, PropertyMap, SceneIR } from "./ir.ts";
 import { cell as makeCell, exact, lit, symbols, type Cell, type Lin } from "./lin.ts";
 import type { Timeline } from "./motion.ts";
 import { locate, type Enclosure, type Track } from "./track.ts";
 import type { FrameBase } from "./types.ts";
 
-export type Possible<P extends Property> = P extends Discrete ? ReadonlyArray<Values[P]> : Enclosure<Values[P]>;
+export type Possible<P extends Property> = P extends Discrete ? ReadonlyArray<PropertyMap[P]> : Enclosure<PropertyMap[P]>;
 
 export interface View {
   readonly ir: SceneIR;
-  knots(node: string, property: Property): ArrayLike<number>;
-  over<P extends Property>(node: string, property: P, cell: Cell): Possible<P>;
+  knots(layer: string, property: Property): ArrayLike<number>;
+  over<P extends Property>(layer: string, property: P, cell: Cell): Possible<P>;
   blame(symbol: number): string | undefined;
   cell(from: number, to: number): Cell;
   readonly frame: ((time: number) => FrameBase) | undefined;
   clockKnots(id: string): ArrayLike<number>;
   clock(id: string, cell: Cell): Lin;
-  changes(input: string): ArrayLike<number>;
-  choices(input: string, cell: Cell): ReadonlyArray<string>;
+  changes(param: string): ArrayLike<number>;
+  choices(param: string, cell: Cell): ReadonlyArray<string>;
   marks(): ArrayLike<number>;
   empty(cell: Cell): boolean;
-  culprits(node: string, property: Property): ReadonlyArray<string>;
+  culprits(layer: string, property: Property): ReadonlyArray<string>;
 }
 
 const discrete = (property: Property): property is Discrete => property === "visible" || property === "content";
@@ -54,9 +54,9 @@ export function traceView(timeline: Timeline): View {
   const changes = new Map<string, ReadonlyArray<number>>();
   const made: View = {
     ir: timeline.ir,
-    knots: (node, property) => timeline.track(node, property).knots,
-    over: <P extends Property>(node: string, property: P, cell: Cell): Possible<P> => {
-      const track = timeline.track(node, property);
+    knots: (layer, property) => timeline.track(layer, property).knots,
+    over: <P extends Property>(layer: string, property: P, cell: Cell): Possible<P> => {
+      const track = timeline.track(layer, property);
       return (discrete(property) ? values(track, cell) : track.over(cell)) as Possible<P>;
     },
     blame: (symbol) => table.keys[symbol],
@@ -72,14 +72,14 @@ export function traceView(timeline: Timeline): View {
       const k = (shape.to - shape.from) / (shape.t1 - shape.t0);
       return exact(cell, shape.from + (cell.mid - shape.t0) * k, k);
     },
-    changes: (input) => {
-      const known = changes.get(input);
+    changes: (param) => {
+      const known = changes.get(param);
       if (known !== undefined) return known;
-      const list = timeline.base.events.filter((event) => event.input === input).map((event) => event.at);
-      changes.set(input, list);
+      const list = timeline.base.events.filter((event) => event.param === param).map((event) => event.at);
+      changes.set(param, list);
       return list;
     },
-    choices: (input, cell) => [String(timeline.input(input, cell.mid))],
+    choices: (param, cell) => [String(timeline.param(param, cell.mid))],
     marks: () => none,
     empty: () => false,
     culprits: () => nobody,

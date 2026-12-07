@@ -1,20 +1,20 @@
 import { Clock, Context, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect";
 import { Command } from "effect/ui";
 import type { Scene, Trace as TraceValue } from "motionir";
-import { Event, Inputs, Trace } from "./trace.ts";
+import { Event, Params, Trace } from "./trace.ts";
 
 export const TransportState = Schema.Struct({
   playing: Schema.Boolean,
   at: Schema.Finite,
   since: Schema.Finite,
-  inputs: Inputs,
+  params: Params,
   events: Schema.Array(Event),
 });
 export type TransportState = typeof TransportState.Type;
 
 export const Action = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("choose"), input: Schema.String, value: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("set"), input: Schema.String, value: Schema.Finite }),
+  Schema.Struct({ kind: Schema.Literal("choose"), param: Schema.String, value: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("set"), param: Schema.String, value: Schema.Finite }),
   Schema.Struct({ kind: Schema.Literal("seek"), time: Schema.Finite }),
   Schema.Struct({ kind: Schema.Literal("scrub"), time: Schema.Finite }),
   Schema.Struct({ kind: Schema.Literal("pause") }),
@@ -30,14 +30,14 @@ export const step = (state: TransportState, action: Action, now: number, scene: 
   const at = timeOf(state, now);
   switch (action.kind) {
     case "choose": {
-      const found = scene.ir.inputs[action.input];
+      const found = scene.ir.params[action.param];
       const transition = found?.kind === "choice" ? found.transition : 0;
       const stamped = state.playing ? at : Math.max(0, at - transition);
       return {
         ...state,
         events: [
-          ...state.events.filter((event) => event.at <= at && (state.playing || event.input !== action.input || event.at < stamped)),
-          { kind: "choose", at: stamped, input: action.input, value: action.value },
+          ...state.events.filter((event) => event.at <= at && (state.playing || event.param !== action.param || event.at < stamped)),
+          { kind: "choose", at: stamped, param: action.param, value: action.value },
         ],
       };
     }
@@ -45,8 +45,8 @@ export const step = (state: TransportState, action: Action, now: number, scene: 
       return {
         ...state,
         events: [
-          ...state.events.filter((event) => event.at <= at && (state.playing || event.input !== action.input || event.at !== at)),
-          { kind: "set", at, input: action.input, value: action.value },
+          ...state.events.filter((event) => event.at <= at && (state.playing || event.param !== action.param || event.at !== at)),
+          { kind: "set", at, param: action.param, value: action.value },
         ],
       };
     case "seek":
@@ -58,9 +58,9 @@ export const step = (state: TransportState, action: Action, now: number, scene: 
     case "resume":
       return state.playing ? state : { ...state, playing: true, at, since: now };
     case "restart":
-      return { playing: true, at: 0, since: now, inputs: {}, events: [] };
+      return { playing: true, at: 0, since: now, params: {}, events: [] };
     case "replay":
-      return { playing: false, at: action.trace.time, since: now, inputs: action.trace.inputs, events: action.trace.events };
+      return { playing: false, at: action.trace.time, since: now, params: action.trace.params, events: action.trace.events };
   }
 };
 
@@ -76,9 +76,9 @@ export const live = (scene: Scene): Layer.Layer<Transport> =>
     Effect.gen(function* () {
       const clock = yield* Clock.Clock;
       const now = Effect.map(clock.monotonicTimeNanos, (nanos) => Number(nanos) / 1e9);
-      const state = yield* SubscriptionRef.make<TransportState>({ playing: true, at: 0, since: yield* now, inputs: {}, events: [] });
+      const state = yield* SubscriptionRef.make<TransportState>({ playing: true, at: 0, since: yield* now, params: {}, events: [] });
       const traceOf = (current: TransportState) =>
-        Effect.map(now, (at): TraceValue => ({ time: timeOf(current, at), inputs: current.inputs, events: current.events }));
+        Effect.map(now, (at): TraceValue => ({ time: timeOf(current, at), params: current.params, events: current.events }));
       return Transport.of({
         changes: Stream.mapEffect(SubscriptionRef.changes(state), (current) => Effect.map(traceOf(current), (trace) => ({ trace, playing: current.playing }))),
         trace: Effect.flatMap(SubscriptionRef.get(state), traceOf),

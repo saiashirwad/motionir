@@ -1,11 +1,13 @@
 import { time as global } from "../../src/ir.ts";
-import type { Binding, Color, Ease, Event, Input, Key, Property, SceneIR, Trace, Values, Vec } from "../../src/ir.ts";
-import type { Box, FrameBase, FrameInput, Matrix, NodeState } from "../../src/types.ts";
-import { apply, centered, covers, hull, intersects, invert, local, multiply, transform, union } from "../../src/space.ts";
+import type { Binding, Color, Ease, Event, Keyframe, Param, Property, PropertyMap, SceneIR, Trace, Vec } from "../../src/ir.ts";
+import { mixPaint, textSizeOf, transparentPaint } from "../../src/evaluate.ts";
+import type { Box, FrameBase, FrameInput, LayerState, Matrix } from "../../src/types.ts";
+import { apply, centered, covers, coversEllipse, coversRoundedRect, intersect, intersects, invert, local, multiply, pathBounds, transform, union } from "../../src/space.ts";
+import { clipsOf, isContainer, parentsOf } from "../../src/tree.ts";
 
 interface Tracker {
-  node(id: string): void;
-  input(id: string): void;
+  layer(id: string): void;
+  param(id: string): void;
 }
 
 export type Base = Omit<Trace, "time">;
@@ -18,15 +20,15 @@ export interface Env {
 
 type Mix<T> = (a: T, b: T, u: number) => T;
 type Choose = Extract<Event, { kind: "choose" }>;
-type Choice = Extract<Input, { kind: "choice" }>;
+type Choice = Extract<Param, { kind: "choice" }>;
 
-export const defaults: Values = {
+export const defaults: PropertyMap = {
   offset: [0, 0],
   rotate: 0,
   scale: [1, 1],
   opacity: 1,
   size: [0, 0],
-  fill: [0, 0, 0, 0],
+  fill: transparentPaint,
   radius: 0,
   strokeWidth: 0,
   strokeColor: [0, 0, 0, 0],
@@ -39,13 +41,13 @@ const lerpVec = (a: Vec, b: Vec, u: number): Vec => [lerp(a[0], b[0], u), lerp(a
 const lerpColor = (a: Color, b: Color, u: number): Color => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)];
 const pick = <T>(a: T, b: T, u: number): T => (u <= 0 ? a : b);
 
-export const mix: { readonly [P in Property]: Mix<Values[P]> } = {
+export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   offset: lerpVec,
   rotate: lerp,
   scale: lerpVec,
   opacity: lerp,
   size: lerpVec,
-  fill: lerpColor,
+  fill: mixPaint,
   radius: lerp,
   strokeWidth: lerp,
   strokeColor: lerpColor,
@@ -53,15 +55,15 @@ export const mix: { readonly [P in Property]: Mix<Values[P]> } = {
   content: pick,
 };
 
-const mixer = <P extends Property>(property: P): Mix<Values[P]> => mix[property] as Mix<Values[P]>;
+const mixer = <P extends Property>(property: P): Mix<PropertyMap[P]> => mix[property] as Mix<PropertyMap[P]>;
 
 export const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
 
 export const own = <V>(record: Readonly<Record<string, V>>, id: string): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
 
 export function normalize(input: FrameInput): Trace {
-  if (typeof input === "number") return { time: input, inputs: {}, events: [] };
-  return { time: input.time ?? 0, inputs: input.inputs ?? {}, events: input.events ?? [] };
+  if (typeof input === "number") return { time: input, params: {}, events: [] };
+  return { time: input.time ?? 0, params: input.params ?? {}, events: input.events ?? [] };
 }
 
 export function ease(curve: Ease, p: number): number {
@@ -87,20 +89,20 @@ export function ease(curve: Ease, p: number): number {
 }
 
 interface Prepared {
-  readonly byInput: ReadonlyMap<string, ReadonlyArray<Event>>;
+  readonly byParam: ReadonlyMap<string, ReadonlyArray<Event>>;
 }
 
 const prepared = new WeakMap<SceneIR, WeakMap<ReadonlyArray<Event>, Prepared>>();
 
 function verify(ir: SceneIR, event: Event): void {
-  const input = own(ir.inputs, event.input);
-  if (input === undefined) throw new Error(`unknown input ${event.input}`);
+  const param = own(ir.params, event.param);
+  if (param === undefined) throw new Error(`unknown param ${event.param}`);
   if (event.kind === "choose") {
-    if (input.kind !== "choice") throw new Error(`a choose event cannot target range input ${event.input}`);
-    if (!input.values.includes(event.value)) throw new Error(`${event.value} is not a value of input ${event.input}`);
+    if (param.kind !== "choice") throw new Error(`a choose event cannot target range param ${event.param}`);
+    if (!param.values.includes(event.value)) throw new Error(`${event.value} is not a value of param ${event.param}`);
     return;
   }
-  if (input.kind !== "range") throw new Error(`a set event cannot target choice input ${event.input}`);
+  if (param.kind !== "range") throw new Error(`a set event cannot target choice param ${event.param}`);
 }
 
 export function prepare(ir: SceneIR, events: ReadonlyArray<Event>): Prepared {
@@ -110,61 +112,61 @@ export function prepare(ir: SceneIR, events: ReadonlyArray<Event>): Prepared {
   if (found !== undefined) return found;
   const sorted = events.toSorted((a, b) => a.at - b.at);
   sorted.forEach((event) => verify(ir, event));
-  const byInput = new Map<string, Event[]>();
-  for (const event of sorted) byInput.set(event.input, [...(byInput.get(event.input) ?? []), event]);
-  const made = { byInput };
+  const byParam = new Map<string, Event[]>();
+  for (const event of sorted) byParam.set(event.param, [...(byParam.get(event.param) ?? []), event]);
+  const made = { byParam };
   byEvents.set(events, made);
   return made;
 }
 
 const applied = (env: Env, id: string, t: number): ReadonlyArray<Event> =>
   prepare(env.ir, env.trace.events)
-    .byInput.get(id)
+    .byParam.get(id)
     ?.filter((event) => event.at <= t) ?? [];
 
 function choiceOf(env: Env, id: string): Choice {
-  const input = own(env.ir.inputs, id);
-  if (input === undefined) throw new Error(`unknown input ${id}`);
-  if (input.kind !== "choice") throw new Error(`input ${id} is not a choice`);
-  return input;
+  const param = own(env.ir.params, id);
+  if (param === undefined) throw new Error(`unknown param ${id}`);
+  if (param.kind !== "choice") throw new Error(`param ${id} is not a choice`);
+  return param;
 }
 
 const chosen = (env: Env, id: string, t: number): ReadonlyArray<Choose> =>
   applied(env, id, t).filter((event): event is Choose => event.kind === "choose");
 
-function settled(env: Env, id: string, input: Choice): string {
-  const value = env.trace.inputs[id];
-  return typeof value === "string" ? value : input.initial;
+function settled(env: Env, id: string, param: Choice): string {
+  const value = env.trace.params[id];
+  return typeof value === "string" ? value : param.initial;
 }
 
 export function rangeValue(env: Env, id: string, t: number): number {
-  const input = own(env.ir.inputs, id);
-  if (input === undefined) throw new Error(`unknown input ${id}`);
-  if (input.kind !== "range") throw new Error(`input ${id} is not a range`);
-  env.track?.input(id);
+  const param = own(env.ir.params, id);
+  if (param === undefined) throw new Error(`unknown param ${id}`);
+  if (param.kind !== "range") throw new Error(`param ${id} is not a range`);
+  env.track?.param(id);
   const last = applied(env, id, t).at(-1);
-  const start = env.trace.inputs[id];
-  const raw = last?.kind === "set" ? last.value : typeof start === "number" ? start : input.initial;
-  return clamp(raw, input.min, input.max);
+  const start = env.trace.params[id];
+  const raw = last?.kind === "set" ? last.value : typeof start === "number" ? start : param.initial;
+  return clamp(raw, param.min, param.max);
 }
 
 export function choiceValue(env: Env, id: string, t: number): string {
-  const input = choiceOf(env, id);
-  env.track?.input(id);
-  return chosen(env, id, t).at(-1)?.value ?? settled(env, id, input);
+  const param = choiceOf(env, id);
+  env.track?.param(id);
+  return chosen(env, id, t).at(-1)?.value ?? settled(env, id, param);
 }
 
-export function inputValue(env: Env, id: string, t: number): string | number {
-  const input = own(env.ir.inputs, id);
-  if (input === undefined) throw new Error(`unknown input ${id}`);
-  return input.kind === "range" ? rangeValue(env, id, t) : choiceValue(env, id, t);
+export function paramValue(env: Env, id: string, t: number): string | number {
+  const param = own(env.ir.params, id);
+  if (param === undefined) throw new Error(`unknown param ${id}`);
+  return param.kind === "range" ? rangeValue(env, id, t) : choiceValue(env, id, t);
 }
 
 export function clockTime(env: Env, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(env.ir.clocks, id);
   if (clock === undefined) {
-    if (own(env.ir.inputs, id)?.kind === "range") return rangeValue(env, id, t);
+    if (own(env.ir.params, id)?.kind === "range") return rangeValue(env, id, t);
     throw new Error(`unknown clock ${id}`);
   }
   const parent = clockTime(env, clock.parent, t);
@@ -172,84 +174,73 @@ export function clockTime(env: Env, id: string, t: number): number {
   return ((parent % clock.period) + clock.period) % clock.period;
 }
 
-const segmentOf = <T>(keys: ReadonlyArray<Key<T>>, u: number): number => keys.findLastIndex((key) => key.at <= u);
+const segmentOf = <T>(keyframes: ReadonlyArray<Keyframe<T>>, u: number): number => keyframes.findLastIndex((key) => key.at <= u);
 
 const discrete = (property: Property): boolean => property === "visible" || property === "content";
 
 const shaped = (property: Property, curve: Ease, p: number): number => (discrete(property) && curve.kind !== "step" ? p : ease(curve, p));
 
-function sampleIn<T>(property: Property, keys: ReadonlyArray<Key<T>>, segment: number, u: number, between: Mix<T>): T {
-  if (segment < 0) return keys[0]!.value;
-  if (segment >= keys.length - 1) return keys.at(-1)!.value;
-  const a = keys[segment]!;
-  const b = keys[segment + 1]!;
+function sampleIn<T>(property: Property, keyframes: ReadonlyArray<Keyframe<T>>, segment: number, u: number, between: Mix<T>): T {
+  if (segment < 0) return keyframes[0]!.value;
+  if (segment >= keyframes.length - 1) return keyframes.at(-1)!.value;
+  const a = keyframes[segment]!;
+  const b = keyframes[segment + 1]!;
   return between(a.value, b.value, shaped(property, a.ease, clamp((u - a.at) / (b.at - a.at), 0, 1)));
 }
 
-const sample = <T>(property: Property, keys: ReadonlyArray<Key<T>>, u: number, between: Mix<T>): T => sampleIn(property, keys, segmentOf(keys, u), u, between);
+const sample = <T>(property: Property, keyframes: ReadonlyArray<Keyframe<T>>, u: number, between: Mix<T>): T =>
+  sampleIn(property, keyframes, segmentOf(keyframes, u), u, between);
 
-export function evalBinding<P extends Property>(env: Env, property: P, binding: Binding<Values[P]>, t: number): Values[P] {
+export function evalBinding<P extends Property>(env: Env, property: P, binding: Binding<PropertyMap[P]>, t: number): PropertyMap[P] {
   switch (binding.kind) {
     case "const":
       return binding.value;
-    case "keys":
-      return sample(property, binding.keys, clockTime(env, binding.clock, t), mixer(property));
+    case "keyframes":
+      return sample(property, binding.keyframes, clockTime(env, binding.clock, t), mixer(property));
     case "match":
       return matched(env, property, binding, t);
   }
 }
 
-function matched<P extends Property>(env: Env, property: P, binding: Extract<Binding<Values[P]>, { kind: "match" }>, t: number): Values[P] {
-  const input = choiceOf(env, binding.input);
-  env.track?.input(binding.input);
-  const events = chosen(env, binding.input, t);
-  const start = settled(env, binding.input, input);
-  const branch = (value: string, at: number): Values[P] => {
+function matched<P extends Property>(env: Env, property: P, binding: Extract<Binding<PropertyMap[P]>, { kind: "match" }>, t: number): PropertyMap[P] {
+  const param = choiceOf(env, binding.param);
+  env.track?.param(binding.param);
+  const events = chosen(env, binding.param, t);
+  const start = settled(env, binding.param, param);
+  const branch = (value: string, at: number): PropertyMap[P] => {
     const found = own(binding.cases, value) ?? binding.default;
     return found === undefined ? defaults[property] : evalBinding(env, property, found, at);
   };
-  const fold = (count: number, at: number): Values[P] => {
+  const fold = (count: number, at: number): PropertyMap[P] => {
     const event = events[count - 1];
     if (event === undefined) return branch(start, at);
-    const progress = input.transition === 0 ? 1 : clamp((at - event.at) / input.transition, 0, 1);
+    const progress = param.transition === 0 ? 1 : clamp((at - event.at) / param.transition, 0, 1);
     const target = branch(event.value, at);
-    return progress >= 1 ? target : mixer(property)(fold(count - 1, event.at), target, shaped(property, input.ease, progress));
+    return progress >= 1 ? target : mixer(property)(fold(count - 1, event.at), target, shaped(property, param.ease, progress));
   };
   return fold(events.length, t);
 }
 
-export function valueOf<P extends Property>(env: Env, id: string, property: P, t: number): Values[P] {
-  env.track?.node(id);
-  const binding = own(env.ir.bindings, id)?.[property] as Binding<Values[P]> | undefined;
+export function valueOf<P extends Property>(env: Env, id: string, property: P, t: number): PropertyMap[P] {
+  env.track?.layer(id);
+  const binding = own(env.ir.bindings, id)?.[property] as Binding<PropertyMap[P]> | undefined;
   if (binding !== undefined) return evalBinding(env, property, binding, t);
-  const node = own(env.ir.nodes, id);
-  if (property === "size" && node?.kind === "text") {
+  const layer = own(env.ir.layers, id);
+  if (property === "size" && layer?.kind === "text") {
     const content = valueOf(env, id, "content", t);
-    return [content.length * node.fontSize * 0.56, node.fontSize * 1.25] as unknown as Values[P];
+    return textSizeOf(layer, content) as unknown as PropertyMap[P];
   }
   return defaults[property];
 }
 
 export function horizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
   return events.reduce((latest, event) => {
-    const input = own(ir.inputs, event.input);
-    return Math.max(latest, event.at + (input?.kind === "choice" ? input.transition : 0));
+    const param = own(ir.params, event.param);
+    return Math.max(latest, event.at + (param?.kind === "choice" ? param.transition : 0));
   }, ir.duration);
 }
 
-
 const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
-
-const parentTables = new WeakMap<SceneIR, ReadonlyMap<string, string>>();
-
-function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
-  const found = parentTables.get(ir);
-  if (found !== undefined) return found;
-  const table = new Map<string, string>();
-  for (const [id, node] of Object.entries(ir.nodes)) if (node.kind === "group") for (const child of node.children) table.set(child, id);
-  parentTables.set(ir, table);
-  return table;
-}
 
 export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): FrameBase {
   prepare(ir, trace.events);
@@ -262,7 +253,7 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
   const alphas = new Map<string, number>();
   const shown = new Map<string, boolean>();
   const boxes = new Map<string, Box | undefined>();
-  const states = new Map<string, NodeState>();
+  const states = new Map<string, LayerState>();
 
   const cached = <K, V>(store: Map<K, V>, key: K, make: () => V): V => {
     if (store.has(key)) return store.get(key) as V;
@@ -271,16 +262,16 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
     return made;
   };
 
-  const nodeOf = (id: string) => {
-    const node = own(ir.nodes, id);
-    if (node === undefined) throw new Error(`unknown node ${id}`);
-    track?.node(id);
-    return node;
+  const layerOf = (id: string) => {
+    const layer = own(ir.layers, id);
+    if (layer === undefined) throw new Error(`unknown layer ${id}`);
+    track?.layer(id);
+    return layer;
   };
 
-  const value = <P extends Property>(id: string, property: P): Values[P] => {
-    nodeOf(id);
-    return cached(values, `${id}\u0000${property}`, () => valueOf(env, id, property, t)) as Values[P];
+  const value = <P extends Property>(id: string, property: P): PropertyMap[P] => {
+    layerOf(id);
+    return cached(values, `${id}\u0000${property}`, () => valueOf(env, id, property, t)) as PropertyMap[P];
   };
 
   const localOf = (id: string): Matrix =>
@@ -304,13 +295,32 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
       return value(id, "visible") && opacityOf(id) > 0 && (parent === undefined || visibleOf(parent));
     });
 
+  const apertureOf = (id: string): Box | undefined => {
+    const layer = layerOf(id);
+    if (layer.kind !== "clip") return undefined;
+    const box = layer.shape.kind === "path" ? pathBounds(layer.shape.segments) : centered(value(id, "size"));
+    return box === undefined ? undefined : transform(worldOf(id), box);
+  };
+
+  const clipWorld = (id: string, box: Box | undefined): Box | undefined => {
+    let current = box;
+    for (const clipId of clipsOf(ir, id)) {
+      if (current === undefined) return undefined;
+      const aperture = apertureOf(clipId);
+      if (aperture === undefined) return undefined;
+      current = intersect(current, aperture);
+    }
+    return current;
+  };
+
   const localBox = (id: string): Box | undefined => {
-    const node = nodeOf(id);
-    switch (node.kind) {
+    const layer = layerOf(id);
+    switch (layer.kind) {
       case "group":
+      case "clip":
         return undefined;
       case "path":
-        return hull(node.points);
+        return pathBounds(layer.segments);
       default:
         return centered(value(id, "size"));
     }
@@ -318,25 +328,27 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
 
   const boundsOf = (id: string): Box | undefined =>
     cached(boxes, id, () => {
-      const node = nodeOf(id);
-      if (node.kind === "group") {
-        return union(
-          node.children
+      const layer = layerOf(id);
+      if (isContainer(layer)) {
+        const merged = union(
+          layer.children
             .filter(visibleOf)
             .map(boundsOf)
             .filter((box): box is Box => box !== undefined),
         );
+        const ownClip = layer.kind === "clip" ? (merged === undefined ? undefined : (() => { const a = apertureOf(id); return a === undefined ? undefined : intersect(merged, a); })()) : merged;
+        return clipWorld(id, ownClip);
       }
       const box = localBox(id);
-      return box === undefined ? undefined : transform(worldOf(id), box);
+      return clipWorld(id, box === undefined ? undefined : transform(worldOf(id), box));
     });
 
-  const state = (id: string): NodeState =>
+  const state = (id: string): LayerState =>
     cached(states, id, () => {
-      const node = nodeOf(id);
+      const layer = layerOf(id);
       return {
         id,
-        kind: node.kind,
+        kind: layer.kind,
         local: localOf(id),
         world: worldOf(id),
         bounds: boundsOf(id),
@@ -347,16 +359,16 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
         fill: value(id, "fill"),
         radius: value(id, "radius"),
         stroke: { width: value(id, "strokeWidth"), color: value(id, "strokeColor") },
-        content: node.kind === "text" ? value(id, "content") : undefined,
+        content: layer.kind === "text" ? value(id, "content") : undefined,
       };
     });
 
   const leaves = (id: string): ReadonlyArray<string> => {
-    const node = nodeOf(id);
-    return node.kind === "group" ? node.children.flatMap(leaves) : [id];
+    const layer = layerOf(id);
+    return isContainer(layer) ? layer.children.flatMap(leaves) : [id];
   };
 
-  const input = (like: { readonly id: string } | string): string | number => inputValue(env, idOf(like), t);
+  const param = (like: { readonly id: string } | string): string | number => paramValue(env, idOf(like), t);
 
   const overlaps = (a: string, b: string): boolean => {
     if (!visibleOf(a) || !visibleOf(b)) return false;
@@ -365,26 +377,37 @@ export function referenceFrame(ir: SceneIR, trace: Trace, track?: Tracker): Fram
     return boxA !== undefined && boxB !== undefined && intersects(boxA, boxB);
   };
 
+  const passesClip = (clipId: string, point: Vec): boolean => {
+    const layer = layerOf(clipId);
+    if (layer.kind !== "clip") return true;
+    const localPt = apply(invert(worldOf(clipId)), point);
+    if (layer.shape.kind === "rect") return coversRoundedRect(value(clipId, "size"), value(clipId, "radius"), localPt);
+    if (layer.shape.kind === "ellipse") return coversEllipse(value(clipId, "size"), localPt);
+    const box = pathBounds(layer.shape.segments);
+    return box !== undefined && covers(box, localPt);
+  };
+
   const hit = (point: Vec): string | undefined =>
     leaves(ir.root)
       .toReversed()
       .find((id) => {
         if (!visibleOf(id)) return false;
         const box = localBox(id);
-        return box !== undefined && covers(box, apply(invert(worldOf(id)), point));
+        if (box === undefined || !covers(box, apply(invert(worldOf(id)), point))) return false;
+        return clipsOf(ir, id).every((clipId) => passesClip(clipId, point));
       });
 
   const frame: FrameBase = {
     scene: ir,
     time: t,
     trace,
-    node: (id) => state(idOf(id)),
+    layer: (id) => state(idOf(id)),
     bounds: (id) => boundsOf(idOf(id)),
     opacity: (id) => opacityOf(idOf(id)),
     visible: (id) => visibleOf(idOf(id)),
     value: (id, property) => value(idOf(id), property),
     clock: (id) => clockTime(env, idOf(id), t),
-    input: input as FrameBase["input"],
+    param: param as FrameBase["param"],
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
   };

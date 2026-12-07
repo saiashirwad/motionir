@@ -1,15 +1,18 @@
 import { own } from "./evaluate.ts";
-import type { SceneIR } from "./ir.ts";
+import type { Layer, SceneIR } from "./ir.ts";
 
 const painted = new Set(["rect", "ellipse", "path"]);
 const parentTables = new WeakMap<SceneIR, ReadonlyMap<string, string>>();
 const leafTables = new WeakMap<SceneIR, ReadonlyArray<string>>();
 
+export const isContainer = (layer: Layer | undefined): layer is Extract<Layer, { readonly kind: "group" | "clip" }> =>
+  layer !== undefined && (layer.kind === "group" || layer.kind === "clip");
+
 export function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
   const found = parentTables.get(ir);
   if (found !== undefined) return found;
   const table = new Map<string, string>();
-  for (const [id, node] of Object.entries(ir.nodes)) if (node.kind === "group") for (const child of node.children) table.set(child, id);
+  for (const [id, layer] of Object.entries(ir.layers)) if (isContainer(layer)) for (const child of layer.children) table.set(child, id);
   parentTables.set(ir, table);
   return table;
 }
@@ -18,8 +21,8 @@ export function leavesOf(ir: SceneIR): ReadonlyArray<string> {
   const found = leafTables.get(ir);
   if (found !== undefined) return found;
   const walk = (id: string): ReadonlyArray<string> => {
-    const node = own(ir.nodes, id);
-    return node?.kind === "group" ? node.children.flatMap(walk) : [id];
+    const layer = own(ir.layers, id);
+    return isContainer(layer) ? layer.children.flatMap(walk) : [id];
   };
   const made = walk(ir.root);
   leafTables.set(ir, made);
@@ -33,8 +36,14 @@ export function lineage(ir: SceneIR, id: string): ReadonlyArray<string> {
   return out;
 }
 
+export function clipsOf(ir: SceneIR, id: string): ReadonlyArray<string> {
+  return lineage(ir, id)
+    .slice(1)
+    .filter((ancestor) => own(ir.layers, ancestor)?.kind === "clip");
+}
+
 export function layersOf(ir: SceneIR, text: string, background: string | undefined): ReadonlyArray<string> {
   if (background !== undefined) return [background];
   const leaves = leavesOf(ir);
-  return leaves.slice(0, leaves.indexOf(text)).filter((id) => painted.has(own(ir.nodes, id)?.kind ?? ""));
+  return leaves.slice(0, leaves.indexOf(text)).filter((id) => painted.has(own(ir.layers, id)?.kind ?? ""));
 }
