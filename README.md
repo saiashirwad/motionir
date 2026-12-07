@@ -77,7 +77,6 @@ A scene's `ir` is plain JSON tables: `size`, `duration`, `root`, `layers`, `bind
 ## Commands
 
 - `bun run check`: typecheck and run all workspace tests
-- `bun run svg [badge|launch|checkout|deploy]`: render animated SVG examples into `examples/svg/` (supports `--once`, `--param key=value`, `--out file.svg`)
 - `bun run tour [launch|checkout|deploy]`: print facts, proofs, and SVG/Lottie emit summaries for an example
 - `bun run playground`: serve the playground at http://localhost:4321
 - `bun run sources`: regenerate the playground's source map

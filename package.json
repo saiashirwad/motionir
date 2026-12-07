@@ -9,7 +9,6 @@
     "check": "tsc && bun test",
     "playground": "bun --port 4321 examples/playground/index.html",
     "sources": "bun scripts/build-sources.ts",
-    "svg": "bun examples/render-svg.ts",
     "tour": "bun examples/tour.ts"
   },
   "dependencies": {
