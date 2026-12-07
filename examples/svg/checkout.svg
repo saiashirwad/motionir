@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480">
+  <title>Checkout</title>
+  <rect data-layer="backdrop" transform="translate(360 240)" x="-360" y="-240" width="720" height="480" fill="rgb(244, 244, 245)"/>
+  <g data-layer="phone" opacity="0" transform="translate(196 240)">
+    <animate attributeName="opacity" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.083333;1" values="0;1;1" keySplines="0 0 1 1;0 0 1 1"/>
+    <rect data-layer="phone/device" x="-132" y="-228" width="264" height="456" rx="40" ry="40" fill="rgb(10, 10, 10)"/>
+    <rect data-layer="phone/display" x="-122" y="-218" width="244" height="436" rx="30" ry="30" fill="rgb(255, 255, 255)"/>
+    <text data-layer="phone/clock" transform="translate(-84 -198)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="rgb(10, 10, 10)">9:41</text>
+    <g data-layer="phone/bag">
+      <text data-layer="phone/bag/title" transform="translate(-58 -164)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="20" font-weight="600" fill="rgb(10, 10, 10)">Your bag</text>
+      <g data-layer="phone/bag/item0" display="none" transform="translate(16 -112)">
+        <animate attributeName="display" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.083333" values="none;inline"/>
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.083333;0.141667;1" values="16 -112;16 -112;0 -112;0 -112" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <rect data-layer="phone/bag/item0/thumb" transform="translate(-84 0)" x="-22" y="-22" width="44" height="44" rx="10" ry="10" fill="rgb(249, 115, 22)"/>
+        <text data-layer="phone/bag/item0/name" transform="translate(-12 -9)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="rgb(10, 10, 10)">Runner 2</text>
+        <text data-layer="phone/bag/item0/qty" transform="translate(-34 11)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">Qty 1</text>
+        <text data-layer="phone/bag/item0/price" transform="translate(80 -9)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="rgb(10, 10, 10)">$64.00</text>
+      </g>
+      <g data-layer="phone/bag/item1" display="none" transform="translate(16 -60)">
+        <animate attributeName="display" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.103333" values="none;inline"/>
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.103333;0.161667;1" values="16 -60;16 -60;0 -60;0 -60" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <rect data-layer="phone/bag/item1/thumb" transform="translate(-84 0)" x="-22" y="-22" width="44" height="44" rx="10" ry="10" fill="rgb(14, 165, 233)"/>
+        <text data-layer="phone/bag/item1/name" transform="translate(-12 -9)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="rgb(10, 10, 10)">Trail cap</text>
+        <text data-layer="phone/bag/item1/qty" transform="translate(-34 11)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">Qty 1</text>
+        <text data-layer="phone/bag/item1/price" transform="translate(80 -9)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="rgb(10, 10, 10)">$22.00</text>
+      </g>
+      <g data-layer="phone/bag/item2" display="none" transform="translate(16 -8)">
+        <animate attributeName="display" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.123333" values="none;inline"/>
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.123333;0.181667;1" values="16 -8;16 -8;0 -8;0 -8" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <rect data-layer="phone/bag/item2/thumb" transform="translate(-84 0)" x="-22" y="-22" width="44" height="44" rx="10" ry="10" fill="rgb(168, 85, 247)"/>
+        <text data-layer="phone/bag/item2/name" transform="translate(-12 -9)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="rgb(10, 10, 10)">Flask</text>
+        <text data-layer="phone/bag/item2/qty" transform="translate(-34 11)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">Qty 1</text>
+        <text data-layer="phone/bag/item2/price" transform="translate(80 -9)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="500" fill="rgb(10, 10, 10)">$34.00</text>
+      </g>
+      <path data-layer="phone/bag/divider" d="M-106 36 L106 36" fill="none" stroke="rgb(234, 234, 234)" stroke-width="1"/>
+      <g data-layer="phone/bag/promo" transform="translate(0 66)">
+        <rect data-layer="phone/bag/promo/bg" x="-106" y="0" width="212" height="0" rx="10" ry="10" fill="rgb(240, 253, 244)"/>
+        <text data-layer="phone/bag/promo/text" display="none" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="500" fill="rgb(21, 128, 61)">SPRING20  −$24.00</text>
+      </g>
+      <text data-layer="phone/bag/total-label" transform="translate(-84 100)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="400" fill="rgb(10, 10, 10)">Total</text>
+      <text data-layer="phone/bag/total" transform="translate(76 100)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="16" font-weight="600" fill="rgb(10, 10, 10)">$120.00</text>
+    </g>
+    <g data-layer="phone/pay" transform="translate(0 190)">
+      <rect data-layer="phone/pay/bg" x="-106" y="-24" width="212" height="48" rx="24" ry="24" fill="rgb(10, 10, 10)"/>
+      <text data-layer="phone/pay/label" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="15" font-weight="600" fill="rgb(255, 255, 255)">Pay now</text>
+      <g data-layer="phone/pay/spinner" display="none" transform="translate(-58 0)">
+        <g transform="rotate(0)">
+          <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.15;0.15;0.15;0.3;0.3;0.3;0.45;0.45;0.6;0.6;0.6;0.75;0.75;0.9;0.9;1" values="0;360;0;0;360;0;0;360;0;360;0;0;360;0;360;0;240" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+          <path d="M0 -9 L6 -7 L9 -1 L8 5" fill="none" stroke="rgb(255, 255, 255)" stroke-width="2"/>
+        </g>
+      </g>
+    </g>
+    <g data-layer="phone/declined" display="none" transform="translate(0 140)">
+      <rect data-layer="phone/declined/bg" x="-106" y="-22" width="212" height="44" rx="12" ry="12" fill="rgb(254, 242, 242)" stroke="rgb(254, 202, 202)" stroke-width="1"/>
+      <text data-layer="phone/declined/title" transform="translate(0 -8)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="rgb(185, 28, 28)">Card declined</text>
+      <text data-layer="phone/declined/hint" transform="translate(0 10)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(153, 27, 27)">Try another card</text>
+    </g>
+    <g data-layer="phone/success" display="none" transform="translate(24 0)">
+      <ellipse data-layer="phone/success/badge" transform="translate(0 -40)" cx="0" cy="0" rx="44" ry="44" fill="rgb(220, 252, 231)"/>
+      <path data-layer="phone/success/check" d="M-16 -40 L-4 -28 L18 -54" fill="none" stroke="rgb(21, 128, 61)" stroke-width="4"/>
+      <text data-layer="phone/success/thanks" transform="translate(0 30)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="20" font-weight="600" fill="rgb(10, 10, 10)">Thanks, Ada!</text>
+      <text data-layer="phone/success/order" transform="translate(0 56)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="400" fill="rgb(99, 99, 107)">Order #4821 is confirmed</text>
+      <g data-layer="phone/success/confetti">
+        <g data-layer="phone/success/confetti/bit0" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;55.2637 -16.6349;55.2637 -16.6349;0 -40;55.2637 -16.6349;55.2637 -16.6349;0 -40;55.2637 -16.6349;55.2637 -16.6349;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;180;180;0;180;180;0;180;180;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(29, 78, 216)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit1" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;49.5664 16.2865;49.5664 16.2865;0 -40;49.5664 16.2865;49.5664 16.2865;0 -40;49.5664 16.2865;49.5664 16.2865;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;220;220;0;220;220;0;220;220;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(22, 163, 74)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit2" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;24.2831 46.6622;24.2831 46.6622;0 -40;24.2831 46.6622;24.2831 46.6622;0 -40;24.2831 46.6622;24.2831 46.6622;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;260;260;0;260;260;0;260;260;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(245, 166, 35)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit3" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-18.3434 63.3853;-18.3434 63.3853;0 -40;-18.3434 63.3853;-18.3434 63.3853;0 -40;-18.3434 63.3853;-18.3434 63.3853;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;300;300;0;300;300;0;300;300;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(121, 40, 202)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit4" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-35.0766 8.6789;-35.0766 8.6789;0 -40;-35.0766 8.6789;-35.0766 8.6789;0 -40;-35.0766 8.6789;-35.0766 8.6789;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;340;340;0;340;340;0;340;340;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(29, 78, 216)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit5" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-65.9049 -4.2013;-65.9049 -4.2013;0 -40;-65.9049 -4.2013;-65.9049 -4.2013;0 -40;-65.9049 -4.2013;-65.9049 -4.2013;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;380;380;0;380;380;0;380;380;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(22, 163, 74)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit6" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-89.8929 -35.6098;-89.8929 -35.6098;0 -40;-89.8929 -35.6098;-89.8929 -35.6098;0 -40;-89.8929 -35.6098;-89.8929 -35.6098;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;420;420;0;420;420;0;420;420;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(245, 166, 35)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit7" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-96.7114 -80.8889;-96.7114 -80.8889;0 -40;-96.7114 -80.8889;-96.7114 -80.8889;0 -40;-96.7114 -80.8889;-96.7114 -80.8889;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;460;460;0;460;460;0;460;460;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(121, 40, 202)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit8" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-39.6531 -85.0292;-39.6531 -85.0292;0 -40;-39.6531 -85.0292;-39.6531 -85.0292;0 -40;-39.6531 -85.0292;-39.6531 -85.0292;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;500;500;0;500;500;0;500;500;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(29, 78, 216)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit9" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;-20.2359 -112.2185;-20.2359 -112.2185;0 -40;-20.2359 -112.2185;-20.2359 -112.2185;0 -40;-20.2359 -112.2185;-20.2359 -112.2185;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;540;540;0;540;540;0;540;540;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(22, 163, 74)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit10" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;15.723 -128.616;15.723 -128.616;0 -40;15.723 -128.616;15.723 -128.616;0 -40;15.723 -128.616;15.723 -128.616;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;580;580;0;580;580;0;580;580;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(245, 166, 35)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit11" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;61.3841 -125.188;61.3841 -125.188;0 -40;61.3841 -125.188;61.3841 -125.188;0 -40;61.3841 -125.188;61.3841 -125.188;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;620;620;0;620;620;0;620;620;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(121, 40, 202)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit12" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;52.7239 -68.639;52.7239 -68.639;0 -40;52.7239 -68.639;52.7239 -68.639;0 -40;52.7239 -68.639;52.7239 -68.639;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;660;660;0;660;660;0;660;660;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(29, 78, 216)"/>
+          </g>
+        </g>
+        <g data-layer="phone/success/confetti/bit13" transform="translate(0 -40)">
+          <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0 -40;74.9107 -43.6585;74.9107 -43.6585;0 -40;74.9107 -43.6585;74.9107 -43.6585;0 -40;74.9107 -43.6585;74.9107 -43.6585;0 -40" keySplines="0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1;0 0 0.58 1;0 0 1 1;0 0 1 1"/>
+          <g transform="rotate(0)">
+            <animateTransform attributeName="transform" type="rotate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.266667;0.333333;0.333333;0.6;0.666667;0.666667;0.933333;1;1" values="0;700;700;0;700;700;0;700;700;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+            <rect x="-4" y="-7" width="8" height="14" rx="2" ry="2" fill="rgb(22, 163, 74)"/>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g data-layer="insights" opacity="0" transform="translate(530 240)">
+    <animate attributeName="opacity" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.083333;1" values="0;1;1" keySplines="0 0 1 1;0 0 1 1"/>
+    <rect data-layer="insights/panel" x="-170" y="-220" width="340" height="440" rx="20" ry="20" fill="rgb(255, 255, 255)" stroke="rgb(234, 234, 234)" stroke-width="1"/>
+    <text data-layer="insights/title" transform="translate(-84 -186)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="14" font-weight="400" fill="rgb(99, 99, 107)">Spending this week</text>
+    <text data-layer="insights/total" transform="translate(-104 -154)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="28" font-weight="600" fill="rgb(10, 10, 10)">$412.80</text>
+    <text data-layer="insights/delta" transform="translate(-80 -124)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(21, 128, 61)">+12% vs last week</text>
+    <rect data-layer="insights/highlight" transform="translate(80 30)" x="-17" y="-100" width="34" height="200" rx="8" ry="8" fill="rgb(0, 112, 243)" fill-opacity="0.0784"/>
+    <g data-layer="insights/bar0">
+      <rect data-layer="insights/bar0/column" transform="translate(-120 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(212, 212, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.116667;0.2;1" values="-120 120;-120 120;-120 90;-120 90" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.116667;0.2;1" values="0;0;-30;-30" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.116667;0.2;1" values="0;0;60;60" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar0/day" transform="translate(-120 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">M</text>
+    </g>
+    <g data-layer="insights/bar1">
+      <rect data-layer="insights/bar1/column" transform="translate(-80 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(212, 212, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.13;0.213333;1" values="-80 120;-80 120;-80 74;-80 74" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.13;0.213333;1" values="0;0;-46;-46" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.13;0.213333;1" values="0;0;92;92" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar1/day" transform="translate(-80 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">T</text>
+    </g>
+    <g data-layer="insights/bar2">
+      <rect data-layer="insights/bar2/column" transform="translate(-40 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(212, 212, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.143333;0.226667;1" values="-40 120;-40 120;-40 96;-40 96" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.143333;0.226667;1" values="0;0;-24;-24" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.143333;0.226667;1" values="0;0;48;48" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar2/day" transform="translate(-40 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">W</text>
+    </g>
+    <g data-layer="insights/bar3">
+      <rect data-layer="insights/bar3/column" transform="translate(0 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(212, 212, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.156667;0.24;1" values="0 120;0 120;0 60;0 60" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.156667;0.24;1" values="0;0;-60;-60" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.156667;0.24;1" values="0;0;120;120" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar3/day" transform="translate(0 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">T</text>
+    </g>
+    <g data-layer="insights/bar4">
+      <rect data-layer="insights/bar4/column" transform="translate(40 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(212, 212, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17;0.253333;1" values="40 120;40 120;40 82;40 82" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17;0.253333;1" values="0;0;-38;-38" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.17;0.253333;1" values="0;0;76;76" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar4/day" transform="translate(40 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">F</text>
+    </g>
+    <g data-layer="insights/bar5">
+      <rect data-layer="insights/bar5/column" transform="translate(80 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(29, 78, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.183333;0.266667;1" values="80 120;80 120;80 45;80 45" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.183333;0.266667;1" values="0;0;-75;-75" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.183333;0.266667;1" values="0;0;150;150" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar5/day" transform="translate(80 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">S</text>
+    </g>
+    <g data-layer="insights/bar6">
+      <rect data-layer="insights/bar6/column" transform="translate(120 120)" x="-11" y="0" width="22" height="0" rx="4" ry="4" fill="rgb(212, 212, 216)">
+        <animateTransform attributeName="transform" type="translate" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.196667;0.28;1" values="120 120;120 120;120 68;120 68" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="y" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.196667;0.28;1" values="0;0;-52;-52" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+        <animate attributeName="height" dur="6s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.196667;0.28;1" values="0;0;104;104" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+      </rect>
+      <text data-layer="insights/bar6/day" transform="translate(120 136)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="rgb(99, 99, 107)">S</text>
+    </g>
+    <path data-layer="insights/average" d="M-136 30 L136 30" fill="none" stroke="rgb(0, 112, 243)" stroke-width="1" stroke-opacity="0.4"/>
+    <g data-layer="insights/tooltip" transform="translate(80 -96)">
+      <rect data-layer="insights/tooltip/bg" x="-46" y="-15" width="92" height="30" rx="8" ry="8" fill="rgb(10, 10, 10)"/>
+      <text data-layer="insights/tooltip/text" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="500" fill="rgb(255, 255, 255)">Sat</text>
+    </g>
+  </g>
+</svg>

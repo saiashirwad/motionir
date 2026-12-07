@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440" width="720" height="440">
+  <title>Deploy</title>
+  <defs>
+  <linearGradient id="deploy-grad-0" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="rgb(0, 112, 243)"/>
+    <stop offset="1" stop-color="rgb(121, 40, 202)"/>
+  </linearGradient>
+  </defs>
+  <rect data-layer="backdrop" transform="translate(360 220)" x="-360" y="-220" width="720" height="440" fill="rgb(250, 250, 250)"/>
+  <text data-layer="title" transform="translate(100 40)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="20" font-weight="600" fill="rgb(23, 23, 23)">Deployments</text>
+  <g data-layer="chip" transform="translate(624 40)">
+    <rect data-layer="chip/bg" x="-56" y="-14" width="112" height="28" rx="14" ry="14" fill="rgb(232, 242, 255)"/>
+    <text data-layer="chip/label" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="500" fill="rgb(0, 80, 200)">Preview</text>
+  </g>
+  <g data-layer="pipeline" transform="translate(360 170)">
+    <path data-layer="pipeline/rail" d="M-240 0 L240 0" fill="none" stroke="rgb(212, 212, 212)" stroke-width="4"/>
+    <rect data-layer="pipeline/bar" transform="translate(-240 0)" x="0" y="-2" width="0" height="4" fill="url(#deploy-grad-0)">
+      <animateTransform attributeName="transform" type="translate" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.075;0.675;1" values="-240 0;-240 0;0 0;0 0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1"/>
+      <animate attributeName="x" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.075;0.675;1" values="0;0;-240;-240" keySplines="0 0 1 1;0 0 1 1;0 0 1 1"/>
+      <animate attributeName="width" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.075;0.675;1" values="0;0;480;480" keySplines="0 0 1 1;0 0 1 1;0 0 1 1"/>
+    </rect>
+    <g data-layer="pipeline/step0" transform="translate(-240 0)">
+      <rect data-layer="pipeline/step0/dot" x="-14" y="-14" width="28" height="28" rx="14" ry="14" fill="rgb(212, 212, 212)">
+        <animate attributeName="fill" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.075;0.075;0.225;0.225;1" values="rgb(212, 212, 212);rgb(212, 212, 212);rgb(0, 112, 243);rgb(0, 112, 243);rgb(11, 107, 79);rgb(11, 107, 79)" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </rect>
+      <path data-layer="pipeline/step0/spinner" display="none" transform="rotate(0)" d="M0 -19 C10.4934 -19 19 -10.4934 19 0 C19 10.4934 10.4934 19 0 19 C-10.4934 19 -19 10.4934 -19 0" fill="none" stroke="rgb(0, 112, 243)" stroke-width="2">
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.075;0.225" values="none;inline;none"/>
+        <animateTransform attributeName="transform" type="rotate" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.125;0.125;0.25;0.25;0.375;0.375;0.5;0.5;0.625;0.625;0.75;0.75;0.875;0.875;1;1" values="0;360;0;360;0;360;0;360;0;360;0;360;0;360;0;360;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </path>
+      <text data-layer="pipeline/step0/label" display="none" transform="translate(0 36)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="400" fill="rgb(102, 102, 102)">Install
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.075" values="none;inline"/>
+      </text>
+    </g>
+    <g data-layer="pipeline/step1" transform="translate(-80 0)">
+      <rect data-layer="pipeline/step1/dot" x="-14" y="-14" width="28" height="28" rx="14" ry="14" fill="rgb(212, 212, 212)">
+        <animate attributeName="fill" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.225;0.225;0.375;0.375;1" values="rgb(212, 212, 212);rgb(212, 212, 212);rgb(0, 112, 243);rgb(0, 112, 243);rgb(11, 107, 79);rgb(11, 107, 79)" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </rect>
+      <path data-layer="pipeline/step1/spinner" display="none" transform="rotate(0)" d="M0 -19 C10.4934 -19 19 -10.4934 19 0 C19 10.4934 10.4934 19 0 19 C-10.4934 19 -19 10.4934 -19 0" fill="none" stroke="rgb(0, 112, 243)" stroke-width="2">
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.225;0.375" values="none;inline;none"/>
+        <animateTransform attributeName="transform" type="rotate" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.125;0.125;0.25;0.25;0.375;0.375;0.5;0.5;0.625;0.625;0.75;0.75;0.875;0.875;1;1" values="0;360;0;360;0;360;0;360;0;360;0;360;0;360;0;360;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </path>
+      <text data-layer="pipeline/step1/label" display="none" transform="translate(0 36)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="400" fill="rgb(102, 102, 102)">Build
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.225" values="none;inline"/>
+      </text>
+    </g>
+    <g data-layer="pipeline/step2" transform="translate(80 0)">
+      <rect data-layer="pipeline/step2/dot" x="-14" y="-14" width="28" height="28" rx="14" ry="14" fill="rgb(212, 212, 212)">
+        <animate attributeName="fill" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.375;0.375;0.525;0.525;1" values="rgb(212, 212, 212);rgb(212, 212, 212);rgb(0, 112, 243);rgb(0, 112, 243);rgb(11, 107, 79);rgb(11, 107, 79)" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </rect>
+      <path data-layer="pipeline/step2/spinner" display="none" transform="rotate(0)" d="M0 -19 C10.4934 -19 19 -10.4934 19 0 C19 10.4934 10.4934 19 0 19 C-10.4934 19 -19 10.4934 -19 0" fill="none" stroke="rgb(0, 112, 243)" stroke-width="2">
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.375;0.525" values="none;inline;none"/>
+        <animateTransform attributeName="transform" type="rotate" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.125;0.125;0.25;0.25;0.375;0.375;0.5;0.5;0.625;0.625;0.75;0.75;0.875;0.875;1;1" values="0;360;0;360;0;360;0;360;0;360;0;360;0;360;0;360;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </path>
+      <text data-layer="pipeline/step2/label" display="none" transform="translate(0 36)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="400" fill="rgb(102, 102, 102)">Test
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.375" values="none;inline"/>
+      </text>
+    </g>
+    <g data-layer="pipeline/step3" transform="translate(240 0)">
+      <rect data-layer="pipeline/step3/dot" x="-14" y="-14" width="28" height="28" rx="14" ry="14" fill="rgb(212, 212, 212)">
+        <animate attributeName="fill" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.525;0.525;0.675;0.675;1" values="rgb(212, 212, 212);rgb(212, 212, 212);rgb(0, 112, 243);rgb(0, 112, 243);rgb(11, 107, 79);rgb(11, 107, 79)" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </rect>
+      <path data-layer="pipeline/step3/spinner" display="none" transform="rotate(0)" d="M0 -19 C10.4934 -19 19 -10.4934 19 0 C19 10.4934 10.4934 19 0 19 C-10.4934 19 -19 10.4934 -19 0" fill="none" stroke="rgb(0, 112, 243)" stroke-width="2">
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.525;0.675" values="none;inline;none"/>
+        <animateTransform attributeName="transform" type="rotate" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.125;0.125;0.25;0.25;0.375;0.375;0.5;0.5;0.625;0.625;0.75;0.75;0.875;0.875;1;1" values="0;360;0;360;0;360;0;360;0;360;0;360;0;360;0;360;0" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+      </path>
+      <text data-layer="pipeline/step3/label" display="none" transform="translate(0 36)" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="400" fill="rgb(102, 102, 102)">Deploy
+        <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.525" values="none;inline"/>
+      </text>
+    </g>
+    <g data-layer="pipeline/banner" opacity="0" transform="translate(0 70)">
+      <rect data-layer="pipeline/banner/bg" x="-200" y="-20" width="400" height="40" rx="8" ry="8" fill="rgb(198, 40, 40)"/>
+      <text data-layer="pipeline/banner/text" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="500" fill="rgb(255, 255, 255)">Test failed · 3 snapshots changed</text>
+    </g>
+  </g>
+  <g data-layer="preview" transform="translate(190 330)">
+    <image data-layer="preview/screenshot" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22240%22%20height%3D%22100%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%230070f3%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%237928ca%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22240%22%20height%3D%22100%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2216%22%20width%3D%2296%22%20height%3D%2210%22%20rx%3D%225%22%20fill%3D%22%23fff%22%20fill-opacity%3D%22.85%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2234%22%20width%3D%22148%22%20height%3D%226%22%20rx%3D%223%22%20fill%3D%22%23fff%22%20fill-opacity%3D%22.5%22%2F%3E%3Crect%20x%3D%2216%22%20y%3D%2246%22%20width%3D%22120%22%20height%3D%226%22%20rx%3D%223%22%20fill%3D%22%23fff%22%20fill-opacity%3D%22.5%22%2F%3E%3C%2Fsvg%3E" x="-120" y="-50" width="240" height="100" preserveAspectRatio="none"/>
+    <rect data-layer="preview/frame" x="-120" y="-50" width="240" height="100" rx="6" ry="6" fill="none" stroke="rgb(234, 234, 234)" stroke-width="1"/>
+    <g data-layer="preview/badge" opacity="0" transform="translate(88 -36)">
+      <animate attributeName="opacity" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.675;0.7375;1" values="0;0;1;1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1"/>
+      <g transform="scale(0.5 0.5)">
+        <animateTransform attributeName="transform" type="scale" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.675;0.677083;0.679167;0.68125;0.683333;0.685417;0.6875;0.689583;0.691667;0.69375;0.695833;0.697917;0.7;0.702083;0.704167;0.70625;0.708333;0.710417;0.7125;0.714583;0.716667;0.71875;0.720833;0.722917;0.725;0.727083;0.729167;0.73125;0.733333;0.735417;0.7375;1" values="0.5 0.5;0.5 0.5;0.5734 0.5734;0.6407 0.6407;0.702 0.702;0.7574 0.7574;0.8072 0.8072;0.8515 0.8515;0.8905 0.8905;0.9245 0.9245;0.9537 0.9537;0.9783 0.9783;0.9987 0.9987;1.0151 1.0151;1.0279 1.0279;1.0373 1.0373;1.0437 1.0437;1.0475 1.0475;1.0489 1.0489;1.0483 1.0483;1.046 1.046;1.0425 1.0425;1.0379 1.0379;1.0326 1.0326;1.027 1.027;1.0212 1.0212;1.0157 1.0157;1.0106 1.0106;1.0063 1.0063;1.0029 1.0029;1.0008 1.0008;1 1;1 1" keySplines="0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1;0 0 1 1"/>
+        <g>
+          <rect data-layer="preview/badge/bg" x="-22" y="-10" width="44" height="20" rx="10" ry="10" fill="rgb(11, 107, 79)"/>
+          <text data-layer="preview/badge/text" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="rgb(255, 255, 255)">Live</text>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g data-layer="logs" transform="translate(520 330)" data-motionir-hole="logs" data-width="300" data-height="100"/>
+  <g data-layer="toast" display="none" transform="translate(600 420)">
+    <animate attributeName="display" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="discrete" keyTimes="0;0.675" values="none;inline"/>
+    <animateTransform attributeName="transform" type="translate" dur="8s" fill="freeze" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.675;0.7375;1" values="600 420;600 420;600 410;600 410" keySplines="0 0 1 1;0 0 0.58 1;0 0 1 1"/>
+    <rect data-layer="toast/bg" x="-110" y="-20" width="220" height="40" rx="8" ry="8" fill="rgb(23, 23, 23)"/>
+    <text data-layer="toast/text" x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="13" font-weight="500" fill="rgb(255, 255, 255)">Deployed in 4.8s</text>
+  </g>
+</svg>

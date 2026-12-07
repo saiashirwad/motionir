@@ -193,7 +193,12 @@ export interface Step {
 
 export function step(clock: Clock): Step {
   if (clock.kind === "span") {
-    return { cuts: () => [clock.start, clock.start + clock.duration], branch: () => (u) => clamp(u - clock.start, 0, clock.duration) };
+    const end = clock.start + clock.duration;
+    return {
+      cuts: () => [clock.start, end],
+      branch: (middle) =>
+        middle < clock.start ? () => 0 : middle > end ? () => clock.duration : (u) => clamp(u - clock.start, 0, clock.duration),
+    };
   }
   const { period } = clock;
   return {
