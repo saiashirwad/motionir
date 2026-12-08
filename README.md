@@ -14,6 +14,7 @@ An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez
   - `motionir/target`: shared compiler contract (`Target`, `EmitOptions`, `EmitReport`, `EmitResult`, `Handling`, `FeatureNote`, `TargetError`)
 - `@motionir/svg` (`packages/svg`): declarative SVG + SMIL compiler (`emit`, `target`, `supports`)
 - `@motionir/lottie` (`packages/lottie`): Lottie / Bodymovin v5 JSON compiler (`emit`, `target`, `supports`)
+- `@motionir/cli` (`packages/cli`): the `motionir` command line, an Effect program; apart from `motionir/schema` it is the only package that uses `effect`
 
 ## Author
 
@@ -88,16 +89,35 @@ Checks are composable expressions over time, not sampled predicates. `prove` low
 
 A pass has a `scope`. `"all"` means it holds for every settled combination of params, any range values changing at any time, and any number of `choose` events at any times and in any order, including simultaneous and interrupted transitions, for t in `[0, duration + longest transition of the params read]`. A transition that keeps going continues from the value in flight, which is always a mix of the param's case values when its ease stays within [0, 1], so a whole history fits in a few regions. `"bounded"` means some region stayed undecided after modelling `overlap` (2) nested transitions of one param; those regions were replayed on a few concrete traces, which all passed. `speedLimit`'s window assumes no range `set` inside it.
 
-A failing outcome carries a counterexample trace with the fewest events found, replayed through the point evaluator, plus the intervals where that trace fails and their `precision`. Outcomes are `pass`, `fail` or `unknown` (undecided after 20000 regions). `report.ok` is false on an error-severity fail or unknown, and `report.proved` is true when nothing was unknown or bounded. `speedLimit` bounds how far a layer's centre moves over a window (`over`, default 1/60 s).
+A failing outcome carries a counterexample trace with the fewest events found, replayed through the point evaluator, plus the intervals where that trace fails and their `precision`. Outcomes are `pass`, `fail` or `unknown` (undecided after 20000 regions, or after `budgetMs` when `prove(scene, checks, { budgetMs })` sets one), and each carries the `ms` it took and the `source` of its check. `report.ok` is false on an error-severity fail or unknown, and `report.proved` is true when nothing was unknown or bounded. `speedLimit` bounds how far a layer's centre moves over a window (`over`, default 1/60 s).
 
 ## The IR
 
 A scene's `ir` is plain JSON tables: `size`, `duration`, `root`, `layers`, `bindings`, `clocks` and `params`. Layers, clocks and params share one id namespace; `/` separates containers (`panel/bg`) and `time` is the global clock. Layer kinds are `group`, `clip` (`rect`, `ellipse`, or `path` aperture), `rect`, `ellipse`, `path` (`move`/`line`/`cubic`/`close` segments), `text` (with build-time `metrics`), `image`, and `hole`. A binding gives one property of one layer as `const`, `keyframes` (driven by a clock or range param) or `match` (on a choice param); `fill` carries a `Paint` (`solid`, `linear`, `radial`, or `conic`). A trace is `{ time, params, events }`: `params` are settled values and `events` are timestamped `choose` and `set` changes. Choice changes are continuous: an interrupted transition continues from the value in flight, never jumping to the previous target.
 
+## Command line
+
+`motionir` closes the loop for an agent: write a scene, prove it, look at the frames that matter, fix, repeat. A scene file exports one scene and arrays of checks.
+
+```sh
+bun run motionir prove examples/bug-toast-overlap.ts
+bun run motionir frame examples/bug-toast-overlap.ts --check 1
+bun run motionir frame examples/lamp.ts --at 1.2 --param brightness=10 --event power=off@1
+bun run motionir sheet examples/bug-toast-overlap.ts
+bun run motionir emit examples/now-playing.ts --strict
+```
+
+- `prove` prints each check as it is decided. A failure gives the check's source location, the reason, the layers involved with theirs, the counterexample as `frame` flags, and the intervals where it fails. `--budget` caps the seconds spent per check (10 by default).
+- `frame` renders a PNG at `--at` seconds with `--param name=value` settled and `--event name=value@seconds` applied; several `--at` make a strip. `--check n` draws the counterexample of failing check `n` with its layers outlined, and `--mark layer` outlines any layer.
+- `sheet` renders one contact sheet: the scene over time, each other value of every param, and every counterexample.
+- `emit` writes SVG and Lottie to `out/<file>/` and reports what each target baked, approximated or dropped; `--strict` fails on a dropped feature and `--preview` adds a page that plays both.
+
+Every command takes `--json` and then prints exactly one line of JSON on stdout, errors included (`{"ok":false,"error":{…}}`); the shapes are the schemas in `packages/cli/src/output.ts`. Exit code 0 means success, 1 means a failing or unknown error-severity check, a dropped feature under `--strict`, or bad usage, and 2 means the scene, an input or the renderer could not be used. `--help` works on every command. Frames are drawn by `motionir/canvas` in headless Chrome; set `MOTIONIR_CHROME` if it is not in a standard place. To re-run on every save, use Bun's watcher: `bun --watch packages/cli/src/bin.ts prove scene.ts`.
+
 ## Commands
 
 - `bun run check`: typecheck and run all workspace tests
+- `bun run motionir`: the command line above
 - `bun run workbench`: open any example in the workbench at http://localhost:4321 (`/now-playing`)
-- `bun run emit examples/now-playing.ts`: write SVG, Lottie and a preview page to `out/now-playing/`
 
 See [VISION.md](VISION.md), [OPEN.md](OPEN.md) and [PROVENANCE.md](PROVENANCE.md).
