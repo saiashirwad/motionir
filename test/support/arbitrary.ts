@@ -481,6 +481,7 @@ export function nodeExpr(
       if (atom < 0.82) return E.has(layer());
       if (atom < 0.9 && choices.length > 0) {
         const id = r.pick(choices);
+        if (r.chance(0.25)) return E.settled(id);
         const param = ir.params[id]!;
         return E.is(
           id,

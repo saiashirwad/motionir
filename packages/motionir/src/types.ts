@@ -273,6 +273,7 @@ export interface FrameBase {
   param<V extends string>(id: ChoiceRef<V>): V;
   param(id: RangeRef): number;
   param(id: string): string | number;
+  settled(id: ChoiceRef | string): boolean;
   overlaps(a: LayerLike, b: LayerLike): boolean;
   hit(point: Vec): string | undefined;
 }

@@ -1,4 +1,5 @@
 import {
+  abs,
   add,
   and,
   apart,
@@ -44,7 +45,7 @@ import {
 } from "./evaluate.ts";
 import type { Continuous, SceneIR, Vec } from "./ir.ts";
 import { numAt } from "./solve.ts";
-import { covers } from "./space.ts";
+import { covers, pathBounds } from "./space.ts";
 import { layersOf, leavesOf, lineage } from "./tree.ts";
 import type { Box, FrameBase } from "./types.ts";
 
@@ -132,6 +133,7 @@ export function kindOf(pred: Predicate): RuleKind | "predicate" {
   switch (pred.kind) {
     case "apart":
     case "inside":
+    case "fits":
     case "onStage":
     case "within":
     case "legible":
@@ -150,6 +152,8 @@ export function layersIn(pred: Predicate): ReadonlyArray<string> {
       return pred.layers;
     case "inside":
       return [pred.layer, pred.container];
+    case "fits":
+      return [pred.layer, pred.box];
     case "onStage":
     case "within":
     case "speedLimit":
@@ -289,6 +293,133 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
               [container]: boxData(f.bounds(container)),
             },
           }),
+        },
+      ];
+    }
+    case "fits": {
+      const { layer, box, padding } = pred;
+      const layerNode = own(ir.layers, layer);
+      if (layerNode === undefined) throw new Error(`unknown layer ${layer}`);
+      const boxNode = own(ir.layers, box);
+      if (boxNode === undefined) throw new Error(`unknown layer ${box}`);
+      const hasSize = (node: typeof layerNode) =>
+        node.kind !== "group" &&
+        node.kind !== "path" &&
+        !(node.kind === "clip" && node.shape.kind === "path");
+      if (!hasSize(boxNode))
+        throw new Error(`fits(${layer}, ${box}): ${box} has no size`);
+      if (!hasSize(layerNode) && layerNode.kind !== "path")
+        throw new Error(`fits(${layer}, ${box}): ${layer} has no size`);
+      const layerLineage = lineage(ir, layer);
+      const boxLineage = lineage(ir, box);
+      const boxAncestors = new Set(boxLineage);
+      const topId = layerLineage.find((id) => boxAncestors.has(id));
+      const below = (chain: ReadonlyArray<string>) =>
+        topId === undefined ? chain : chain.slice(0, chain.indexOf(topId));
+      const layerChain = below(layerLineage);
+      const boxChain = below(boxLineage);
+      for (const id of [...layerChain, ...boxChain]) {
+        const binding = own(ir.bindings, id)?.rotate;
+        if (
+          binding !== undefined &&
+          !(binding.kind === "const" && binding.value === 0)
+        )
+          throw new Error(
+            `fits(${layer}, ${box}): cannot compare across rotated layer ${id}`,
+          );
+      }
+      if (
+        layerNode.kind === "path" &&
+        pathBounds(layerNode.segments) === undefined
+      ) {
+        return [
+          {
+            name: show(pred),
+            holds: bool(true),
+            layers: [layer, box],
+            explain: () => ({
+              message: `${layer} has no geometry`,
+              layers: [layer, box],
+            }),
+          },
+        ];
+      }
+      const scaleOf = (id: string, axis: 0 | 1): Num | undefined => {
+        const binding = own(ir.bindings, id)?.scale;
+        if (binding === undefined) return undefined;
+        if (binding.kind === "const") {
+          const value = Math.abs(binding.value[axis]!);
+          return value === 1 ? undefined : lit(value);
+        }
+        return abs(prop(id, axis === 0 ? "scale.x" : "scale.y"));
+      };
+      const factor = (
+        chain: ReadonlyArray<string>,
+        axis: 0 | 1,
+      ): Num | undefined =>
+        chain
+          .map((id) => scaleOf(id, axis))
+          .filter((n): n is Num => n !== undefined)
+          .reduce<Num | undefined>(
+            (acc, n) => (acc === undefined ? n : mul(acc, n)),
+            undefined,
+          );
+      const scaled = (value: Num, by: Num | undefined): Num =>
+        by === undefined ? value : mul(value, by);
+      const sizeNum = (id: string, axis: 0 | 1): Num => {
+        const node = own(ir.layers, id)!;
+        if (node.kind === "path") {
+          const bounds = pathBounds(node.segments)!;
+          return lit(bounds.max[axis] - bounds.min[axis]);
+        }
+        return prop(id, axis === 0 ? "size.w" : "size.h");
+      };
+      const axis = (i: 0 | 1) => {
+        const fLayer = factor(layerChain, i);
+        const fBox = factor(boxChain, i);
+        const layerSize = scaled(sizeNum(layer, i), fLayer);
+        const pad = padding[i];
+        const need =
+          pad === 0 ? layerSize : add(layerSize, scaled(lit(2 * pad), fBox));
+        const room = scaled(sizeNum(box, i), fBox);
+        return { fBox, layerSize, holds: le(need, room) };
+      };
+      const a0 = axis(0);
+      const a1 = axis(1);
+      return [
+        {
+          name: show(pred),
+          holds: implies(shown(layer), and(a0.holds, a1.holds)),
+          layers: [layer, box],
+          explain: (f) => {
+            const measure = (a: ReturnType<typeof axis>, i: 0 | 1) => {
+              const fBox = a.fBox === undefined ? 1 : numAt(f, a.fBox);
+              const raw = numAt(f, a.layerSize);
+              const pad = padding[i];
+              const size = fBox === 0 ? raw : raw / fBox;
+              const room = fBox === 0 ? 0 : numAt(f, sizeNum(box, i));
+              const need = size + 2 * pad;
+              return { i, size, pad, need, room, overflow: need - room };
+            };
+            const m0 = measure(a0, 0);
+            const m1 = measure(a1, 1);
+            const worst = m1.overflow > m0.overflow ? m1 : m0;
+            const dim = worst.i === 0 ? "wide" : "tall";
+            const withPad =
+              worst.pad > 0
+                ? ` and needs ${round(worst.need)}px with ${round(worst.pad)}px padding`
+                : "";
+            return {
+              message: `${layer} is ${round(worst.size)}px ${dim}${withPad}; ${box} is ${round(worst.room)}px ${dim}`,
+              layers: [layer, box],
+              data: {
+                axis: worst.i === 0 ? "width" : "height",
+                size: round(worst.size),
+                padding: round(worst.pad),
+                room: round(worst.room),
+              },
+            };
+          },
         },
       ];
     }

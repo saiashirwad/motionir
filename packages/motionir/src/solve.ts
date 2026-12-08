@@ -184,6 +184,7 @@ interface Domain<T> {
   chars(layer: string): T;
   content(layer: string): ReadonlyArray<string>;
   param(id: string): ReadonlyArray<string>;
+  settled(id: string): ReadonlyArray<boolean>;
   clock(id: string): T;
   add(a: T, b: T): T;
   sub(a: T, b: T): T;
@@ -299,6 +300,8 @@ function decide<T>(D: Domain<T>, b: Bool, sign: Sign): Verdict {
       return hasOf(D, b.layer, sign);
     case "is":
       return within(D.param(b.param), b.values);
+    case "settled":
+      return within(D.settled(b.param), [true]);
     case "content":
       return within(D.content(b.layer), b.values);
     case "contrast":
@@ -672,6 +675,7 @@ function pointDomain(frame: FrameBase): Domain<number> {
     chars: (layer) => frame.value(layer, "content").length,
     content: (layer) => [frame.value(layer, "content")],
     param: (id) => [String(frame.param(id))],
+    settled: (id) => [frame.settled(id)],
     clock: (id) => frame.clock(id),
     add: (a, b) => a + b,
     sub: (a, b) => a - b,
@@ -891,6 +895,8 @@ function cellDomain(
       noted(view.over(layer, "content", cell), culprits(layer, "content")),
     param: (id) =>
       noted(view.choices(id, cell), () => [{ kind: "param", param: id }]),
+    settled: (id) =>
+      noted(view.settled(id, cell), () => [{ kind: "param", param: id }]),
     clock: (id) => view.clock(id, cell),
     add: (a, b) =>
       finite(a) && finite(b)

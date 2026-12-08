@@ -96,10 +96,10 @@ describe("prove", () => {
         expect.stringMatching(
           /^✗ 1 BUG: the two toasts never overlap, even when one arrives mid-flight  \(apart, [\d.]+ ms\)$/,
         ),
-        "    at     examples/bug-toast-overlap.ts:144:3",
+        "    at     examples/bug-toast-overlap.ts:146:3",
         "    why    transfer/surface overlaps syncing/surface",
-        "    layer  transfer/surface at examples/bug-toast-overlap.ts:51:27",
-        "    layer  syncing/surface at examples/bug-toast-overlap.ts:85:27",
+        "    layer  transfer/surface at examples/bug-toast-overlap.ts:53:27",
+        "    layer  syncing/surface at examples/bug-toast-overlap.ts:87:27",
         "    when   --param sync=shown --param upload=hidden --event upload=done@6 --at 6.25",
         "    fails  6.08s to 6.29s",
         "    see    motionir frame examples/bug-toast-overlap.ts --check 1",
@@ -123,11 +123,12 @@ describe("prove", () => {
         "pass",
         "pass",
         "pass",
+        "pass",
       ]);
       expect(report.outcomes[1]).toMatchObject({
         index: 2,
         outcome: {
-          check: { source: { file: toasts, line: 148 } },
+          check: { source: { file: toasts, line: 150 } },
           counterexample: { trace: { params: { upload: "uploading" } } },
         },
         sources: { "transfer/label": { file: toasts } },

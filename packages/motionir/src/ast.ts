@@ -111,6 +111,7 @@ export type BoolData =
       readonly param: string;
       readonly values: ReadonlyArray<string>;
     }
+  | { readonly kind: "settled"; readonly param: string }
   | {
       readonly kind: "content";
       readonly layer: string;
@@ -134,6 +135,12 @@ export type RuleData =
       readonly kind: "inside";
       readonly layer: string;
       readonly container: string;
+    }
+  | {
+      readonly kind: "fits";
+      readonly layer: string;
+      readonly box: string;
+      readonly padding: readonly [number, number];
     }
   | { readonly kind: "onStage"; readonly layer: string }
   | {
@@ -170,6 +177,7 @@ export type Rule = RuleData & RuleOps;
 export type RuleKind =
   | "apart"
   | "inside"
+  | "fits"
   | "onStage"
   | "within"
   | "legible"
@@ -218,6 +226,7 @@ const boolKinds = new Set([
   "shown",
   "has",
   "is",
+  "settled",
   "content",
   "contrast",
   "and",
@@ -445,6 +454,9 @@ export function is<V extends string>(
   return mkBool({ kind: "is", param: idOf(choice), values });
 }
 
+export const settled = (choice: ChoiceRef | string): Bool =>
+  mkBool({ kind: "settled", param: idOf(choice) });
+
 export const says = (layer: TextLike, ...values: ReadonlyArray<string>): Bool =>
   mkBool({ kind: "content", layer: idOf(layer), values });
 
@@ -488,6 +500,22 @@ export function inside(layer: LayerLike, container: LayerLike): Rule {
     kind: "inside",
     layer: idOf(layer),
     container: idOf(container),
+  });
+}
+
+export function fits(
+  layer: LayerLike,
+  box: LayerLike,
+  options: { readonly padding?: number | readonly [number, number] } = {},
+): Rule {
+  const raw = options.padding ?? 0;
+  const padding: readonly [number, number] =
+    typeof raw === "number" ? [raw, raw] : raw;
+  return mkRule({
+    kind: "fits",
+    layer: idOf(layer),
+    box: idOf(box),
+    padding,
   });
 }
 
@@ -639,6 +667,8 @@ export function show(expr: Num | Predicate): string {
         expr.param,
         ...expr.values.map((v) => JSON.stringify(v)),
       );
+    case "settled":
+      return call("settled", expr.param);
     case "content":
       return call(
         "says",
@@ -674,6 +704,12 @@ export function show(expr: Num | Predicate): string {
       return call("apart", ...expr.layers);
     case "inside":
       return call("inside", expr.layer, expr.container);
+    case "fits": {
+      const [px, py] = expr.padding;
+      const pad =
+        px === 0 && py === 0 ? [] : px === py ? [px] : [`[${px}, ${py}]`];
+      return call("fits", expr.layer, expr.box, ...pad);
+    }
     case "onStage":
       return call("onStage", expr.layer);
     case "within":
@@ -795,8 +831,14 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       case "lit":
       case "time":
         return;
-      case "prop":
-        return read(n.layer, channels[n.channel][0], shift);
+      case "prop": {
+        const property = channels[n.channel][0];
+        const target =
+          property === "size" && own(ir.layers, n.layer)?.kind === "text"
+            ? "content"
+            : property;
+        return read(n.layer, target, shift);
+      }
       case "edge":
         return geometry(n.layer, shift);
       case "world":
@@ -839,6 +881,7 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       case "has":
         return geometry(b.layer, shift);
       case "is":
+      case "settled":
         params.set(`${b.param}\u0000${shift}`, { id: b.param, shift });
         return;
       case "content":

@@ -11,6 +11,7 @@ import type {
 import {
   compile,
   paramAt,
+  settledAt,
   timingOf,
   type Source,
   type Timing,
@@ -27,6 +28,7 @@ export interface Timeline {
   timing(id: string): Timing;
   clock(id: string): ReadonlyArray<Piece<number>>;
   param(id: string, time: number): string | number;
+  settled(id: string, time: number): boolean;
   frame(time: number): FrameBase;
   moments(): ReadonlyArray<number>;
 }
@@ -217,6 +219,7 @@ function makeTimeline(
     timing: (id) => src.timing(id),
     clock: (id) => src.timing(id).pieces,
     param: (id, time) => paramAt(src, id, time),
+    settled: (id, time) => settledAt(src, id, time),
     frame: (time) =>
       time > until
         ? motion.timeline(base, grow(until, time)).frame(time)

@@ -263,6 +263,17 @@ export function paramAt(src: Source, id: string, t: number): string | number {
   return param.kind === "range" ? rangeAt(src, id, t) : choiceAt(src, id, t);
 }
 
+export function settledAt(src: Source, id: string, t: number): boolean {
+  const param = own(src.ir.params, id);
+  if (param === undefined) throw new Error(`unknown param ${id}`);
+  if (param.kind !== "choice") throw new Error(`param ${id} is not a choice`);
+  if (param.transition === 0) return true;
+  let last: number | undefined;
+  for (const event of src.events(id))
+    if (event.at <= t && event.kind === "choose") last = event.at;
+  return last === undefined || t - last >= param.transition;
+}
+
 const wrap = (u: number, period: number): number =>
   ((u % period) + period) % period;
 

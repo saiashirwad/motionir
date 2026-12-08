@@ -10,11 +10,13 @@ import {
 } from "motionir";
 import {
   apart,
+  fits,
   height,
   inside,
   legible,
   onStage,
   readableSize,
+  settled,
   width,
 } from "motionir/expr";
 import { check } from "motionir/prove";
@@ -265,7 +267,7 @@ export const submitButton = scene({ size: [360, 220], duration: 4 }, (s) => {
   return { backdrop, button, caption, state, action, theme, roundness };
 });
 
-const { backdrop, button, caption } = submitButton.refs;
+const { backdrop, button, caption, state } = submitButton.refs;
 const { ready, passed, failed } = button;
 
 export const submitButtonChecks = [
@@ -285,8 +287,12 @@ export const submitButtonChecks = [
     ),
   ),
   check(
-    "Every action label leaves padding in the idle button",
-    width(ready.label).le(widths.idle - 2 * PADDING),
+    "Every action and status label leaves padding once settled",
+    settled(state).implies(
+      fits(ready.label, ready.face, { padding: [PADDING, 0] })
+        .and(fits(passed.label, passed.face, { padding: [PADDING, 0] }))
+        .and(fits(failed.label, failed.face, { padding: [PADDING, 0] })),
+    ),
   ),
   check(
     "Spinner fits inside the button in every state",

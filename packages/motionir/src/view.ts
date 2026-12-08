@@ -1,4 +1,4 @@
-import { isDiscrete, textBoxOf } from "./evaluate.ts";
+import { isDiscrete, own, textBoxOf } from "./evaluate.ts";
 import type { Box, Discrete, Property, PropertyMap, SceneIR } from "./ir.ts";
 import {
   cell as makeCell,
@@ -30,6 +30,7 @@ export interface View {
   clock(id: string, cell: Cell): Lin;
   changes(param: string): ArrayLike<number>;
   choices(param: string, cell: Cell): ReadonlyArray<string>;
+  settled(param: string, cell: Cell): ReadonlyArray<boolean>;
   marks(): ArrayLike<number>;
   empty(cell: Cell): boolean;
   culprits(layer: string, property: Property): ReadonlyArray<string>;
@@ -124,13 +125,20 @@ export function traceView(timeline: Timeline): View {
     changes: (param) => {
       const known = changes.get(param);
       if (known !== undefined) return known;
-      const list = timeline.base.events
-        .filter((event) => event.param === param)
-        .map((event) => event.at);
+      const spec = own(timeline.ir.params, param);
+      const transition = spec?.kind === "choice" ? spec.transition : 0;
+      const list: number[] = [];
+      for (const event of timeline.base.events) {
+        if (event.param !== param) continue;
+        list.push(event.at);
+        if (event.kind === "choose" && transition > 0)
+          list.push(event.at + transition);
+      }
       changes.set(param, list);
       return list;
     },
     choices: (param, cell) => [String(timeline.param(param, cell.mid))],
+    settled: (param, cell) => [timeline.settled(param, cell.mid)],
     marks: () => none,
     empty: () => false,
     culprits: () => nobody,

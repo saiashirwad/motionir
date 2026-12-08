@@ -9,11 +9,11 @@ import {
 } from "motionir";
 import {
   and,
+  fits,
   inside,
   legible,
   onStage,
   readableSize,
-  width,
   within,
 } from "motionir/expr";
 import { check } from "motionir/prove";
@@ -310,7 +310,7 @@ export const onboardingChecks = [
   ),
   check(
     "Every title and body leaves 16px side margins",
-    and(...words.map((text) => width(text).le(SCREEN - 32))),
+    and(...words.map((text) => fits(text, backdrop, { padding: [16, 0] }))),
   ),
   check(
     "Page dots only ever stretch between 8 and 24px",

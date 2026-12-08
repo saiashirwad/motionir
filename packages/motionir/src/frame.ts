@@ -238,6 +238,7 @@ export function buildFrame(
     value: (id, property) => value(idOf(id), property),
     clock,
     param: param as FrameBase["param"],
+    settled: (id) => timeline.settled(idOf(id), t),
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
   };

@@ -1,10 +1,12 @@
 import { cubic, keyframes, scene } from "motionir";
 import {
   apart,
+  fits,
   inside,
   is,
   legible,
   readableSize,
+  settled,
   within,
 } from "motionir/expr";
 import { check } from "motionir/prove";
@@ -137,7 +139,7 @@ export const bugToastOverlap = scene(
   },
 );
 
-const { transfer, syncing, sync } = bugToastOverlap.refs;
+const { transfer, syncing, upload, sync } = bugToastOverlap.refs;
 const { spinner } = syncing;
 
 export const bugToastOverlapChecks = [
@@ -152,6 +154,10 @@ export const bugToastOverlapChecks = [
   check(
     "BUG: the two spinner dots never run into each other while the toast is up",
     is(sync, "shown").implies(apart(spinner.first.dot, spinner.second.dot)),
+  ),
+  check(
+    "Upload label fits its toast once settled",
+    settled(upload).implies(fits(transfer.label, transfer.surface)),
   ),
   check(
     "Sync label fits inside its toast",

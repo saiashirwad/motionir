@@ -328,6 +328,10 @@ const BoolSchemaData: Schema.Codec<BoolData, PlainOf<BoolData>> = Schema.Union([
     values: Schema.Array(Schema.String),
   }),
   Schema.Struct({
+    kind: Schema.Literal("settled"),
+    param: Schema.String,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("content"),
     layer: Schema.String,
     values: Schema.Array(Schema.String),
@@ -360,6 +364,12 @@ const RuleSchemaData: Schema.Codec<RuleData, PlainOf<RuleData>> = Schema.Union([
     kind: Schema.Literal("inside"),
     layer: Schema.String,
     container: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("fits"),
+    layer: Schema.String,
+    box: Schema.String,
+    padding: Vec,
   }),
   Schema.Struct({ kind: Schema.Literal("onStage"), layer: Schema.String }),
   Schema.Struct({
@@ -498,6 +508,7 @@ const head = {
   kind: Schema.Literals([
     "apart",
     "inside",
+    "fits",
     "onStage",
     "within",
     "legible",

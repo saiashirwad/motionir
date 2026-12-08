@@ -10,10 +10,12 @@ import {
 } from "motionir";
 import {
   apart,
+  fits,
   inside,
   legible,
   onStage,
   readableSize,
+  settled,
   speedLimit,
   within,
   type Predicate,
@@ -321,6 +323,10 @@ describe("show", () => {
           [100, 10],
         ]),
         speedLimit("dot", { max: 300 }),
+        settled("mode"),
+        fits("label", "pill"),
+        fits("label", "pill", { padding: 8 }),
+        fits("label", "pill", { padding: [16, 0] }),
       ].map(show),
     ).toEqual([
       "width(button) - 32 >= width(label)",
@@ -332,6 +338,10 @@ describe("show", () => {
       "shown(a) and (shown(b) or shown(c))",
       "within(bar, size, [[0, 0], [100, 10]])",
       "speedLimit(dot, 300)",
+      "settled(mode)",
+      "fits(label, pill)",
+      "fits(label, pill, 8)",
+      "fits(label, pill, [16, 0])",
     ]);
   });
 

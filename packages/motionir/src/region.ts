@@ -178,7 +178,7 @@ function rewound(input: Choice, state: ChoiceState, by: number): ChoiceState {
         : {
             kind: "moving",
             now: state.now,
-            age: { lo: T - by, hi: T },
+            age: { lo: T - by, hi: Infinity },
             from: free,
           };
     case "moving":
@@ -1156,6 +1156,17 @@ export function regionView(motion: Motion, region: Region): View {
       const state = stateOf(regionAt(cell.shift), input);
       return state.kind === "free" ? state.now : [state.now];
     },
+    settled: (input, cell) => {
+      const T = choiceOf(ir, input).transition;
+      const state = stateOf(regionAt(cell.shift), input);
+      if (T === 0 || state.kind === "settled") return [true];
+      if (state.kind === "free") return [true, false];
+      return state.age.lo >= T
+        ? [true]
+        : state.age.hi <= T
+          ? [false]
+          : [true, false];
+    },
     marks: () => thresholds,
     empty: (cell) => minTimeAt(cell.shift) > cell.to,
     culprits,
@@ -1226,6 +1237,16 @@ export function variants(
 ): ReadonlyArray<Trace> {
   const base = witness(ir, region, time);
   const out: Trace[] = [base];
+  for (const [id, span] of Object.entries(region.ranges)) {
+    for (const value of [span.lo, span.hi]) {
+      if (out.length >= limit || value === base.params[id]) continue;
+      out.push({
+        time,
+        params: { ...base.params, [id]: value },
+        events: base.events,
+      });
+    }
+  }
   const starts = base.events
     .filter((event) => event.at <= time)
     .map((event) => event.at);

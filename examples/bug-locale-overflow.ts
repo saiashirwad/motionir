@@ -1,12 +1,12 @@
 import { cubic, easing, keyframes, scene } from "motionir";
 import {
   apart,
+  fits,
   inside,
   is,
   legible,
   onStage,
   readableSize,
-  width,
 } from "motionir/expr";
 import { inter, notoSansJP } from "motionir/fonts";
 import { check } from "motionir/prove";
@@ -154,7 +154,7 @@ const { chip } = card.saving;
 export const bugLocaleOverflowChecks = [
   check(
     "BUG: button label keeps its padding in every locale and layout",
-    width(label).le(width(pill).sub(2 * PADDING)),
+    fits(label, pill, { padding: [PADDING, 0] }),
   ),
   check(
     "BUG: savings chip never touches the price, in any locale, while it springs in",
@@ -163,7 +163,7 @@ export const bugLocaleOverflowChecks = [
   check(
     "BUG: savings label keeps its padding for every discount",
     is(billing, "yearly").implies(
-      width(card.saving.label).le(BADGE_WIDTH - 2 * BADGE_PADDING),
+      fits(card.saving.label, chip, { padding: [BADGE_PADDING, 0] }),
     ),
   ),
   check("Card stays on stage through the intro", onStage(card.surface)),

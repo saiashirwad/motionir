@@ -138,6 +138,22 @@ export function oracle(
           contains(around, box, tolerance)
         );
       };
+    case "fits":
+      return (f) => {
+        if (!f.visible(spec.layer)) return true;
+        const lm = f.layer(spec.layer).world;
+        const bm = f.layer(spec.box).world;
+        const ls = f.value(spec.layer, "size");
+        const bs = f.value(spec.box, "size");
+        const lw = ls[0] * Math.hypot(lm[0], lm[1]);
+        const lh = ls[1] * Math.hypot(lm[2], lm[3]);
+        const bx = Math.hypot(bm[0], bm[1]);
+        const by = Math.hypot(bm[2], bm[3]);
+        return (
+          lw + 2 * spec.padding[0] * bx <= bs[0] * bx + tolerance &&
+          lh + 2 * spec.padding[1] * by <= bs[1] * by + tolerance
+        );
+      };
     case "onStage":
       return (f) => {
         if (!f.visible(spec.layer)) return true;

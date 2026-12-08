@@ -230,6 +230,13 @@ export function choiceValue(env: Env, id: string, t: number): string {
   return chosen(env, id, t).at(-1)?.value ?? settled(env, id, param);
 }
 
+export function settledAt(env: Env, id: string, t: number): boolean {
+  const param = choiceOf(env, id);
+  if (param.transition === 0) return true;
+  const last = chosen(env, id, t).at(-1);
+  return last === undefined || t - last.at >= param.transition;
+}
+
 export function paramValue(env: Env, id: string, t: number): string | number {
   const param = own(env.ir.params, id);
   if (param === undefined) throw new Error(`unknown param ${id}`);
@@ -594,6 +601,7 @@ export function referenceFrame(
     value: (id, property) => value(idOf(id), property),
     clock: (id) => clockTime(env, idOf(id), t),
     param: param as FrameBase["param"],
+    settled: (id) => settledAt(env, idOf(id), t),
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
   };

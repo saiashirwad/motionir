@@ -15,15 +15,19 @@ import {
   and,
   apart,
   clock,
+  delay,
+  fits,
   inside,
   is,
   legible,
   not,
   onStage,
   or,
+  pick,
   readableSize,
   prop,
   scaleX,
+  settled,
   shown,
   speedLimit,
   width,
@@ -979,4 +983,153 @@ test("a range that barely moves a text box does not stop another range being spl
     return { knob, ambient };
   });
   passes(dial, apart(dial.refs.knob, dial.refs.ambient));
+});
+
+describe("settled", () => {
+  const pill = scene({ size: [300, 100], duration: 1 }, (s) => {
+    const mode = s.choice("mode", ["narrow", "wide"], { transition: 0.4 });
+    const instant = s.choice("instant", ["a", "b"]);
+    const box = s.rect("box", {
+      size: mode.match({ narrow: [80, 40], wide: [180, 40] }),
+      offset: [150, 50],
+    });
+    const label = s.text("label", {
+      content: mode.match({ narrow: "Hi", wide: "Much wider text" }),
+      fontSize: 16,
+      offset: [150, 50],
+    });
+    return { mode, instant, box, label };
+  });
+
+  test("holds at rest and after transition, false in flight including re-choose", () => {
+    const { mode, instant } = pill.refs;
+    expect(at(pill, 0).settled(mode)).toBe(true);
+    expect(at(pill, 0).settled(instant)).toBe(true);
+    const trace = {
+      params: { mode: "narrow" },
+      events: [
+        { kind: "choose" as const, at: 0.5, param: "mode", value: "narrow" },
+      ],
+    };
+    expect(at(pill, { ...trace, time: 0.49 }).settled(mode)).toBe(true);
+    expect(at(pill, { ...trace, time: 0.5 }).settled(mode)).toBe(false);
+    expect(at(pill, { ...trace, time: 0.89 }).settled(mode)).toBe(false);
+    expect(at(pill, { ...trace, time: 0.9 }).settled(mode)).toBe(true);
+    expect(
+      at(pill, {
+        time: 0.5,
+        params: {},
+        events: [{ kind: "choose", at: 0.5, param: "instant", value: "b" }],
+      }).settled(instant),
+    ).toBe(true);
+  });
+
+  test("scopes an in-flight failure to rest states", () => {
+    const { mode, box, label } = pill.refs;
+    failure(pill, fits(label, box));
+    passes(pill, settled(mode).implies(fits(label, box)));
+  });
+
+  test("settled(choice) alone fails with a transition event and passes when transition is 0", () => {
+    const { mode, instant } = pill.refs;
+    passes(pill, settled(instant));
+    const found = failure(pill, settled(mode));
+    expect(found.counterexample.trace.events.length).toBeGreaterThanOrEqual(1);
+    expect(at(pill, found.counterexample.trace).settled(mode)).toBe(false);
+  });
+
+  test("delay of settled is evaluated soundly", () => {
+    const { mode } = pill.refs;
+    const delayed = pick(settled(mode), 1, 0).delay(0.1).ge(0.5);
+    const found = failure(pill, delayed);
+    expect(at(pill, found.counterexample.trace).holds(delayed)).toBe(false);
+  });
+});
+
+describe("fits", () => {
+  test("checks unclipped text size with padding, even inside a clip", () => {
+    const clipped = scene({ size: [300, 100], duration: 1 }, (s) => {
+      const state = s.choice("state", ["short", "long"], { transition: 0.3 });
+      const card = s.clip(
+        "card",
+        { size: [120, 40], offset: [150, 50] },
+        (g) => {
+          const bg = g.rect("bg", { size: [120, 40] });
+          const title = g.text("title", {
+            content: state.match({
+              short: "Save",
+              long: "Save everything now",
+            }),
+            fontSize: 16,
+          });
+          return { bg, title };
+        },
+      );
+      return { state, card };
+    });
+    const { state, card } = clipped.refs;
+    const found = failure(
+      clipped,
+      fits(card.title, card.bg, { padding: [12, 4] }),
+    );
+    expect(found.kind).toBe("fits");
+    expect(found.message).toContain("card/title is");
+    expect(found.message).toContain("12px padding");
+    expect(found.message).toContain("card/bg is 120px wide");
+    expect(found.data).toMatchObject({
+      axis: "width",
+      padding: 12,
+      room: 120,
+    });
+    passes(
+      clipped,
+      is(state, "short").implies(
+        fits(card.title, card.bg, { padding: [12, 4] }),
+      ),
+    );
+  });
+
+  test("reports height overflow and respects animated ancestor scales", () => {
+    const scaled = scene({ size: [300, 200], duration: 1 }, (s) => {
+      const mode = s.choice("mode", ["normal", "big"], {
+        transition: 0.3,
+        ease: cubic(0.34, 1.56, 0.64, 1),
+      });
+      const box = s.rect("box", { size: [200, 30], offset: [150, 100] });
+      const wrap = s.group(
+        "wrap",
+        {
+          offset: [150, 100],
+          scale: mode.match({ normal: [1, 1], big: [1, 2] }),
+        },
+        (g) => {
+          const text = g.text("text", { content: "Hi", fontSize: 16 });
+          return { text };
+        },
+      );
+      return { mode, box, wrap };
+    });
+    const found = failure(scaled, fits(scaled.refs.wrap.text, scaled.refs.box));
+    expect(found.message).toContain("tall");
+    expect(found.data).toMatchObject({ axis: "height", padding: 0, room: 30 });
+    passes(
+      scaled,
+      settled(scaled.refs.mode)
+        .and(is(scaled.refs.mode, "normal"))
+        .implies(fits(scaled.refs.wrap.text, scaled.refs.box)),
+    );
+  });
+
+  test("rejects rotated chains and sizeless boxes", () => {
+    const bad = scene({ size: [200, 200] }, (s) => {
+      const g = s.group("g", { rotate: 15 }, (c) => {
+        const a = c.rect("a", { size: [10, 10] });
+        return { a };
+      });
+      const b = s.rect("b", { size: [40, 40] });
+      return { g, b };
+    });
+    expect(() => run(bad, fits(bad.refs.g.a, bad.refs.b))).toThrow("rotated");
+    expect(() => run(bad, fits(bad.refs.b, bad.refs.g))).toThrow("has no size");
+  });
 });
