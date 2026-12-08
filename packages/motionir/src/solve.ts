@@ -40,6 +40,7 @@ export type Causes = Map<string, readonly [Cause, number]>;
 
 export interface Blame {
   readonly blame: ReadonlyMap<string, number>;
+  readonly unblamed: number;
   readonly causes: ReadonlyMap<string, readonly [Cause, number]>;
 }
 
@@ -974,12 +975,15 @@ function timely(view: View, d: Lin, half: number): boolean {
 function blameOf(view: View, ctx: Context): Blame {
   const blame = new Map<string, number>();
   const causes: Causes = new Map();
+  let unblamed = 0;
   for (const { d } of ctx.pending) {
+    unblamed += d.r;
     for (let i = 0; i < d.e.length; i += 2) {
       const weight = Math.abs(d.e[i + 1]!);
       const key = view.blame(d.e[i]!);
       const dim = key === undefined ? undefined : dimOf(key);
-      if (dim !== undefined) blame.set(dim, (blame.get(dim) ?? 0) + weight);
+      if (dim === undefined) unblamed += weight;
+      else blame.set(dim, (blame.get(dim) ?? 0) + weight);
       const cause = view.cause(d.e[i]!);
       if (cause !== undefined) tally(causes, cause, weight);
     }
@@ -990,7 +994,7 @@ function blameOf(view: View, ctx: Context): Blame {
   }
   if (ctx.poison.nan)
     for (const cause of view.loose()) tally(causes, cause, Infinity);
-  return { blame, causes };
+  return { blame, unblamed, causes };
 }
 
 function cutsOf(
@@ -1068,6 +1072,7 @@ export function solve(
       complete: true,
       cells,
       blame: new Map(),
+      unblamed: 0,
       causes: new Map(),
     };
   const { knots, snaps } = partition(view, holds, from, to);
@@ -1227,10 +1232,14 @@ function summarize(
   const unknown: Interval[] = [];
   const blame = new Map<string, number>();
   const causes: Causes = new Map();
+  let unblamed = 0;
   let precision = 0;
   let previous: Leaf | undefined;
   for (const leaf of leaves) {
-    if (leaf.blame !== undefined) absorb(blame, causes, leaf.blame);
+    if (leaf.blame !== undefined) {
+      absorb(blame, causes, leaf.blame);
+      unblamed += leaf.blame.unblamed;
+    }
     if (leaf.status !== "pass") {
       const list = leaf.status === "fail" ? fails : unknown;
       const last = list.at(-1);
@@ -1255,7 +1264,16 @@ function summarize(
     }
     previous = leaf;
   }
-  return { fails, unknown, precision, complete, cells, blame, causes };
+  return {
+    fails,
+    unknown,
+    precision,
+    complete,
+    cells,
+    blame,
+    unblamed,
+    causes,
+  };
 }
 
 function partition(view: View, holds: Bool, from: number, to: number) {

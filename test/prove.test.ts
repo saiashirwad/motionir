@@ -962,3 +962,21 @@ describe("performance", () => {
       });
   });
 });
+
+test("a range that barely moves a text box does not stop another range being split", () => {
+  const dial = scene({ size: [360, 360] }, (s) => {
+    const target = s.range("target", { min: 0, max: 1 });
+    const room = s.range("room", { min: 9, max: 10 });
+    const knob = s.group(
+      "knob",
+      { offset: [180, 180], rotate: keyframes(target, [0, -135], [1, 135]) },
+      (g) => void g.ellipse("rim", { size: [30, 30], offset: [0, -104] }),
+    );
+    const ambient = s.text("ambient", {
+      content: keyframes(room, [9, "Room 9°", easing.step], [10, "Room 10°"]),
+      offset: [180, 220],
+    });
+    return { knob, ambient };
+  });
+  passes(dial, apart(dial.refs.knob, dial.refs.ambient));
+});

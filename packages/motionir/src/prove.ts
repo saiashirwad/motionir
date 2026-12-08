@@ -153,6 +153,7 @@ function choose(
   ir: SceneIR,
   region: Region,
   blame: ReadonlyMap<string, number>,
+  unblamed: number,
   params: ReadonlyArray<string>,
 ): ReadonlyArray<Region> | undefined {
   const finite = [...blame]
@@ -161,7 +162,7 @@ function choose(
   const hard = [...blame]
     .filter(([, weight]) => !Number.isFinite(weight))
     .map(([dim]) => dim);
-  let remaining = finite.reduce((sum, [, weight]) => sum + weight, 0);
+  let remaining = finite.reduce((sum, [, weight]) => sum + weight, unblamed);
   for (const [dim, weight] of finite) {
     const made = refine(ir, region, dim, overlap);
     if (made !== undefined) return made;
@@ -275,6 +276,7 @@ function discharge(
     const fails: Interval[] = [];
     const open: Interval[] = [];
     const blame = new Map<string, number>();
+    let unblamed = 0;
     for (const span of spans) {
       const solved = solve(view, holds, span.from, span.to, {
         budget: regionBudget,
@@ -284,6 +286,7 @@ function discharge(
       fails.push(...solved.fails);
       open.push(...solved.unknown);
       absorb(blame, causes, solved);
+      unblamed += solved.unblamed;
     }
     if (spent > cellBudget) return halt("cells", left());
     if (fails.length > 0) {
@@ -303,7 +306,7 @@ function discharge(
       const found = attempt(trace);
       if (found !== undefined) return found;
     }
-    const children = choose(ir, region, blame, params);
+    const children = choose(ir, region, blame, unblamed, params);
     if (children === undefined) {
       overlapped ||= Object.values(region.choices).some(
         (state) => depth(state) > overlap,
