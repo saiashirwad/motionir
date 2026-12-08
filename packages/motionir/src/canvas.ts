@@ -1,4 +1,4 @@
-import { normalize, paintMaxAlpha } from "./evaluate.ts";
+import { normalize, paintMaxAlpha, textBoxOf } from "./evaluate.ts";
 import type { Color, Paint, PathSeg } from "./ir.ts";
 import { frameOf } from "./motion.ts";
 import { pathBounds } from "./space.ts";
@@ -6,6 +6,8 @@ import { irOf, type FrameInput, type SceneLike } from "./types.ts";
 
 const css = ([r, g, b, a]: Color) =>
   `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
+
+const alignment = { start: "left", middle: "center", end: "right" } as const;
 
 function fillStyleOf(
   context: CanvasRenderingContext2D,
@@ -171,20 +173,18 @@ export function draw(
         outline();
         break;
       }
-      case "text":
-        context.fillStyle = fillStyleOf(
-          context,
-          state.fill,
-          -w / 2,
-          -h / 2,
-          w,
-          h,
-        );
+      case "text": {
+        const content = frame.value(id, "content");
+        const [left, top] = textBoxOf(ir, id, content).min;
+        context.fillStyle = fillStyleOf(context, state.fill, left, top, w, h);
         context.font = `${layer.weight} ${layer.fontSize}px ${layer.font}`;
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        context.fillText(state.content ?? "", 0, 0);
+        context.fontKerning = "none";
+        context.textRendering = "optimizeSpeed";
+        context.textAlign = alignment[layer.anchor];
+        context.textBaseline = "alphabetic";
+        context.fillText(content, 0, layer.baseline);
         break;
+      }
       case "image": {
         const loaded = images.get(layer.src);
         if (loaded?.complete) context.drawImage(loaded, -w / 2, -h / 2, w, h);

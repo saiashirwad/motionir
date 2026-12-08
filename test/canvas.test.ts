@@ -201,6 +201,16 @@ describe("draw", () => {
     expect(textOf(switched.calls)).toEqual(["salut"]);
   });
 
+  test("text is drawn from its anchor on its baseline, without kerning or ligatures", () => {
+    const { context, calls } = recorder();
+    draw(context, fixture, 0);
+    expect(calls).toContainEqual(["set", "fontKerning", "none"]);
+    expect(calls).toContainEqual(["set", "textRendering", "optimizeSpeed"]);
+    expect(calls).toContainEqual(["set", "textAlign", "center"]);
+    expect(calls).toContainEqual(["set", "textBaseline", "alphabetic"]);
+    expect(calls).toContainEqual(["fillText", "hello", 0, 7]);
+  });
+
   test("closed paths fill their segments", () => {
     const { context, calls } = recorder();
     draw(context, fixture, 0);
