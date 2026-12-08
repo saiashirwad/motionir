@@ -225,6 +225,46 @@ describe("tracks reproduce the reference evaluator", () => {
     expect(track.at(1.9).kind).toBe("linear");
     expect(track.at(2.1).kind).toBe("radial");
   });
+
+  test("a looped range value near an integer multiple of period matches clock modulo", () => {
+    const ir = {
+      size: [100, 100] as const,
+      duration: 2,
+      root: "root",
+      layers: {
+        root: { kind: "group", children: ["a"] } as const,
+        a: { kind: "rect" } as const,
+      },
+      bindings: {
+        a: {
+          strokeWidth: {
+            kind: "keyframes",
+            clock: "loop",
+            keyframes: [
+              { at: 1, value: 3, ease: { kind: "linear" } },
+              { at: 2, value: 9, ease: { kind: "linear" } },
+            ],
+          },
+        },
+      },
+      clocks: {
+        loop: { kind: "loop", parent: "r", period: 1.671 } as const,
+      },
+      params: {
+        r: { kind: "range", min: 0, max: 6, initial: 5.013 } as const,
+      },
+    } as const;
+    const base = { params: {}, events: [] };
+    const track = motionOf(ir as never)
+      .timeline(base)
+      .track("a", "strokeWidth");
+    const env: Env = { ir: ir as never, trace: { ...base, time: 2 } };
+    for (const t of [0, 0.5, 1, 2])
+      expect(track.at(t)).toBeCloseTo(
+        valueOf(env, "a", "strokeWidth", t) as number,
+        9,
+      );
+  });
 });
 
 describe("track enclosures", () => {

@@ -263,6 +263,9 @@ export function paramAt(src: Source, id: string, t: number): string | number {
   return param.kind === "range" ? rangeAt(src, id, t) : choiceAt(src, id, t);
 }
 
+const wrap = (u: number, period: number): number =>
+  ((u % period) + period) % period;
+
 function clockAt(src: Source, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(src.ir.clocks, id);
@@ -273,7 +276,7 @@ function clockAt(src: Source, id: string, t: number): number {
   const parent = clockAt(src, clock.parent, t);
   if (clock.kind === "span")
     return clamp(parent - clock.start, 0, clock.duration);
-  return ((parent % clock.period) + clock.period) % clock.period;
+  return wrap(parent, clock.period);
 }
 
 interface Step {
@@ -303,7 +306,11 @@ export function step(clock: Clock): Step {
         (_, i) => (first + i) * period,
       );
     },
-    branch: (middle) => (u) => u - Math.floor(middle / period) * period,
+    branch: (middle) => {
+      const rem = wrap(middle, period);
+      const base = Math.round((middle - rem) / period) * period;
+      return (u) => (u === middle ? rem : clamp(u - base, 0, period));
+    },
   };
 }
 
