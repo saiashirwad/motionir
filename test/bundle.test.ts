@@ -27,6 +27,7 @@ const coreEntries = [
   "packages/motionir/src/prove.ts",
   "packages/motionir/src/canvas.ts",
   "packages/motionir/src/target.ts",
+  "packages/motionir/src/fonts.ts",
   "packages/svg/src/index.ts",
   "packages/lottie/src/index.ts",
 ] as const;

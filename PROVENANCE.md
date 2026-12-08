@@ -30,3 +30,5 @@ for weight in 400 700; do
   pyftsubset NotoSansJP-$weight-static.ttf $flags --unicodes=U+0020-007E,U+3000-30FF,U+FF00-FFEF --text-file=jis1.txt --output-file=NotoSansJP-$weight.ttf
 done
 ```
+
+`bun scripts/fonts.ts` regenerates `packages/motionir/src/fonts/*.ts` from these files.

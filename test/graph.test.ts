@@ -178,7 +178,9 @@ test("core sources import only the core and never read the clock, the process or
 test("every package export target exists", () => {
   const missing = packages.flatMap((pkg) =>
     Object.entries(pkg.exports)
-      .filter(([, target]) => !existsSync(resolve(pkg.dir, target)))
+      .filter(
+        ([, target]) => new Bun.Glob(target).scanSync(pkg.dir).next().done,
+      )
       .map(([key, target]) => `${pkg.name} ${key} -> ${target}`),
   );
   expect(missing).toEqual([]);

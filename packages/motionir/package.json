@@ -10,6 +10,8 @@
     "./query": "./src/query.ts",
     "./prove": "./src/prove.ts",
     "./canvas": "./src/canvas.ts",
-    "./target": "./src/target.ts"
+    "./target": "./src/target.ts",
+    "./fonts": "./src/fonts.ts",
+    "./fonts/*.ttf": "./fonts/*.ttf"
   }
 }
