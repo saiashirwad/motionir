@@ -7,7 +7,10 @@ import { prove, type Check, type Outcome } from "motionir/prove";
 import { at } from "motionir/query";
 import { CheckSchema, OutcomeSchema } from "motionir/schema";
 
-const dir = join(import.meta.dir, "..", "examples");
+const dirs = [
+  join(import.meta.dir, "..", "examples"),
+  join(import.meta.dir, "fixtures"),
+];
 
 const isScene = (value: unknown): value is Scene =>
   typeof value === "object" && value !== null && "ir" in value;
@@ -19,9 +22,13 @@ const isCheck = (value: unknown): value is Check =>
   "holds" in value;
 
 const examples = await Promise.all(
-  readdirSync(dir)
-    .filter((file) => file.endsWith(".ts"))
-    .map(async (file) => {
+  dirs
+    .flatMap((dir) =>
+      readdirSync(dir)
+        .filter((file) => file.endsWith(".ts"))
+        .map((file) => [dir, file] as const),
+    )
+    .map(async ([dir, file]) => {
       const exported: ReadonlyArray<unknown> = Object.values(
         await import(join(dir, file)),
       );

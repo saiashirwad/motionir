@@ -3,8 +3,9 @@ import { Option, Schema } from "effect";
 import { Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { at } from "motionir/query";
-import { checkoutChecks } from "../examples/checkout.ts";
-import * as checkoutModule from "../examples/checkout.ts";
+import { checkoutChecks } from "./fixtures/checkout.ts";
+import * as checkoutModule from "./fixtures/checkout.ts";
+import * as lampModule from "../examples/lamp.ts";
 import { Loaded, loadedOf } from "../workbench/load.ts";
 import {
   failingNow,
@@ -37,7 +38,10 @@ test("loading finds the scene and its checks among the module's exports", () => 
   expect(loaded.name).toBe("checkout");
   expect(loaded.scene.ir).toBe(checkoutModule.checkout.ir);
   expect(loaded.scene.refs).toEqual({});
-  expect(loaded.sources.phone?.file).toBe("examples/checkout.ts");
+  expect(loaded.sources.phone?.file).toEndWith("/test/fixtures/checkout.ts");
+  expect(loadedOf("lamp", lampModule).sources.card?.file).toBe(
+    "examples/lamp.ts",
+  );
   expect(() => loadedOf("empty", {})).toThrow("exports no scene");
 });
 

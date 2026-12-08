@@ -1,7 +1,7 @@
 import { prove } from "motionir/prove";
-import { checkout, checkoutChecks } from "../examples/checkout.ts";
-import { deploy, deployChecks } from "../examples/deploy.ts";
-import { launch, launchChecks } from "../examples/launch.ts";
+import { checkout, checkoutChecks } from "../test/fixtures/checkout.ts";
+import { deploy, deployChecks } from "../test/fixtures/deploy.ts";
+import { launch, launchChecks } from "../test/fixtures/launch.ts";
 
 const runs = Number(Bun.argv[2] ?? 10);
 

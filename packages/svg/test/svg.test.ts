@@ -12,9 +12,9 @@ import {
 import { at } from "motionir/query";
 import { TargetError } from "motionir/target";
 import { emit, supports, target } from "@motionir/svg";
-import { checkout } from "../../../examples/checkout.ts";
-import { deploy } from "../../../examples/deploy.ts";
-import { launch } from "../../../examples/launch.ts";
+import { checkout } from "../../../test/fixtures/checkout.ts";
+import { deploy } from "../../../test/fixtures/deploy.ts";
+import { launch } from "../../../test/fixtures/launch.ts";
 
 interface XmlNode {
   readonly tag: string;

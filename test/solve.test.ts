@@ -8,9 +8,9 @@ import {
   type Trace,
 } from "motionir";
 import type { Check } from "motionir/prove";
-import { checkout, checkoutChecks } from "../examples/checkout.ts";
-import { deploy, deployChecks } from "../examples/deploy.ts";
-import { launch, launchChecks } from "../examples/launch.ts";
+import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
+import { deploy, deployChecks } from "./fixtures/deploy.ts";
+import { launch, launchChecks } from "./fixtures/launch.ts";
 import { arbitrary, nodeExpr, random } from "./support/arbitrary.ts";
 import {
   expr as E,

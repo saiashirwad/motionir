@@ -12,9 +12,9 @@ import {
 import { apart, inside, legible, within, type Predicate } from "motionir/expr";
 import { check, prove, type Outcome } from "motionir/prove";
 import { at } from "motionir/query";
-import { checkout, checkoutChecks } from "../examples/checkout.ts";
-import { deploy, deployChecks } from "../examples/deploy.ts";
-import { launch, launchChecks } from "../examples/launch.ts";
+import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
+import { deploy, deployChecks } from "./fixtures/deploy.ts";
+import { launch, launchChecks } from "./fixtures/launch.ts";
 import { arbitrary, nodeExpr, random } from "./support/arbitrary.ts";
 import { enumerate } from "./support/enumerate.ts";
 import { expr, horizonOf, motionOf, verdictAt } from "./support/internal.ts";

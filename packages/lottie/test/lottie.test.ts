@@ -26,9 +26,9 @@ import {
   type LottieVec2,
   type LottieVec3,
 } from "@motionir/lottie";
-import { checkout } from "../../../examples/checkout.ts";
-import { deploy } from "../../../examples/deploy.ts";
-import { launch } from "../../../examples/launch.ts";
+import { checkout } from "../../../test/fixtures/checkout.ts";
+import { deploy } from "../../../test/fixtures/deploy.ts";
+import { launch } from "../../../test/fixtures/launch.ts";
 
 function assertFiniteJson(value: unknown, pathLabel = "root"): void {
   if (typeof value === "number") {
