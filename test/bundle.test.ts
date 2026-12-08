@@ -30,6 +30,7 @@ const coreEntries = [
   "packages/motionir/src/fonts.ts",
   "packages/svg/src/index.ts",
   "packages/lottie/src/index.ts",
+  "packages/player/src/index.ts",
 ] as const;
 
 describe("entrypoints bundle for the browser", () => {
@@ -57,4 +58,23 @@ describe("effect stays out of the core and target bundles", () => {
       expect(text).not.toContain("effect/");
     });
   }
+});
+
+describe("@motionir/player bundle size budget", () => {
+  test("stays under 50 KB minified and 20 KB gzipped without effect or font metric tables", async () => {
+    const result = await Bun.build({
+      entrypoints: [join(root, "packages/player/src/index.ts")],
+      target: "browser",
+      conditions: ["production"],
+      minify: true,
+    });
+    expect(result.success).toBe(true);
+    const text = await result.outputs[0]!.text();
+    const bytes = new TextEncoder().encode(text).byteLength;
+    const gzipBytes = Bun.gzipSync(text).byteLength;
+    expect(text).not.toContain("SchemaAST");
+    expect(text).not.toContain("effect/");
+    expect(bytes).toBeLessThan(50 * 1024);
+    expect(gzipBytes).toBeLessThan(20 * 1024);
+  });
 });

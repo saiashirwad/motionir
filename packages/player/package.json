@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./transport": "./src/transport.ts"
+    ".": "./src/index.ts",
+    "./transport": "./src/transport.ts",
+    "./serialize": "./src/serialize.ts"
   },
   "dependencies": {
     "motionir": "workspace:*"

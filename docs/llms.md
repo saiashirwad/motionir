@@ -176,7 +176,24 @@ Shared compiler contract and lowering helpers for target backends:
 - `NumSchema`: codec for `Num` (restores fluent methods on decode).
 - `PredicateSchema`: codec for `Predicate` (`Bool | Rule`, restores fluent methods on decode).
 - `decodeIR`: `decodeIR(unknown) => Effect<SceneIR, SchemaError>` (validates and freezes).
+- `FontAssetSchema`: codec for `{ family, weight, src }` font asset entries.
+- `SerializedSceneSchema`: codec for `{ ir, fonts? }` JSON payloads consumed by `@motionir/player`.
+- `decodeSerializedScene`: `decodeSerializedScene(unknown) => Effect<SerializedScene, SchemaError>` (validates and freezes).
 - `sceneModule`: `sceneModule(exported) => { scenes, checks }` — extracts scenes and check arrays from module exports.
+
+## `@motionir/player`
+
+Dependency-free browser canvas player (zero `effect`, uses `motionir/canvas` and shared transport):
+
+- `createPlayer`: `createPlayer(canvas, sceneOrSerialized, { autoplay?, loop?, params?, fonts?, fontUrl?, now? }?) => Player` (`set`, `play`, `pause`, `seek`, `restart`, `trace`, `playing`, `ready`, `destroy`).
+- `loadFonts`: `loadFonts(fonts) => Promise<void>` — loads and caches `FontFace` entries in `document.fonts`.
+- `fontFileName`: `fontFileName(family, weight) => string` — bundled TTF filename (e.g. `Inter-600.ttf`).
+- `fontSpecsOf`: `fontSpecsOf(ir) => ReadonlyArray<FontSpec>` — bundled `(family, weight)` pairs used by text layers.
+- `createTransport`, `step`, `timeOf`, `traceOf`, `settleEnd`, `wrapLoop`: shared pure transport state machine (also exported at `@motionir/player/transport`).
+
+## `@motionir/player/serialize`
+
+- `serializeScene`: `serializeScene(scene, { fontUrl? }?) => SerializedScene` — pairs `ir` with exact bundled `fonts` resolved via `facesOf` from `motionir/fonts`.
 
 ## `@motionir/cli`
 

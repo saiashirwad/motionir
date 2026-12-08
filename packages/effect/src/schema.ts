@@ -241,6 +241,22 @@ export const decodeIR = flow(
   Effect.map(freeze),
 );
 
+export const FontAssetSchema = Schema.Struct({
+  family: Schema.String,
+  weight: Schema.Finite,
+  src: Schema.String,
+});
+
+export const SerializedSceneSchema = Schema.Struct({
+  ir: SceneIRSchema,
+  fonts: Schema.optionalKey(Schema.Array(FontAssetSchema)),
+});
+
+export const decodeSerializedScene = flow(
+  Schema.decodeUnknownEffect(SerializedSceneSchema, { errors: "all" }),
+  Effect.map(freeze),
+);
+
 type Plain<T> = T extends Num
   ? PlainOf<NumData>
   : T extends Rule
