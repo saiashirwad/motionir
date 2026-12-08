@@ -1,7 +1,7 @@
-import type { Box, LayerKind, Scene, SceneIR, Trace } from "motionir";
 import {
   apart,
   fits,
+  gap,
   height,
   inside,
   is,
@@ -11,223 +11,29 @@ import {
   settled,
   speedLimit,
   width,
-  type Predicate,
 } from "motionir/expr";
-import { traceIssues } from "motionir/ir";
 import { check } from "motionir/prove";
-import { at } from "motionir/query";
+import {
+  boxCenterX,
+  boxCenterY,
+  boxHeight,
+  boxWidth,
+  choiceCheck,
+  distinctValues,
+  durationCheck,
+  layerCheck,
+  loopCheck,
+  overshootEaseCheck,
+  proveIf,
+  proveIfParam,
+  rangeCheck,
+  safeFrame,
+  sinceCheck,
+  sizeCheck,
+} from "./helpers.ts";
 import type { BenchmarkTask, PlannedProveCheck, ShapeCheck } from "./types.ts";
 
-const findLayer = (ir: SceneIR, name: string): string | undefined => {
-  if (Object.hasOwn(ir.layers, name)) return name;
-  const suffix = `/${name}`;
-  const matches = Object.keys(ir.layers).filter((id) => id.endsWith(suffix));
-  return matches.length === 1 ? matches[0] : undefined;
-};
-
-const safeFrame = (scene: Scene, trace: Trace) =>
-  traceIssues(scene.ir, trace).length === 0 ? at(scene, trace) : undefined;
-
-const boxWidth = (box: Box | undefined): number | undefined =>
-  box === undefined ? undefined : box.max[0] - box.min[0];
-
-const boxHeight = (box: Box | undefined): number | undefined =>
-  box === undefined ? undefined : box.max[1] - box.min[1];
-
-const boxCenterX = (box: Box | undefined): number | undefined =>
-  box === undefined ? undefined : (box.min[0] + box.max[0]) / 2;
-
-const boxCenterY = (box: Box | undefined): number | undefined =>
-  box === undefined ? undefined : (box.min[1] + box.max[1]) / 2;
-
-const sizeCheck = (ir: SceneIR, w: number, h: number): ShapeCheck => {
-  const pass = ir.size[0] === w && ir.size[1] === h;
-  return {
-    label: `Canvas size is ${w}x${h}`,
-    pass,
-    ...(pass ? {} : { message: `got ${ir.size[0]}x${ir.size[1]}` }),
-  };
-};
-
-const durationCheck = (ir: SceneIR, min: number): ShapeCheck => {
-  const pass = ir.duration >= min;
-  return {
-    label: `Duration is at least ${min}s`,
-    pass,
-    ...(pass ? {} : { message: `got ${ir.duration}s` }),
-  };
-};
-
-const choiceCheck = (
-  ir: SceneIR,
-  id: string,
-  values: ReadonlyArray<string>,
-  minTransition = 0,
-): ShapeCheck => {
-  const param = ir.params[id];
-  if (param?.kind !== "choice") {
-    return {
-      label: `Choice param "${id}" exists`,
-      pass: false,
-      message: `missing choice param "${id}"`,
-    };
-  }
-  const missing = values.filter((v) => !param.values.includes(v));
-  if (missing.length > 0) {
-    return {
-      label: `Choice param "${id}" has values [${values.join(", ")}]`,
-      pass: false,
-      message: `missing values: ${missing.join(", ")}`,
-    };
-  }
-  if (param.transition < minTransition) {
-    return {
-      label: `Choice param "${id}" transitions smoothly`,
-      pass: false,
-      message: `transition is ${param.transition}s, expected >= ${minTransition}s`,
-    };
-  }
-  return {
-    label:
-      minTransition > 0
-        ? `Choice param "${id}" has values [${values.join(", ")}] with transition`
-        : `Choice param "${id}" has values [${values.join(", ")}]`,
-    pass: true,
-  };
-};
-
-const rangeCheck = (
-  ir: SceneIR,
-  id: string,
-  min: number,
-  max: number,
-): ShapeCheck => {
-  const param = ir.params[id];
-  const pass = param?.kind === "range" && param.min <= min && param.max >= max;
-  return {
-    label: `Range param "${id}" spans [${min}, ${max}]`,
-    pass,
-    ...(pass
-      ? {}
-      : {
-          message:
-            param?.kind === "range"
-              ? `got [${param.min}, ${param.max}]`
-              : `missing range param "${id}"`,
-        }),
-  };
-};
-
-const loopCheck = (ir: SceneIR): ShapeCheck => {
-  const pass = Object.values(ir.clocks).some((c) => c.kind === "loop");
-  return {
-    label: "Scene defines a loop clock",
-    pass,
-    ...(pass ? {} : { message: "no loop clock found" }),
-  };
-};
-
-const sinceCheck = (
-  ir: SceneIR,
-  param: string,
-  edge: "enter" | "exit",
-  value: string,
-): ShapeCheck => {
-  const pass = Object.values(ir.clocks).some(
-    (c) =>
-      c.kind === "since" &&
-      c.param === param &&
-      c.edge === edge &&
-      c.value === value,
-  );
-  return {
-    label: `Since trigger on ${edge} ${param}=${value}`,
-    pass,
-    ...(pass
-      ? {}
-      : { message: `missing since clock on ${edge} ${param}=${value}` }),
-  };
-};
-
-const layerCheck = (
-  ir: SceneIR,
-  name: string,
-  kind?: LayerKind,
-): { readonly id: string | undefined; readonly check: ShapeCheck } => {
-  const id = findLayer(ir, name);
-  if (id === undefined) {
-    return {
-      id: undefined,
-      check: {
-        label: `Layer "${name}" exists`,
-        pass: false,
-        message: `no layer matching "${name}"`,
-      },
-    };
-  }
-  const actual = ir.layers[id]!.kind;
-  const pass = kind === undefined || actual === kind;
-  return {
-    id,
-    check: {
-      label:
-        kind === undefined
-          ? `Layer "${name}" exists`
-          : `Layer "${name}" is a ${kind}`,
-      pass,
-      ...(pass ? {} : { message: `"${id}" has kind "${actual}"` }),
-    },
-  };
-};
-
-const proveIf = (
-  label: string,
-  required: ReadonlyArray<readonly [string, string | undefined]>,
-  build: () => Predicate,
-): PlannedProveCheck => {
-  const missing = required
-    .filter(([, id]) => id === undefined)
-    .map(([name]) => name);
-  if (missing.length > 0) {
-    return {
-      kind: "missing",
-      label,
-      message: `missing required layer(s): ${missing.join(", ")}`,
-    };
-  }
-  return { kind: "check", check: check(label, build()) };
-};
-
-const proveIfParam = (
-  ir: SceneIR,
-  label: string,
-  params: ReadonlyArray<string>,
-  required: ReadonlyArray<readonly [string, string | undefined]>,
-  build: () => Predicate,
-): PlannedProveCheck => {
-  const missingParams = params.filter((p) => !Object.hasOwn(ir.params, p));
-  if (missingParams.length > 0) {
-    return {
-      kind: "missing",
-      label,
-      message: `missing required param(s): ${missingParams.join(", ")}`,
-    };
-  }
-  return proveIf(label, required, build);
-};
-
-const distinctValues = (
-  values: ReadonlyArray<number | undefined>,
-  minSpread: number,
-): boolean => {
-  const finite = values.filter(
-    (v): v is number => v !== undefined && Number.isFinite(v),
-  );
-  if (finite.length < 2) return false;
-  return Math.max(...finite) - Math.min(...finite) >= minSpread;
-};
-
-export const tasks: ReadonlyArray<BenchmarkTask> = [
+export const authorTasks: ReadonlyArray<BenchmarkTask> = [
   {
     id: "morph-button",
     title: "Morphing Submit Button",
@@ -235,13 +41,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a morphing submit button scene in `scene.ts` (export one `scene`).",
       "- Canvas: `360×200`, duration: `2` seconds.",
-      "- Param: choice `state` with values `idle`, `loading`, `done` and a smooth transition (`> 0`).",
+      "- Param: choice `state` with values `idle`, `loading`, `done` and a smooth transition (`>= 0.25s`).",
       "- Layers (exact names or nested under a group):",
       "  - `backdrop`: dark full-stage rect.",
       '  - `surface`: centered rounded pill button that morphs width across states (`idle` wide for `"Submit"`, `loading` compact `>= 44×44`, `done` wide for `"Saved"` on a distinct success color).',
       '  - `label`: text showing `"Submit"` in `idle`, hidden in `loading`, and `"Saved"` in `done`.',
       "  - `spinner`: rotating indicator visible in `loading`, driven by a `loop` clock.",
-      "- Design constraints: button stays on stage and at least 44×44 in every state, label has at least 16px horizontal padding once settled, label stays WCAG AA legible against `surface`, and all text is at least 12px.",
+      "- Design constraints: button stays on stage and at least 44×44 in every state; `spinner` stays strictly inside `surface` and never overlaps `label`; `label` never spills outside `surface` even mid-transition or on rapid interrupted state taps (e.g. clip contents to the pill); `label` has at least 16px horizontal padding once settled and stays WCAG AA legible against `surface` at all times; all text is at least 12px.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -266,7 +72,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         idleW !== undefined && loadW !== undefined && idleW - loadW >= 30;
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 360, 200),
-        choiceCheck(ir, "state", ["idle", "loading", "done"], 0.05),
+        choiceCheck(ir, "state", ["idle", "loading", "done"], 0.25),
         loopCheck(ir),
         surface.check,
         label.check,
@@ -286,6 +92,30 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           [["surface", surface.id]],
           () => width(surface.id!).ge(44).and(height(surface.id!).ge(44)),
         ),
+        proveIf(
+          "Spinner stays strictly inside surface at all times",
+          [
+            ["spinner", spinner.id],
+            ["surface", surface.id],
+          ],
+          () => inside(spinner.id!, surface.id!),
+        ),
+        proveIf(
+          "Label never spills outside surface even mid-transition",
+          [
+            ["label", label.id],
+            ["surface", surface.id],
+          ],
+          () => inside(label.id!, surface.id!),
+        ),
+        proveIf(
+          "Label and spinner never overlap",
+          [
+            ["label", label.id],
+            ["spinner", spinner.id],
+          ],
+          () => apart(label.id!, spinner.id!),
+        ),
         proveIfParam(
           ir,
           "Label fits with 16px horizontal padding once settled",
@@ -300,7 +130,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ),
         ),
         proveIf(
-          "Label is legible against surface",
+          "Label is legible against surface at all times",
           [
             ["label", label.id],
             ["surface", surface.id],
@@ -322,12 +152,12 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a dual notification toast scene in `scene.ts` (export one `scene`).",
       "- Canvas: `360×280`, duration: `4` seconds.",
-      "- Params: two independent choices `topToast` (`hidden`, `shown`) and `bottomToast` (`hidden`, `shown`), both with smooth transitions (`> 0`).",
+      "- Params: two independent choices `topToast` (`hidden`, `shown`) and `bottomToast` (`hidden`, `shown`), both with smooth transitions (`>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background rect.",
       '  - `upperSurface` and `upperLabel` (`"Sync complete"`): upper toast card that slides in from off-stage when `topToast` is `shown`.',
       '  - `lowerSurface` and `lowerLabel` (`"Backup uploaded"`): lower toast card that slides in from off-stage when `bottomToast` is `shown`.',
-      "- Design constraints: the two toasts must NEVER overlap even while either one is mid-transition; each toast rests on stage when settled `shown`; labels fit inside their surfaces with at least 14px horizontal padding and stay legible.",
+      "- Design constraints: the two toasts keep at least `8px` of separation at every instant (never overlapping or grazing even mid-transition or under rapid interrupted toggles); each toast rests on stage when settled `shown`; labels stay inside their surfaces with at least `14px` horizontal padding, stay WCAG AA legible, and are at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -393,8 +223,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           ));
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 360, 280),
-        choiceCheck(ir, "topToast", ["hidden", "shown"], 0.05),
-        choiceCheck(ir, "bottomToast", ["hidden", "shown"], 0.05),
+        choiceCheck(ir, "topToast", ["hidden", "shown"], 0.25),
+        choiceCheck(ir, "bottomToast", ["hidden", "shown"], 0.25),
         upperSurface.check,
         upperLabel.check,
         lowerSurface.check,
@@ -418,6 +248,14 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           ],
           () => apart(upperSurface.id!, lowerSurface.id!),
         ),
+        proveIf(
+          "Toasts maintain at least 8px clearance at all times",
+          [
+            ["upperSurface", upperSurface.id],
+            ["lowerSurface", lowerSurface.id],
+          ],
+          () => gap(upperSurface.id!, lowerSurface.id!).ge(8),
+        ),
         proveIfParam(
           ir,
           "Upper toast rests on stage when shown",
@@ -439,20 +277,26 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .implies(onStage(lowerSurface.id!)),
         ),
         proveIf(
-          "Upper label fits with 14px padding",
+          "Upper label stays inside and fits with 14px padding",
           [
             ["upperLabel", upperLabel.id],
             ["upperSurface", upperSurface.id],
           ],
-          () => fits(upperLabel.id!, upperSurface.id!, { padding: [14, 0] }),
+          () =>
+            inside(upperLabel.id!, upperSurface.id!).and(
+              fits(upperLabel.id!, upperSurface.id!, { padding: [14, 0] }),
+            ),
         ),
         proveIf(
-          "Lower label fits with 14px padding",
+          "Lower label stays inside and fits with 14px padding",
           [
             ["lowerLabel", lowerLabel.id],
             ["lowerSurface", lowerSurface.id],
           ],
-          () => fits(lowerLabel.id!, lowerSurface.id!, { padding: [14, 0] }),
+          () =>
+            inside(lowerLabel.id!, lowerSurface.id!).and(
+              fits(lowerLabel.id!, lowerSurface.id!, { padding: [14, 0] }),
+            ),
         ),
         proveIf(
           "Both toast labels are legible",
@@ -473,6 +317,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               }),
             ),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -486,15 +334,15 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       "- Canvas: `380×240`, duration: `2` seconds.",
       "- Params:",
       "  - choice `theme` (`light`, `dark`)",
-      "  - choice `accent` (`indigo`, `emerald`, `violet`, transition `>= 0.2`)",
-      "  - range `textScale` (`min: 1`, `max: 1.3`, `initial: 1`) scaling `title`.",
+      "  - choice `accent` (`indigo`, `emerald`, `violet`, transition `>= 0.25s`)",
+      "  - range `textScale` (`min: 1`, `max: 1.4`, `initial: 1`) scaling `title`.",
       "- Layers:",
       "  - `backdrop`: full-stage background switching with `theme`.",
       "  - `card`: centered rounded card switching surface fill with `theme`.",
       '  - `title`: `"Weekly Digest"`, scaled by `textScale`.',
       '  - `subtitle`: `"Your summary is ready"`, below `title`.',
       '  - `cta` and `ctaLabel` (`"Read now"`): accent-colored button whose fill crossfades smoothly with `accent`.',
-      "- Design constraints: `card` stays on stage; `title`, `subtitle`, and `cta` stay inside `card` and never overlap across the entire `textScale` range; `ctaLabel` fits `cta` with 14px horizontal padding and stays WCAG AA legible (`>= 4.5`) throughout every accent crossfade; `title` and `subtitle` are legible on `card` once `theme` settles.",
+      "- Design constraints: `card` stays on stage; `title`, `subtitle`, and `cta` stay inside `card` with at least `6px` spacing between consecutive rows across the ENTIRE `textScale` range `[1, 1.4]`; `ctaLabel` stays inside `cta` with `14px` horizontal padding and stays WCAG AA legible (`>= 4.5`) throughout every accent crossfade (including interrupted switches); `title` and `subtitle` are legible on `card` once `theme` settles; all text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -515,7 +363,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       });
       const bigF = safeFrame(scene, {
         time: 1,
-        params: { theme: "light", textScale: 1.3 },
+        params: { theme: "light", textScale: 1.4 },
         events: [],
       });
       const themeChanges =
@@ -530,13 +378,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         bigF !== undefined &&
         distinctValues(
           [boxWidth(lightF.bounds(title.id)), boxWidth(bigF.bounds(title.id))],
-          15,
+          20,
         );
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 380, 240),
         choiceCheck(ir, "theme", ["light", "dark"]),
-        choiceCheck(ir, "accent", ["indigo", "emerald", "violet"], 0.2),
-        rangeCheck(ir, "textScale", 1, 1.3),
+        choiceCheck(ir, "accent", ["indigo", "emerald", "violet"], 0.25),
+        rangeCheck(ir, "textScale", 1, 1.4),
         card.check,
         title.check,
         subtitle.check,
@@ -569,21 +417,27 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .and(inside(cta.id!, card.id!)),
         ),
         proveIf(
-          "Title, subtitle, and CTA never overlap across textScale",
+          "Title, subtitle, and CTA keep at least 6px separation across textScale",
           [
             ["title", title.id],
             ["subtitle", subtitle.id],
             ["cta", cta.id],
           ],
-          () => apart(title.id!, subtitle.id!, cta.id!),
+          () =>
+            apart(title.id!, subtitle.id!, cta.id!)
+              .and(gap(title.id!, subtitle.id!).ge(6))
+              .and(gap(subtitle.id!, cta.id!).ge(6)),
         ),
         proveIf(
-          "CTA label fits with 14px horizontal padding",
+          "CTA label stays inside and fits with 14px horizontal padding",
           [
             ["ctaLabel", ctaLabel.id],
             ["cta", cta.id],
           ],
-          () => fits(ctaLabel.id!, cta.id!, { padding: [14, 0] }),
+          () =>
+            inside(ctaLabel.id!, cta.id!).and(
+              fits(ctaLabel.id!, cta.id!, { padding: [14, 0] }),
+            ),
         ),
         proveIf(
           "CTA label stays legible across all accent crossfades",
@@ -610,26 +464,31 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               }),
             ),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
   },
   {
     id: "locale-cta",
-    title: "Multilingual CTA Button (EN / DE / JA)",
+    title: "Multilingual & Themed CTA Button (EN / DE / JA)",
     category: "typography-and-i18n",
     brief: [
-      "Build a multilingual CTA button supporting English, German, and Japanese in `scene.ts` (export one `scene`).",
+      "Build a multilingual, themed CTA button supporting English, German, and Japanese in `scene.ts` (export one `scene`).",
       "- Canvas: `420×160`, duration: `2` seconds.",
       "- Fonts: include both `inter` and `notoSansJP` from `motionir/fonts` so Japanese glyphs render and measure accurately.",
       "- Params:",
       "  - choice `locale` (`en`, `de`, `ja`)",
-      "  - choice `density` (`compact`, `regular`, transition `> 0`).",
+      "  - choice `density` (`compact`, `regular`, transition `>= 0.25s`)",
+      "  - choice `theme` (`light`, `dark`).",
       "- Layers:",
-      "  - `backdrop`: full-stage background.",
-      "  - `surface`: centered rounded button whose size adapts between `compact` and `regular`.",
+      "  - `backdrop`: full-stage background adapting to `theme`.",
+      "  - `surface`: centered rounded button (`>= 44×44`) whose size adapts between `compact` and `regular` and whose fill adapts to `theme`.",
       '  - `label`: text displaying `"Save"` (`en`), `"Einstellungen speichern"` (`de`), and `"設定を保存"` (`ja`).',
-      "- Design constraints: button stays on stage, `label` fits inside `surface` with at least 16px horizontal padding for EVERY `(locale, density)` combination once settled, label is legible against `surface`, and font size is at least 12px.",
+      "- Design constraints: button stays on stage and at least `44×44`; `label` NEVER overflows `surface` even mid-density transition or when switching `locale` while `density` is in flight; `label` fits inside `surface` with at least `16px` horizontal padding in EVERY `(locale, density, theme)` combination once settled; `label` stays WCAG AA legible against `surface` in every `locale × density × theme` state; text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -637,17 +496,17 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       const label = layerCheck(ir, "label", "text");
       const enF = safeFrame(scene, {
         time: 1,
-        params: { locale: "en", density: "compact" },
+        params: { locale: "en", density: "compact", theme: "light" },
         events: [],
       });
       const deF = safeFrame(scene, {
         time: 1,
-        params: { locale: "de", density: "regular" },
+        params: { locale: "de", density: "regular", theme: "dark" },
         events: [],
       });
       const jaF = safeFrame(scene, {
         time: 1,
-        params: { locale: "ja", density: "compact" },
+        params: { locale: "ja", density: "compact", theme: "light" },
         events: [],
       });
       const textsOk =
@@ -670,10 +529,17 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ],
             4,
           ));
+      const themeChanges =
+        surface.id !== undefined &&
+        enF !== undefined &&
+        deF !== undefined &&
+        JSON.stringify(enF.layer(surface.id).fill) !==
+          JSON.stringify(deF.layer(surface.id).fill);
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 420, 160),
         choiceCheck(ir, "locale", ["en", "de", "ja"]),
-        choiceCheck(ir, "density", ["compact", "regular"], 0.05),
+        choiceCheck(ir, "density", ["compact", "regular"], 0.25),
+        choiceCheck(ir, "theme", ["light", "dark"]),
         surface.check,
         label.check,
         {
@@ -684,14 +550,31 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           label: "Surface size changes between compact and regular",
           pass: sizeChanges,
         },
+        {
+          label: "Surface changes fill between light and dark themes",
+          pass: themeChanges,
+        },
       ];
       const proveChecks: ReadonlyArray<PlannedProveCheck> = [
-        proveIf("Button stays on stage", [["surface", surface.id]], () =>
-          onStage(surface.id!),
+        proveIf(
+          "Button stays on stage and at least 44x44",
+          [["surface", surface.id]],
+          () =>
+            onStage(surface.id!)
+              .and(width(surface.id!).ge(44))
+              .and(height(surface.id!).ge(44)),
+        ),
+        proveIf(
+          "Label never overflows surface even mid-transition",
+          [
+            ["label", label.id],
+            ["surface", surface.id],
+          ],
+          () => inside(label.id!, surface.id!),
         ),
         proveIfParam(
           ir,
-          "Label fits with 16px horizontal padding in every locale and density",
+          "Label fits with 16px horizontal padding in every locale, density, and theme",
           ["density"],
           [
             ["label", label.id],
@@ -703,7 +586,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ),
         ),
         proveIf(
-          "Label is legible on surface",
+          "Label is legible on surface across all locale x density x theme combinations",
           [
             ["label", label.id],
             ["surface", surface.id],
@@ -720,18 +603,18 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
   },
   {
     id: "toggle-switch",
-    title: "Toggle Switch with Status Label",
+    title: "Spring Toggle Switch with Status Label",
     category: "micro-interaction",
     brief: [
-      "Build a toggle switch with a status label in `scene.ts` (export one `scene`).",
+      "Build a snappy spring toggle switch with a status label in `scene.ts` (export one `scene`).",
       "- Canvas: `320×140`, duration: `2` seconds.",
-      "- Param: choice `state` (`off`, `on`, transition `> 0`, smooth cubic easing).",
+      "- Param: choice `state` (`off`, `on`, transition `>= 0.25s`, using an overshooting spring ease such as `easing.back` or `cubic` with `y1 > 1` or `y2 > 1`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `track`: pill-shaped switch track whose fill changes between `off` and `on`.",
       "  - `thumb`: circular knob that slides left (`off`) to right (`on`) inside `track`.",
       '  - `label`: text reading `"Off"` / `"On"` placed clearly beside or below `track`.',
-      "- Design constraints: `track` stays on stage; `thumb` stays strictly INSIDE `track` at every instant (including any spring overshoot and rapid double-toggles); `label` never touches `track` and stays legible on `backdrop`.",
+      "- Design constraints: `track` and `label` stay on stage; `thumb` stays strictly INSIDE `track` at EVERY instant—including peak spring overshoot AND rapid interrupted double-taps (`off -> on -> off`); `label` keeps at least `8px` clearance from `track` and stays legible on `backdrop`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -764,7 +647,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           JSON.stringify(onF.layer(track.id).fill);
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 320, 140),
-        choiceCheck(ir, "state", ["off", "on"], 0.05),
+        choiceCheck(ir, "state", ["off", "on"], 0.25),
+        overshootEaseCheck(ir, "state"),
         backdrop.check,
         track.check,
         thumb.check,
@@ -773,11 +657,16 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         { label: "Track fill changes between off and on", pass: fillChanges },
       ];
       const proveChecks: ReadonlyArray<PlannedProveCheck> = [
-        proveIf("Track stays on stage", [["track", track.id]], () =>
-          onStage(track.id!),
+        proveIf(
+          "Track and label stay on stage",
+          [
+            ["track", track.id],
+            ["label", label.id],
+          ],
+          () => onStage(track.id!).and(onStage(label.id!)),
         ),
         proveIf(
-          "Thumb stays strictly inside track at all times",
+          "Thumb stays strictly inside track even during spring overshoot and rapid double-taps",
           [
             ["thumb", thumb.id],
             ["track", track.id],
@@ -785,12 +674,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => inside(thumb.id!, track.id!),
         ),
         proveIf(
-          "Label stays apart from track",
+          "Label stays at least 8px apart from track",
           [
             ["label", label.id],
             ["track", track.id],
           ],
-          () => apart(label.id!, track.id!),
+          () =>
+            apart(label.id!, track.id!).and(gap(label.id!, track.id!).ge(8)),
         ),
         proveIf(
           "Label is legible on backdrop",
@@ -823,7 +713,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       "  - `track`: horizontal slider rail (at least `200px` wide).",
       "  - `fillBar`: active fill rect growing from the left edge of `track` proportionally to `volume`.",
       "  - `thumb`: circular handle moving smoothly along `track` from `0` to `100`.",
-      "- Design constraints: `track` and `thumb` stay on stage; `fillBar` stays inside `track` for every `volume` in `[0, 100]`; `title` and `readout` stay apart from each other and from `track` and `thumb`; both labels are legible on `backdrop`.",
+      "- Design constraints: `track`, `thumb`, `title`, and `readout` stay on stage across EVERY `volume ∈ [0, 100]` (including extreme endpoints `0` and `100`); `fillBar` stays strictly inside `track` for every `volume`; `title` and `readout` keep at least `12px` separation from each other and at least `6px` clearance from `track` and `thumb`; both labels are legible on `backdrop` and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -887,15 +777,21 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       ];
       const proveChecks: ReadonlyArray<PlannedProveCheck> = [
         proveIf(
-          "Track and thumb stay on stage",
+          "Track, thumb, title, and readout stay on stage across all volumes",
           [
             ["track", track.id],
             ["thumb", thumb.id],
+            ["title", title.id],
+            ["readout", readout.id],
           ],
-          () => onStage(track.id!).and(onStage(thumb.id!)),
+          () =>
+            onStage(track.id!)
+              .and(onStage(thumb.id!))
+              .and(onStage(title.id!))
+              .and(onStage(readout.id!)),
         ),
         proveIf(
-          "Fill bar stays inside track for all volumes",
+          "Fill bar stays inside track for all volumes including extremes",
           [
             ["fillBar", fillBar.id],
             ["track", track.id],
@@ -903,7 +799,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => inside(fillBar.id!, track.id!),
         ),
         proveIf(
-          "Title and readout stay apart from each other, track, and thumb",
+          "Title and readout keep clearance from each other, track, and thumb",
           [
             ["title", title.id],
             ["readout", readout.id],
@@ -911,11 +807,12 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ["thumb", thumb.id],
           ],
           () =>
-            apart(title.id!, readout.id!)
-              .and(apart(title.id!, track.id!))
-              .and(apart(readout.id!, track.id!))
-              .and(apart(title.id!, thumb.id!))
-              .and(apart(readout.id!, thumb.id!)),
+            gap(title.id!, readout.id!)
+              .ge(12)
+              .and(gap(title.id!, track.id!).ge(6))
+              .and(gap(readout.id!, track.id!).ge(6))
+              .and(gap(title.id!, thumb.id!).ge(6))
+              .and(gap(readout.id!, thumb.id!).ge(6)),
         ),
         proveIf(
           "Title and readout are legible on backdrop",
@@ -930,6 +827,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               background: backdrop.id!,
             }),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -941,15 +842,15 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a like button with a one-shot burst ring triggered when entering `yes` in `scene.ts` (export one `scene`).",
       "- Canvas: `240×240`, duration: `2` seconds.",
-      "- Param: choice `liked` (`no`, `yes`, transition `> 0`).",
+      "- Param: choice `liked` (`no`, `yes`, transition `>= 0.2s`).",
       '- Trigger: `s.since(...)` clock on `liked` with `{ edge: "enter", value: "yes", duration }` (`0.4`–`0.8s`).',
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `button`: circular button surface.",
       "  - `heart`: heart icon (path or shape) centered inside `button` that changes fill when `liked`.",
-      "  - `ring`: circular burst ring (ellipse) driven by the `since` trigger that expands outward and fades out on entering `yes`.",
+      "  - `ring`: circular burst ring (ellipse) driven by the `since` trigger that expands visibly wider than `button` (by at least `16px`) and fades out on entering `yes`.",
       '  - `counter`: text below `button` showing `"41"` (`no`) and `"42"` (`yes`).',
-      "- Design constraints: `button` and `ring` stay on stage even at peak burst; `heart` stays inside `button`; `counter` never touches `button` and stays legible on `backdrop`.",
+      "- Design constraints: `button`, `ring`, and `counter` stay on stage at all times (even at peak burst and re-triggered bursts); `heart` stays strictly inside `button`; `counter` keeps at least `8px` clearance from `button` and stays legible on `backdrop`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -968,51 +869,59 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         params: { liked: "yes" },
         events: [],
       });
-      const fEarly = safeFrame(scene, {
-        time: 0.52,
-        params: { liked: "no" },
-        events: [{ kind: "choose", at: 0.5, param: "liked", value: "yes" }],
+      const burstWidths = [0.52, 0.62, 0.72, 0.82, 0.92].map((time) => {
+        const frame = safeFrame(scene, {
+          time,
+          params: { liked: "no" },
+          events: [{ kind: "choose", at: 0.5, param: "liked", value: "yes" }],
+        });
+        return ring.id && frame ? boxWidth(frame.bounds(ring.id)) : undefined;
       });
-      const fMid = safeFrame(scene, {
-        time: 0.72,
-        params: { liked: "no" },
-        events: [{ kind: "choose", at: 0.5, param: "liked", value: "yes" }],
-      });
+      const finiteRing = burstWidths.filter(
+        (v): v is number => v !== undefined && Number.isFinite(v),
+      );
+      const btnW =
+        button.id && fYes ? boxWidth(fYes.bounds(button.id)) : undefined;
       const ringExpands =
-        ring.id !== undefined &&
-        fEarly !== undefined &&
-        fMid !== undefined &&
-        distinctValues(
-          [boxWidth(fEarly.bounds(ring.id)), boxWidth(fMid.bounds(ring.id))],
-          10,
-        );
+        distinctValues(burstWidths, 10) &&
+        btnW !== undefined &&
+        finiteRing.length > 0 &&
+        Math.max(...finiteRing) >= btnW + 16;
       const countChanges =
         counter.id !== undefined &&
         fNo?.layer(counter.id).content === "41" &&
         fYes?.layer(counter.id).content === "42";
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 240, 240),
-        choiceCheck(ir, "liked", ["no", "yes"], 0.05),
+        choiceCheck(ir, "liked", ["no", "yes"], 0.2),
         sinceCheck(ir, "liked", "enter", "yes"),
         backdrop.check,
         button.check,
         heart.check,
         ring.check,
         counter.check,
-        { label: "Burst ring expands during enter trigger", pass: ringExpands },
+        {
+          label:
+            "Burst ring expands at least 16px wider than button during enter trigger",
+          pass: ringExpands,
+        },
         { label: "Counter updates from 41 to 42", pass: countChanges },
       ];
       const proveChecks: ReadonlyArray<PlannedProveCheck> = [
         proveIf(
-          "Button and burst ring stay on stage",
+          "Button, burst ring, and counter stay on stage",
           [
             ["button", button.id],
             ["ring", ring.id],
+            ["counter", counter.id],
           ],
-          () => onStage(button.id!).and(onStage(ring.id!)),
+          () =>
+            onStage(button.id!)
+              .and(onStage(ring.id!))
+              .and(onStage(counter.id!)),
         ),
         proveIf(
-          "Heart stays inside button",
+          "Heart stays inside button at all times",
           [
             ["heart", heart.id],
             ["button", button.id],
@@ -1020,12 +929,15 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => inside(heart.id!, button.id!),
         ),
         proveIf(
-          "Counter stays apart from button",
+          "Counter keeps at least 8px clearance from button",
           [
             ["counter", counter.id],
             ["button", button.id],
           ],
-          () => apart(counter.id!, button.id!),
+          () =>
+            apart(counter.id!, button.id!).and(
+              gap(counter.id!, button.id!).ge(8),
+            ),
         ),
         proveIf(
           "Counter is legible on backdrop",
@@ -1050,15 +962,15 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build an email input field with a horizontal error shake in `scene.ts` (export one `scene`).",
       "- Canvas: `400×200`, duration: `2` seconds.",
-      "- Param: choice `status` (`idle`, `valid`, `error`, transition `> 0`).",
-      '- Trigger: `s.since(...)` clock on `status` with `{ edge: "enter", value: "error", duration }` (`0.3`–`0.6s`) that shakes `field` and `value` horizontally.',
+      "- Param: choice `status` (`idle`, `valid`, `error`, transition `>= 0.2s`).",
+      '- Trigger: `s.since(...)` clock on `status` with `{ edge: "enter", value: "error", duration }` (`0.3`–`0.6s`) that shakes `field` and `value` together horizontally.',
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       '  - `fieldLabel`: `"Work email"` above the field.',
       "  - `field`: rounded input box whose border/fill reflects `status`.",
-      '  - `value`: `"alex@acme.dev"` inside `field`.',
+      '  - `value`: `"alex@acme.dev"` inside `field` (must move with `field` during the shake).',
       '  - `hint`: helper text below `field` (`"We never share your email"` in `idle`, `"Looks good"` in `valid`, `"Enter a valid email"` in `error`).',
-      "- Design constraints: `field`, `fieldLabel`, and `hint` stay on stage even at peak shake; `value` fits inside `field` with at least 12px horizontal padding; `fieldLabel` and `hint` never touch `field`; all text is WCAG AA legible.",
+      "- Design constraints: `field`, `fieldLabel`, and `hint` stay on stage even at peak shake; `value` stays strictly INSIDE `field` at every instant (including mid-shake) with at least `12px` horizontal padding; `fieldLabel` and `hint` keep at least `6px` clearance from `field`; all text is WCAG AA legible at all times and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1094,7 +1006,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       );
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 400, 200),
-        choiceCheck(ir, "status", ["idle", "valid", "error"], 0.05),
+        choiceCheck(ir, "status", ["idle", "valid", "error"], 0.2),
         sinceCheck(ir, "status", "enter", "error"),
         backdrop.check,
         fieldLabel.check,
@@ -1121,25 +1033,30 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .and(onStage(hint.id!)),
         ),
         proveIf(
-          "Value fits inside field with 12px horizontal padding",
+          "Value stays strictly inside field at every instant including mid-shake",
           [
             ["value", value.id],
             ["field", field.id],
           ],
-          () => fits(value.id!, field.id!, { padding: [12, 0] }),
+          () =>
+            inside(value.id!, field.id!).and(
+              fits(value.id!, field.id!, { padding: [12, 0] }),
+            ),
         ),
         proveIf(
-          "Field label and hint stay apart from field",
+          "Field label and hint keep at least 6px clearance from field",
           [
             ["fieldLabel", fieldLabel.id],
             ["field", field.id],
             ["hint", hint.id],
           ],
           () =>
-            apart(fieldLabel.id!, field.id!).and(apart(field.id!, hint.id!)),
+            gap(fieldLabel.id!, field.id!)
+              .ge(6)
+              .and(gap(field.id!, hint.id!).ge(6)),
         ),
         proveIf(
-          "Value is legible on field",
+          "Value is legible on field at all times",
           [
             ["value", value.id],
             ["field", field.id],
@@ -1147,7 +1064,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => legible({ layers: [value.id!], background: field.id! }),
         ),
         proveIf(
-          "Field label and hint are legible on backdrop",
+          "Field label and hint are legible on backdrop at all times",
           [
             ["fieldLabel", fieldLabel.id],
             ["hint", hint.id],
@@ -1159,6 +1076,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               background: backdrop.id!,
             }),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1170,13 +1091,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a 3-tab segmented control with a sliding highlight indicator in `scene.ts` (export one `scene`).",
       "- Canvas: `420×140`, duration: `2` seconds.",
-      "- Param: choice `tab` (`overview`, `activity`, `settings`, transition `> 0`).",
+      "- Param: choice `tab` (`overview`, `activity`, `settings`, transition `>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `bar`: rounded pill container.",
       "  - `indicator`: sliding pill highlight behind the active tab.",
       '  - `tabOverview` (`"Overview"`), `tabActivity` (`"Activity"`), `tabSettings` (`"Settings"`): three evenly spaced tab labels.',
-      "- Design constraints: `bar` stays on stage; `indicator` stays strictly inside `bar` across every transition; all three labels stay apart and inside `bar`; once settled on any tab, that tab's label fits inside `indicator` with at least 8px horizontal padding and is legible on `indicator`.",
+      "- Design constraints: `bar` stays on stage; `indicator` stays strictly inside `bar` across every transition (including interrupted rapid switches); all three labels stay inside `bar` with at least `8px` horizontal clearance between adjacent labels; once settled on any tab, the active label fits inside `indicator` with at least `8px` horizontal padding and is legible on `indicator`, while inactive labels are legible on `bar`; all text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1203,7 +1124,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         xs[2] - xs[1] >= 40;
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 420, 140),
-        choiceCheck(ir, "tab", ["overview", "activity", "settings"], 0.05),
+        choiceCheck(ir, "tab", ["overview", "activity", "settings"], 0.25),
         bar.check,
         indicator.check,
         tabOverview.check,
@@ -1227,7 +1148,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => inside(indicator.id!, bar.id!),
         ),
         proveIf(
-          "Tab labels stay apart and inside bar",
+          "Tab labels stay inside bar with at least 8px separation",
           [
             ["bar", bar.id],
             ["tabOverview", tabOverview.id],
@@ -1236,6 +1157,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           ],
           () =>
             apart(tabOverview.id!, tabActivity.id!, tabSettings.id!)
+              .and(gap(tabOverview.id!, tabActivity.id!).ge(8))
+              .and(gap(tabActivity.id!, tabSettings.id!).ge(8))
               .and(inside(tabOverview.id!, bar.id!))
               .and(inside(tabActivity.id!, bar.id!))
               .and(inside(tabSettings.id!, bar.id!)),
@@ -1270,9 +1193,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         ),
         proveIfParam(
           ir,
-          "Active tab label is legible on indicator once settled",
+          "Active label is legible on indicator and inactive labels are legible on bar once settled",
           ["tab"],
           [
+            ["bar", bar.id],
             ["indicator", indicator.id],
             ["tabOverview", tabOverview.id],
             ["tabActivity", tabActivity.id],
@@ -1285,14 +1209,24 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
                   legible({
                     layers: [tabOverview.id!],
                     background: indicator.id!,
-                  }),
+                  }).and(
+                    legible({
+                      layers: [tabActivity.id!, tabSettings.id!],
+                      background: bar.id!,
+                    }),
+                  ),
                 )
                 .and(
                   is("tab", "activity").implies(
                     legible({
                       layers: [tabActivity.id!],
                       background: indicator.id!,
-                    }),
+                    }).and(
+                      legible({
+                        layers: [tabOverview.id!, tabSettings.id!],
+                        background: bar.id!,
+                      }),
+                    ),
                   ),
                 )
                 .and(
@@ -1300,11 +1234,20 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
                     legible({
                       layers: [tabSettings.id!],
                       background: indicator.id!,
-                    }),
+                    }).and(
+                      legible({
+                        layers: [tabOverview.id!, tabActivity.id!],
+                        background: bar.id!,
+                      }),
+                    ),
                   ),
                 ),
             ),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1318,7 +1261,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       "- Canvas: `400×180`, duration: `2` seconds.",
       "- Params:",
       "  - range `progress` (`min: 0`, `max: 100`, `initial: 0`)",
-      "  - choice `status` (`downloading`, `complete`, transition `> 0`).",
+      "  - choice `status` (`downloading`, `complete`, transition `>= 0.2s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `card`: centered rounded card.",
@@ -1326,7 +1269,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       '  - `statusLabel`: `"Downloading…"` or `"Complete"` on the upper-right inside `card`.',
       "  - `track`: horizontal progress bar track below the text row.",
       "  - `fillBar`: progress fill growing left-to-right inside `track` from `progress = 0` to `100`.",
-      "- Design constraints: `card` stays on stage; `fillBar` stays inside `track` for every `progress` in `[0, 100]`; `filename`, `statusLabel`, and `track` stay inside `card` and never overlap each other; both labels are legible on `card`.",
+      "- Design constraints: `card` stays on stage; `fillBar` stays strictly inside `track` across EVERY `progress ∈ [0, 100]` (including endpoints `0` and `100`); `filename`, `statusLabel`, and `track` stay inside `card` with at least `12px` between `filename` and `statusLabel` and `8px` above `track`; both labels are legible on `card` and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1355,7 +1298,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 400, 180),
         rangeCheck(ir, "progress", 0, 100),
-        choiceCheck(ir, "status", ["downloading", "complete"], 0.05),
+        choiceCheck(ir, "status", ["downloading", "complete"], 0.2),
         card.check,
         filename.check,
         statusLabel.check,
@@ -1368,7 +1311,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(card.id!),
         ),
         proveIf(
-          "Fill bar stays inside track for all progress values",
+          "Fill bar stays inside track for all progress values including extremes",
           [
             ["fillBar", fillBar.id],
             ["track", track.id],
@@ -1389,13 +1332,17 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .and(inside(track.id!, card.id!)),
         ),
         proveIf(
-          "Filename, status label, and track stay apart",
+          "Filename, status label, and track maintain clearance",
           [
             ["filename", filename.id],
             ["statusLabel", statusLabel.id],
             ["track", track.id],
           ],
-          () => apart(filename.id!, statusLabel.id!, track.id!),
+          () =>
+            gap(filename.id!, statusLabel.id!)
+              .ge(12)
+              .and(gap(filename.id!, track.id!).ge(8))
+              .and(gap(statusLabel.id!, track.id!).ge(8)),
         ),
         proveIf(
           "Filename and status label are legible on card",
@@ -1410,6 +1357,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               background: card.id!,
             }),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1421,14 +1372,14 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build an expandable FAQ accordion card in `scene.ts` (export one `scene`).",
       "- Canvas: `420×260`, duration: `2` seconds.",
-      "- Param: choice `open` (`closed`, `open`, transition `> 0`).",
+      "- Param: choice `open` (`closed`, `open`, transition `>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `panel`: rounded container whose height expands by at least `50px` when `open`.",
       '  - `header`: question text `"How does billing work?"` near the top-left of `panel`.',
       "  - `chevron`: indicator on the top-right of `panel` that rotates between `closed` and `open`.",
-      '  - `body`: answer text `"Billed monthly. Cancel anytime."` visible when `open` (hidden when `closed`).',
-      "- Design constraints: `panel` stays on stage; `header` and `chevron` stay inside `panel` and apart; when settled `open`, `body` is inside `panel`, apart from `header`, and legible on `panel`; `header` is always legible on `panel`.",
+      '  - `body`: answer text `"Billed monthly. Cancel anytime."` visible when `open` (clipped or hidden so it NEVER spills outside `panel` even mid-collapse/expand).',
+      "- Design constraints: `panel` stays on stage; `header` and `chevron` stay inside `panel` with at least `12px` clearance; `body` stays inside `panel` and apart from `header` whenever visible (including mid-transition); `header` is always legible on `panel`; `body` is legible on `panel` once settled `open`; text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1463,7 +1414,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         ) >= 45;
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 420, 260),
-        choiceCheck(ir, "open", ["closed", "open"], 0.05),
+        choiceCheck(ir, "open", ["closed", "open"], 0.25),
         panel.check,
         header.check,
         chevron.check,
@@ -1476,7 +1427,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(panel.id!),
         ),
         proveIf(
-          "Header and chevron stay inside panel and apart",
+          "Header and chevron stay inside panel with at least 12px separation",
           [
             ["panel", panel.id],
             ["header", header.id],
@@ -1485,23 +1436,16 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () =>
             inside(header.id!, panel.id!)
               .and(inside(chevron.id!, panel.id!))
-              .and(apart(header.id!, chevron.id!)),
+              .and(gap(header.id!, chevron.id!).ge(12)),
         ),
-        proveIfParam(
-          ir,
-          "When settled open, body is inside panel and apart from header",
-          ["open"],
+        proveIf(
+          "Body never spills outside panel or collides with header even mid-transition",
           [
             ["panel", panel.id],
             ["header", header.id],
             ["body", body.id],
           ],
-          () =>
-            settled("open")
-              .and(is("open", "open"))
-              .implies(
-                inside(body.id!, panel.id!).and(apart(header.id!, body.id!)),
-              ),
+          () => inside(body.id!, panel.id!).and(apart(header.id!, body.id!)),
         ),
         proveIf(
           "Header is legible on panel",
@@ -1524,6 +1468,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .and(is("open", "open"))
               .implies(legible({ layers: [body.id!], background: panel.id! })),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1535,7 +1483,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a 3-step onboarding card in `scene.ts` (export one `scene`).",
       "- Canvas: `380×260`, duration: `2` seconds.",
-      "- Param: choice `step` (`welcome`, `sync`, `ready`, transition `> 0`).",
+      "- Param: choice `step` (`welcome`, `sync`, `ready`, transition `>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `card`: centered rounded card.",
@@ -1543,7 +1491,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       '  - `copy`: `"Fast motion specs"`, `"Every device stays current"`, `"Ready to ship today"`.',
       "  - `dot0`, `dot1`, `dot2`: three progress dots in a row where the active dot highlights or widens.",
       '  - `nextBtn` and `nextLabel` (`"Next"` for `welcome`/`sync`, `"Get started"` for `ready`).',
-      "- Design constraints: `card` stays on stage; dots stay apart; `headline`, `copy`, `dot0`..`dot2`, and `nextBtn` stay inside `card` and apart; `nextLabel` fits `nextBtn` with 14px horizontal padding once settled; all text is legible.",
+      "- Design constraints: `card` stays on stage; all 3 dots stay inside `card` and at least `4px` apart even mid-transition as the active dot widens; `headline`, `copy`, dots, and `nextBtn` stay inside `card` with at least `6px` vertical separation; `nextLabel` stays inside `nextBtn` at all times and fits with `14px` horizontal padding once settled; all text is legible and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1569,7 +1517,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       );
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 380, 260),
-        choiceCheck(ir, "step", ["welcome", "sync", "ready"], 0.05),
+        choiceCheck(ir, "step", ["welcome", "sync", "ready"], 0.25),
         card.check,
         headline.check,
         copy.check,
@@ -1588,16 +1536,22 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(card.id!),
         ),
         proveIf(
-          "Indicator dots stay apart",
+          "Indicator dots stay inside card and at least 4px apart even mid-transition",
           [
+            ["card", card.id],
             ["dot0", dot0.id],
             ["dot1", dot1.id],
             ["dot2", dot2.id],
           ],
-          () => apart(dot0.id!, dot1.id!, dot2.id!),
+          () =>
+            inside(dot0.id!, card.id!)
+              .and(inside(dot1.id!, card.id!))
+              .and(inside(dot2.id!, card.id!))
+              .and(gap(dot0.id!, dot1.id!).ge(4))
+              .and(gap(dot1.id!, dot2.id!).ge(4)),
         ),
         proveIf(
-          "Headline, copy, dots, and button stay apart and inside card",
+          "Headline, copy, dots, and button stay inside card with 6px separation",
           [
             ["card", card.id],
             ["headline", headline.id],
@@ -1606,10 +1560,20 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ["nextBtn", nextBtn.id],
           ],
           () =>
-            apart(headline.id!, copy.id!, dot0.id!, nextBtn.id!)
-              .and(inside(headline.id!, card.id!))
+            inside(headline.id!, card.id!)
               .and(inside(copy.id!, card.id!))
-              .and(inside(nextBtn.id!, card.id!)),
+              .and(inside(nextBtn.id!, card.id!))
+              .and(gap(headline.id!, copy.id!).ge(6))
+              .and(gap(copy.id!, dot0.id!).ge(6))
+              .and(gap(dot0.id!, nextBtn.id!).ge(6)),
+        ),
+        proveIf(
+          "Next button label never spills outside button even mid-transition",
+          [
+            ["nextLabel", nextLabel.id],
+            ["nextBtn", nextBtn.id],
+          ],
+          () => inside(nextLabel.id!, nextBtn.id!),
         ),
         proveIfParam(
           ir,
@@ -1644,6 +1608,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               }),
             ),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1653,16 +1621,16 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     title: "Monthly/Yearly Pricing Card",
     category: "pricing-ui",
     brief: [
-      "Build a billing-period pricing card with a savings badge in `scene.ts` (export one `scene`).",
+      "Build a billing-period pricing card with a spring-animated savings badge in `scene.ts` (export one `scene`).",
       "- Canvas: `380×240`, duration: `2` seconds.",
-      "- Param: choice `billing` (`monthly`, `yearly`, transition `> 0`).",
+      "- Param: choice `billing` (`monthly`, `yearly`, transition `>= 0.25s`, using an overshooting spring ease like `easing.back` or overshoot `cubic`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `card`: centered rounded card.",
       '  - `planName`: `"Pro Plan"`.',
       '  - `price`: `"$19 / mo"` (`monthly`) and `"$15 / mo"` (`yearly`).',
       '  - `badge` and `badgeLabel` (`"Save 20%"`): savings chip visible/shown when `yearly` and hidden when `monthly`.',
-      "- Design constraints: `card` stays on stage; `planName` and `price` stay inside `card` and apart; `badge` never overlaps `planName` or `price` even mid-transition; when settled `yearly`, `badge` is inside `card`, `badgeLabel` fits `badge` with 8px horizontal padding and is legible on `badge`; `planName` and `price` are legible on `card`.",
+      "- Design constraints: `card` stays on stage; `planName`, `price`, and `badge` stay strictly inside `card` whenever shown (even at peak spring overshoot or rapid double-toggle) and keep at least `8px` separation from each other; when settled `yearly`, `badgeLabel` fits `badge` with `8px` horizontal padding and is legible on `badge`; `planName` and `price` are legible on `card`; all text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1696,7 +1664,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         yF.opacity(badge.id) > 0.9;
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 380, 240),
-        choiceCheck(ir, "billing", ["monthly", "yearly"], 0.05),
+        choiceCheck(ir, "billing", ["monthly", "yearly"], 0.25),
+        overshootEaseCheck(ir, "billing"),
         card.check,
         planName.check,
         price.check,
@@ -1716,32 +1685,36 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(card.id!),
         ),
         proveIf(
-          "Plan name and price stay inside card and apart",
+          "Plan name, price, and badge stay inside card even at peak overshoot",
           [
             ["card", card.id],
             ["planName", planName.id],
             ["price", price.id],
+            ["badge", badge.id],
           ],
           () =>
             inside(planName.id!, card.id!)
               .and(inside(price.id!, card.id!))
-              .and(apart(planName.id!, price.id!)),
+              .and(inside(badge.id!, card.id!)),
         ),
         proveIf(
-          "Savings badge never overlaps plan name or price",
+          "Plan name, price, and savings badge keep at least 8px clearance even mid-spring",
           [
             ["badge", badge.id],
             ["planName", planName.id],
             ["price", price.id],
           ],
-          () => apart(badge.id!, planName.id!).and(apart(badge.id!, price.id!)),
+          () =>
+            gap(planName.id!, price.id!)
+              .ge(8)
+              .and(gap(badge.id!, planName.id!).ge(8))
+              .and(gap(badge.id!, price.id!).ge(8)),
         ),
         proveIfParam(
           ir,
-          "When yearly, badge stays inside card and label fits with 8px padding",
+          "When yearly, badge label fits with 8px padding and is legible",
           ["billing"],
           [
-            ["card", card.id],
             ["badge", badge.id],
             ["badgeLabel", badgeLabel.id],
           ],
@@ -1749,8 +1722,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             settled("billing")
               .and(is("billing", "yearly"))
               .implies(
-                inside(badge.id!, card.id!).and(
-                  fits(badgeLabel.id!, badge.id!, { padding: [8, 0] }),
+                fits(badgeLabel.id!, badge.id!, { padding: [8, 0] }).and(
+                  legible({ layers: [badgeLabel.id!], background: badge.id! }),
                 ),
               ),
         ),
@@ -1767,21 +1740,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               background: card.id!,
             }),
         ),
-        proveIfParam(
-          ir,
-          "Badge label is legible on badge when settled yearly",
-          ["billing"],
-          [
-            ["badgeLabel", badgeLabel.id],
-            ["badge", badge.id],
-          ],
-          () =>
-            settled("billing")
-              .and(is("billing", "yearly"))
-              .implies(
-                legible({ layers: [badgeLabel.id!], background: badge.id! }),
-              ),
-        ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1792,16 +1754,16 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     category: "looping-widget",
     brief: [
       "Build a now-playing equalizer card in `scene.ts` (export one `scene`).",
-      "- Canvas: `380×160`, duration: `2` seconds.",
-      "- Param: choice `playing` (`paused`, `playing`, transition `> 0`).",
-      "- Clock: at least one `loop` clock animating 4 equalizer bars continuously when `playing`.",
+      "- Canvas: `380×160`, duration: `6` seconds.",
+      "- Param: choice `playing` (`paused`, `playing`, transition `>= 0.2s`).",
+      "- Clocks: at least two `loop` clocks with distinct periods animating 4 equalizer bars continuously when `playing` (so bars drift naturally out of phase over the 6s duration).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `card`: centered rounded card.",
       "  - `meter`: container box on the left side of `card` holding `bar0`, `bar1`, `bar2`, `bar3`.",
       '  - `trackTitle`: `"Midnight Signal"` to the right of `meter`.',
       '  - `artist`: `"Neon Drift"` below `trackTitle`.',
-      "- Design constraints: `card` stays on stage; all 4 bars stay inside `meter` and apart from each other at all times; `meter`, `trackTitle`, and `artist` stay inside `card` and apart; text is legible on `card`.",
+      "- Design constraints: `card` stays on stage; all 4 bars stay strictly inside `meter` and at least `2px` apart across the full 6s loop drift and `playing <-> paused` transitions; `meter`, `trackTitle`, and `artist` stay inside `card` (`>= 10px` between `meter` and text, `>= 4px` between title and artist); text is legible on `card` and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1813,7 +1775,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       const bar3 = layerCheck(ir, "bar3");
       const trackTitle = layerCheck(ir, "trackTitle", "text");
       const artist = layerCheck(ir, "artist", "text");
-      const heights = [0, 0.25, 0.5, 0.75, 1.0].map((time) => {
+      const heights = [0, 0.25, 0.5, 0.75, 1.0, 2.5, 4.0].map((time) => {
         const frame = safeFrame(scene, {
           time,
           params: { playing: "playing" },
@@ -1824,8 +1786,9 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       const animates = distinctValues(heights, 4);
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 380, 160),
-        choiceCheck(ir, "playing", ["paused", "playing"], 0.05),
-        loopCheck(ir),
+        durationCheck(ir, 6),
+        choiceCheck(ir, "playing", ["paused", "playing"], 0.2),
+        loopCheck(ir, 2),
         card.check,
         meter.check,
         bar0.check,
@@ -1844,7 +1807,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(card.id!),
         ),
         proveIf(
-          "All 4 bars stay apart and inside meter",
+          "All 4 bars stay inside meter with at least 2px gap across full 6s loop drift",
           [
             ["meter", meter.id],
             ["bar0", bar0.id],
@@ -1853,14 +1816,16 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ["bar3", bar3.id],
           ],
           () =>
-            apart(bar0.id!, bar1.id!, bar2.id!, bar3.id!)
-              .and(inside(bar0.id!, meter.id!))
+            inside(bar0.id!, meter.id!)
               .and(inside(bar1.id!, meter.id!))
               .and(inside(bar2.id!, meter.id!))
-              .and(inside(bar3.id!, meter.id!)),
+              .and(inside(bar3.id!, meter.id!))
+              .and(gap(bar0.id!, bar1.id!).ge(2))
+              .and(gap(bar1.id!, bar2.id!).ge(2))
+              .and(gap(bar2.id!, bar3.id!).ge(2)),
         ),
         proveIf(
-          "Meter, track title, and artist stay inside card and apart",
+          "Meter, track title, and artist stay inside card with clean spacing",
           [
             ["card", card.id],
             ["meter", meter.id],
@@ -1871,7 +1836,9 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             inside(meter.id!, card.id!)
               .and(inside(trackTitle.id!, card.id!))
               .and(inside(artist.id!, card.id!))
-              .and(apart(meter.id!, trackTitle.id!, artist.id!)),
+              .and(gap(meter.id!, trackTitle.id!).ge(10))
+              .and(gap(meter.id!, artist.id!).ge(10))
+              .and(gap(trackTitle.id!, artist.id!).ge(4)),
         ),
         proveIf(
           "Track title and artist are legible on card",
@@ -1886,6 +1853,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               background: card.id!,
             }),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -1896,8 +1867,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     category: "looping-widget",
     brief: [
       "Build a live status badge with a pulsing indicator in `scene.ts` (export one `scene`).",
-      "- Canvas: `300×120`, duration: `2` seconds.",
-      "- Param: choice `status` (`online`, `busy`, `offline`, transition `> 0`).",
+      "- Canvas: `300×120`, duration: `4` seconds.",
+      "- Param: choice `status` (`online`, `busy`, `offline`, transition `>= 0.25s`).",
       "- Clock: a `loop` clock animating a pulsing ring around the status dot while `online`.",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
@@ -1905,7 +1876,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       "  - `dot`: status indicator circle inside the left side of `pill` (changes color per status).",
       "  - `pulse`: expanding/fading halo ring around `dot` (active when `online`, hidden when `offline`).",
       '  - `label`: status text (`"Online"`, `"In a meeting"`, `"Offline"`) to the right of `dot`.',
-      "- Design constraints: `pill` and `pulse` stay on stage; `dot` stays inside `pill` and apart from `label`; `label` stays inside `pill` once settled and is legible on `pill`; text is at least 12px.",
+      '- Design constraints: `pill` and `pulse` stay on stage; `dot` stays inside `pill`; `label` stays strictly inside `pill` and at least `6px` clear of `dot` at EVERY instant—even mid-transition when switching between `"Online"` and `"In a meeting"`; `label` is legible on `pill` at all times; text is at least `12px`.',
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -1940,7 +1911,8 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           JSON.stringify(busyF.layer(dot.id).fill);
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 300, 120),
-        choiceCheck(ir, "status", ["online", "busy", "offline"], 0.05),
+        durationCheck(ir, 4),
+        choiceCheck(ir, "status", ["online", "busy", "offline"], 0.25),
         loopCheck(ir),
         pill.check,
         dot.check,
@@ -1962,26 +1934,24 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => onStage(pill.id!).and(onStage(pulse.id!)),
         ),
         proveIf(
-          "Dot stays inside pill and apart from label",
+          "Dot stays inside pill and keeps at least 6px gap from label at all times",
           [
             ["dot", dot.id],
             ["pill", pill.id],
             ["label", label.id],
           ],
-          () => inside(dot.id!, pill.id!).and(apart(dot.id!, label.id!)),
+          () => inside(dot.id!, pill.id!).and(gap(dot.id!, label.id!).ge(6)),
         ),
-        proveIfParam(
-          ir,
-          "Label fits inside pill once settled",
-          ["status"],
+        proveIf(
+          "Label stays strictly inside pill even mid-transition",
           [
             ["label", label.id],
             ["pill", pill.id],
           ],
-          () => settled("status").implies(inside(label.id!, pill.id!)),
+          () => inside(label.id!, pill.id!),
         ),
         proveIf(
-          "Label is legible on pill",
+          "Label is legible on pill at all times",
           [
             ["label", label.id],
             ["pill", pill.id],
@@ -2003,13 +1973,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a 5-star rating selector card in `scene.ts` (export one `scene`).",
       "- Canvas: `380×180`, duration: `2` seconds.",
-      "- Param: choice `rating` (`1`, `2`, `3`, `4`, `5`, transition `> 0`).",
+      "- Param: choice `rating` (`1`, `2`, `3`, `4`, `5`, transition `>= 0.2s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `card`: centered rounded card.",
       "  - `star1`, `star2`, `star3`, `star4`, `star5`: five horizontal star shapes (paths, ellipses, or rects) that highlight up to the selected `rating`.",
       '  - `caption`: feedback text below the stars (`"Poor"`, `"Fair"`, `"Good"`, `"Great"`, `"Amazing"`).',
-      "- Design constraints: `card` stays on stage; all 5 stars stay inside `card` and apart from each other; `caption` stays inside `card`, apart from all stars, and legible on `card`.",
+      "- Design constraints: `card` stays on stage; all 5 stars stay inside `card` and at least `6px` apart at all times (even if active stars scale up mid-transition); `caption` stays inside `card`, at least `8px` clear of the stars, and legible on `card`; text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -2050,7 +2020,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           JSON.stringify(r5.layer(star5.id).fill);
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 380, 180),
-        choiceCheck(ir, "rating", ["1", "2", "3", "4", "5"], 0.05),
+        choiceCheck(ir, "rating", ["1", "2", "3", "4", "5"], 0.2),
         card.check,
         star1.check,
         star2.check,
@@ -2072,7 +2042,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(card.id!),
         ),
         proveIf(
-          "All 5 stars stay apart and inside card",
+          "All 5 stars stay inside card with at least 6px spacing",
           [
             ["card", card.id],
             ["star1", star1.id],
@@ -2082,12 +2052,18 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ["star5", star5.id],
           ],
           () =>
-            apart(star1.id!, star2.id!, star3.id!, star4.id!, star5.id!)
-              .and(inside(star1.id!, card.id!))
-              .and(inside(star5.id!, card.id!)),
+            inside(star1.id!, card.id!)
+              .and(inside(star2.id!, card.id!))
+              .and(inside(star3.id!, card.id!))
+              .and(inside(star4.id!, card.id!))
+              .and(inside(star5.id!, card.id!))
+              .and(gap(star1.id!, star2.id!).ge(6))
+              .and(gap(star2.id!, star3.id!).ge(6))
+              .and(gap(star3.id!, star4.id!).ge(6))
+              .and(gap(star4.id!, star5.id!).ge(6)),
         ),
         proveIf(
-          "Caption stays inside card and apart from stars",
+          "Caption stays inside card and at least 8px clear of stars",
           [
             ["card", card.id],
             ["caption", caption.id],
@@ -2097,9 +2073,9 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           ],
           () =>
             inside(caption.id!, card.id!)
-              .and(apart(caption.id!, star1.id!))
-              .and(apart(caption.id!, star3.id!))
-              .and(apart(caption.id!, star5.id!)),
+              .and(gap(caption.id!, star1.id!).ge(8))
+              .and(gap(caption.id!, star3.id!).ge(8))
+              .and(gap(caption.id!, star5.id!).ge(8)),
         ),
         proveIf(
           "Caption is legible on card",
@@ -2109,6 +2085,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           ],
           () => legible({ layers: [caption.id!], background: card.id! }),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -2128,7 +2108,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       '  - `title`: `"Delete project?"`.',
       '  - `body`: `"This action cannot be undone."`.',
       '  - `cancelBtn` with `cancelLabel` (`"Cancel"`) and `confirmBtn` with `confirmLabel` (`"Delete"`), side by side at the bottom of `dialog`.',
-      "- Design constraints: `dialog` stays on stage at all times and moves at `<= 1200 px/s`; `title`, `body`, `cancelBtn`, and `confirmBtn` stay inside `dialog` and never overlap; button labels fit with 12px horizontal padding; all text is WCAG AA legible.",
+      "- Design constraints: `dialog` stays on stage at all times and moves at `<= 1200 px/s`; `title`, `body`, `cancelBtn`, and `confirmBtn` stay inside `dialog` with clean spacing (`>= 8px` title-to-body, `>= 12px` body-to-buttons, `>= 10px` between buttons); button labels stay inside their buttons with `12px` horizontal padding; all text stays WCAG AA legible throughout the entire entrance (do not fade text opacity independently of its surface); text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -2170,7 +2150,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => speedLimit(dialog.id!, { max: 1200 }),
         ),
         proveIf(
-          "Title, body, and buttons stay inside dialog and apart",
+          "Title, body, and buttons stay inside dialog with clean spacing",
           [
             ["dialog", dialog.id],
             ["title", title.id],
@@ -2183,10 +2163,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .and(inside(body.id!, dialog.id!))
               .and(inside(cancelBtn.id!, dialog.id!))
               .and(inside(confirmBtn.id!, dialog.id!))
-              .and(apart(title.id!, body.id!, cancelBtn.id!, confirmBtn.id!)),
+              .and(gap(title.id!, body.id!).ge(8))
+              .and(gap(body.id!, cancelBtn.id!).ge(12))
+              .and(gap(body.id!, confirmBtn.id!).ge(12))
+              .and(gap(cancelBtn.id!, confirmBtn.id!).ge(10)),
         ),
         proveIf(
-          "Button labels fit with 12px horizontal padding",
+          "Button labels stay inside and fit with 12px horizontal padding",
           [
             ["cancelLabel", cancelLabel.id],
             ["cancelBtn", cancelBtn.id],
@@ -2194,12 +2177,15 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             ["confirmBtn", confirmBtn.id],
           ],
           () =>
-            fits(cancelLabel.id!, cancelBtn.id!, { padding: [12, 0] }).and(
-              fits(confirmLabel.id!, confirmBtn.id!, { padding: [12, 0] }),
-            ),
+            inside(cancelLabel.id!, cancelBtn.id!)
+              .and(inside(confirmLabel.id!, confirmBtn.id!))
+              .and(fits(cancelLabel.id!, cancelBtn.id!, { padding: [12, 0] }))
+              .and(
+                fits(confirmLabel.id!, confirmBtn.id!, { padding: [12, 0] }),
+              ),
         ),
         proveIf(
-          "All modal text is legible",
+          "All modal text is legible throughout the entrance",
           [
             ["title", title.id],
             ["body", body.id],
@@ -2227,6 +2213,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
                 }),
               ),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -2238,13 +2228,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a floating action button (FAB) speed dial menu in `scene.ts` (export one `scene`).",
       "- Canvas: `280×320`, duration: `2` seconds.",
-      "- Param: choice `expanded` (`closed`, `open`, transition `> 0`).",
+      "- Param: choice `expanded` (`closed`, `open`, transition `>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `fab`: primary circular action button (`>= 48×48`) near the bottom-right.",
       "  - `plus`: icon inside `fab` that rotates (e.g. `0°` -> `45°`) when `expanded`.",
       '  - `action1` with `action1Label` (`"New note"`) and `action2` with `action2Label` (`"Upload file"`): two action pills that fan out upward above `fab` when `open` and hide when `closed`.',
-      "- Design constraints: `fab` stays on stage and `>= 48×48`; when settled `open`, `action1` and `action2` stay on stage, `fab`/`action1`/`action2` are all apart, both action labels fit their pills with 12px horizontal padding, and both labels are legible.",
+      "- Design constraints: `fab` stays on stage and `>= 48×48`; `plus` stays strictly inside `fab` at all angles of rotation; whenever visible, `action1` and `action2` stay on stage with their labels inside them; when settled `open`, `fab`/`action1`/`action2` keep at least `8px` vertical clearance, labels fit with `12px` horizontal padding and are legible; text is at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -2281,7 +2271,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           (boxCenterY(oF.bounds(fab.id)) ?? 0);
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 280, 320),
-        choiceCheck(ir, "expanded", ["closed", "open"], 0.05),
+        choiceCheck(ir, "expanded", ["closed", "open"], 0.25),
         fab.check,
         plus.check,
         action1.check,
@@ -2300,9 +2290,31 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               width(fab.id!).ge(48).and(height(fab.id!).ge(48)),
             ),
         ),
+        proveIf(
+          "Plus icon stays inside FAB throughout rotation",
+          [
+            ["plus", plus.id],
+            ["fab", fab.id],
+          ],
+          () => inside(plus.id!, fab.id!),
+        ),
+        proveIf(
+          "Visible actions stay on stage with labels inside pills even mid-transition",
+          [
+            ["action1", action1.id],
+            ["action1Label", action1Label.id],
+            ["action2", action2.id],
+            ["action2Label", action2Label.id],
+          ],
+          () =>
+            onStage(action1.id!)
+              .and(onStage(action2.id!))
+              .and(inside(action1Label.id!, action1.id!))
+              .and(inside(action2Label.id!, action2.id!)),
+        ),
         proveIfParam(
           ir,
-          "When settled open, actions are on stage and apart from FAB and each other",
+          "When settled open, actions keep at least 8px clearance from FAB and each other",
           ["expanded"],
           [
             ["fab", fab.id],
@@ -2313,14 +2325,14 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             settled("expanded")
               .and(is("expanded", "open"))
               .implies(
-                onStage(action1.id!)
-                  .and(onStage(action2.id!))
-                  .and(apart(fab.id!, action1.id!, action2.id!)),
+                apart(fab.id!, action1.id!, action2.id!)
+                  .and(gap(fab.id!, action1.id!).ge(8))
+                  .and(gap(action1.id!, action2.id!).ge(8)),
               ),
         ),
         proveIfParam(
           ir,
-          "When settled open, action labels fit with 12px padding",
+          "When settled open, action labels fit with 12px padding and are legible",
           ["expanded"],
           [
             ["action1", action1.id],
@@ -2332,36 +2344,28 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
             settled("expanded")
               .and(is("expanded", "open"))
               .implies(
-                fits(action1Label.id!, action1.id!, { padding: [12, 0] }).and(
-                  fits(action2Label.id!, action2.id!, { padding: [12, 0] }),
-                ),
+                fits(action1Label.id!, action1.id!, { padding: [12, 0] })
+                  .and(
+                    fits(action2Label.id!, action2.id!, { padding: [12, 0] }),
+                  )
+                  .and(
+                    legible({
+                      layers: [action1Label.id!],
+                      background: action1.id!,
+                    }),
+                  )
+                  .and(
+                    legible({
+                      layers: [action2Label.id!],
+                      background: action2.id!,
+                    }),
+                  ),
               ),
         ),
-        proveIfParam(
-          ir,
-          "When settled open, action labels are legible",
-          ["expanded"],
-          [
-            ["action1", action1.id],
-            ["action1Label", action1Label.id],
-            ["action2", action2.id],
-            ["action2Label", action2Label.id],
-          ],
-          () =>
-            settled("expanded")
-              .and(is("expanded", "open"))
-              .implies(
-                legible({
-                  layers: [action1Label.id!],
-                  background: action1.id!,
-                }).and(
-                  legible({
-                    layers: [action2Label.id!],
-                    background: action2.id!,
-                  }),
-                ),
-              ),
-        ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -2373,14 +2377,14 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a 3-step horizontal checkout stepper in `scene.ts` (export one `scene`).",
       "- Canvas: `440×160`, duration: `2` seconds.",
-      "- Param: choice `stage` (`cart`, `shipping`, `payment`, transition `> 0`).",
+      "- Param: choice `stage` (`cart`, `shipping`, `payment`, transition `>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `rail`: horizontal connector line spanning behind the step nodes.",
       "  - `progressLine`: active progress bar filling `rail` from step 1 (`cart`) to step 2 (`shipping`) to step 3 (`payment`).",
-      "  - `node1`, `node2`, `node3`: three circular step indicators spaced evenly along `rail`.",
-      '  - `label1` (`"Cart"`), `label2` (`"Shipping"`), `label3` (`"Payment"`): step captions centered below each node.',
-      "- Design constraints: all nodes and labels stay on stage; `progressLine` stays inside `rail`; all 3 nodes stay apart; all 3 labels stay apart from each other and from the nodes; all 3 labels are legible on `backdrop`.",
+      "  - `node1`, `node2`, `node3`: three circular step indicators spaced evenly along `rail` (`>= 40px` apart).",
+      '  - `label1` (`"Cart"`), `label2` (`"Shipping"`), `label3` (`"Payment"`): step captions centered at least `6px` below each node.',
+      "- Design constraints: all nodes and labels stay on stage; `progressLine` stays strictly inside `rail` across every transition (including rapid switching `cart -> payment -> cart`); nodes keep at least `40px` clearance, labels keep at least `6px` clearance below nodes and never overlap each other; all labels are legible on `backdrop` and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -2411,7 +2415,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
         widths[2] > widths[1] + 30;
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 440, 160),
-        choiceCheck(ir, "stage", ["cart", "shipping", "payment"], 0.05),
+        choiceCheck(ir, "stage", ["cart", "shipping", "payment"], 0.25),
         backdrop.check,
         rail.check,
         progressLine.check,
@@ -2428,21 +2432,25 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
       ];
       const proveChecks: ReadonlyArray<PlannedProveCheck> = [
         proveIf(
-          "Nodes and labels stay on stage",
+          "All nodes and labels stay on stage",
           [
             ["node1", node1.id],
+            ["node2", node2.id],
             ["node3", node3.id],
             ["label1", label1.id],
+            ["label2", label2.id],
             ["label3", label3.id],
           ],
           () =>
             onStage(node1.id!)
+              .and(onStage(node2.id!))
               .and(onStage(node3.id!))
               .and(onStage(label1.id!))
+              .and(onStage(label2.id!))
               .and(onStage(label3.id!)),
         ),
         proveIf(
-          "Progress line stays inside rail",
+          "Progress line stays strictly inside rail at all times",
           [
             ["progressLine", progressLine.id],
             ["rail", rail.id],
@@ -2450,7 +2458,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () => inside(progressLine.id!, rail.id!),
         ),
         proveIf(
-          "Step nodes and captions never overlap",
+          "Nodes keep 40px spacing and labels keep 6px clearance below nodes",
           [
             ["node1", node1.id],
             ["node2", node2.id],
@@ -2467,7 +2475,12 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               label1.id!,
               label2.id!,
               label3.id!,
-            ),
+            )
+              .and(gap(node1.id!, node2.id!).ge(40))
+              .and(gap(node2.id!, node3.id!).ge(40))
+              .and(gap(node1.id!, label1.id!).ge(6))
+              .and(gap(node2.id!, label2.id!).ge(6))
+              .and(gap(node3.id!, label3.id!).ge(6)),
         ),
         proveIf(
           "Step labels are legible on backdrop",
@@ -2483,6 +2496,10 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               background: backdrop.id!,
             }),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
@@ -2494,14 +2511,14 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a top announcement banner that slides in cleanly over page content in `scene.ts` (export one `scene`).",
       "- Canvas: `460×220`, duration: `2` seconds.",
-      "- Param: choice `banner` (`hidden`, `shown`, transition `> 0`).",
+      "- Param: choice `banner` (`hidden`, `shown`, transition `>= 0.25s`).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `bar`: top announcement strip sliding in from above when `shown`.",
       '  - `message`: `"Scheduled maintenance Sunday 02:00 UTC"` on the left of `bar`.',
       '  - `actionBtn` and `actionLabel` (`"Details"`): compact pill button on the right of `bar`.',
-      "  - `pageCard`: main content card below the banner area that shifts down slightly when `banner` is `shown` so `bar` never covers it.",
-      "- Design constraints: `pageCard` stays on stage; `bar` and `pageCard` NEVER overlap even mid-transition; `message` and `actionBtn` stay inside `bar` and apart; `actionLabel` fits `actionBtn` with 10px horizontal padding; all text is legible.",
+      "  - `pageCard`: main content card below the banner area that shifts down when `banner` is `shown` so `bar` never crowds it.",
+      "- Design constraints: `pageCard` stays on stage at all times; `bar` and `pageCard` keep at least `6px` separation at EVERY instant (including mid-transition and interrupted toggles); `message` and `actionBtn` stay inside `bar` with at least `10px` clearance; `actionLabel` stays inside `actionBtn` with `10px` horizontal padding; all text is legible and at least `12px`.",
     ].join("\n"),
     grade(scene) {
       const { ir } = scene;
@@ -2536,7 +2553,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           10;
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 460, 220),
-        choiceCheck(ir, "banner", ["hidden", "shown"], 0.05),
+        choiceCheck(ir, "banner", ["hidden", "shown"], 0.25),
         bar.check,
         message.check,
         actionBtn.check,
@@ -2553,12 +2570,13 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           onStage(pageCard.id!),
         ),
         proveIf(
-          "Banner and page card never overlap even mid-transition",
+          "Banner and page card keep at least 6px separation even mid-transition",
           [
             ["bar", bar.id],
             ["pageCard", pageCard.id],
           ],
-          () => apart(bar.id!, pageCard.id!),
+          () =>
+            apart(bar.id!, pageCard.id!).and(gap(bar.id!, pageCard.id!).ge(6)),
         ),
         proveIfParam(
           ir,
@@ -2571,7 +2589,7 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               .implies(onStage(bar.id!)),
         ),
         proveIf(
-          "Message and action button stay inside bar and apart",
+          "Message and action button stay inside bar with 10px separation",
           [
             ["bar", bar.id],
             ["message", message.id],
@@ -2580,15 +2598,18 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
           () =>
             inside(message.id!, bar.id!)
               .and(inside(actionBtn.id!, bar.id!))
-              .and(apart(message.id!, actionBtn.id!)),
+              .and(gap(message.id!, actionBtn.id!).ge(10)),
         ),
         proveIf(
-          "Action label fits action button with 10px padding",
+          "Action label stays inside and fits with 10px padding",
           [
             ["actionLabel", actionLabel.id],
             ["actionBtn", actionBtn.id],
           ],
-          () => fits(actionLabel.id!, actionBtn.id!, { padding: [10, 0] }),
+          () =>
+            inside(actionLabel.id!, actionBtn.id!).and(
+              fits(actionLabel.id!, actionBtn.id!, { padding: [10, 0] }),
+            ),
         ),
         proveIf(
           "Banner message and action label are legible",
@@ -2606,11 +2627,17 @@ export const tasks: ReadonlyArray<BenchmarkTask> = [
               }),
             ),
         ),
+        {
+          kind: "check",
+          check: check("Text is at least 12px", readableSize({ min: 12 })),
+        },
       ];
       return { shapeChecks, proveChecks };
     },
   },
 ];
+
+export const tasks: ReadonlyArray<BenchmarkTask> = authorTasks;
 
 export const taskById = (id: string): BenchmarkTask | undefined =>
   tasks.find((task) => task.id === id);
