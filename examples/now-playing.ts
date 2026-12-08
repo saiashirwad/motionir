@@ -239,7 +239,8 @@ export const nowPlaying = scene({ size: [360, 456], duration: 6 }, (s) => {
         const { rail, knob } = slider(b, SCRUB_WIDTH, position, 1, accent);
         const elapsed = b.text("elapsed", {
           content: keyframes(position, ...timeSteps(clockLabel)),
-          offset: [-SCRUB_WIDTH / 2 + 13, 19],
+          offset: [-SCRUB_WIDTH / 2, 19],
+          anchor: "start",
           fontSize: 12,
           weight: 500,
           fill: MUTED,
@@ -249,7 +250,8 @@ export const nowPlaying = scene({ size: [360, 456], duration: 6 }, (s) => {
             position,
             ...timeSteps((t) => `-${clockLabel(TRACK_SECONDS - t)}`),
           ),
-          offset: [SCRUB_WIDTH / 2 - 15, 19],
+          offset: [SCRUB_WIDTH / 2, 19],
+          anchor: "end",
           fontSize: 12,
           weight: 500,
           fill: MUTED,
