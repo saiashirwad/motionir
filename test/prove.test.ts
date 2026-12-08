@@ -28,7 +28,7 @@ import {
   type Predicate,
 } from "motionir/expr";
 import { check, prove, summarize, type Outcome } from "motionir/prove";
-import { intervals } from "motionir/query";
+import { at, intervals } from "motionir/query";
 import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
 
@@ -578,17 +578,19 @@ describe("transitions", () => {
     passes(target, apart(target.refs.a, target.refs.b));
   });
 
-  test("an overshooting choice that may be interrupted again and again is undecided, not proved", () => {
-    const springy = scene({ size: [400, 200], duration: 1 }, (s) => {
-      const side = s.choice("side", ["left", "right"], {
-        transition: 0.5,
-        ease: cubic(0.3, 1.5, 0.6, 1),
-      });
-      s.rect("dot", {
-        size: [10, 10],
-        offset: side.match({ left: [100, 100], right: [300, 100] }),
-      });
+  const springy = scene({ size: [400, 200], duration: 1 }, (s) => {
+    const side = s.choice("side", ["left", "right"], {
+      transition: 0.5,
+      ease: cubic(0.3, 1.5, 0.6, 1),
     });
+    s.rect("dot", {
+      size: [10, 10],
+      offset: side.match({ left: [100, 100], right: [300, 100] }),
+    });
+    s.rect("pin", { size: [10, 10], offset: [200, 100] });
+  });
+
+  test("an overshooting choice that may be interrupted again and again is undecided, not proved", () => {
     const report = run(springy, onStage("dot"));
     expect(report).toMatchObject({ ok: false, proved: false, unknown: 1 });
     const [outcome] = report.outcomes;
@@ -598,6 +600,40 @@ describe("transitions", () => {
     });
     if (outcome?.status === "unknown" && outcome.reason.limit === "overlap")
       expect(outcome.reason.replayed).toBeGreaterThan(0);
+  });
+
+  test("one undecided obligation leaves its check unknown, a later failure still fails", () => {
+    for (const holds of [
+      and(onStage("dot"), onStage("pin")),
+      and(onStage("pin"), onStage("dot")),
+    ])
+      expect(run(springy, holds).outcomes[0]!.status).toBe("unknown");
+    const found = failure(springy, and(onStage("dot"), apart("dot", "pin")));
+    expect(
+      at(springy, found.counterexample.trace).holds(found.check.holds),
+    ).toBe(false);
+  });
+
+  test("summarize lets only warnings through and counts each status", () => {
+    const checks = [
+      check("pinned", onStage("pin")),
+      check("dot", onStage("dot"), { severity: "warning" }),
+      check("apart", apart("dot", "pin"), { severity: "warning" }),
+    ];
+    expect(summarize(prove(springy, checks).outcomes)).toEqual({
+      ok: true,
+      proved: false,
+      pass: 1,
+      fail: 1,
+      unknown: 1,
+    });
+    expect(
+      prove(springy, [...checks, check("strict", onStage("dot"))]),
+    ).toMatchObject({
+      ok: false,
+      proved: false,
+      unknown: 2,
+    });
   });
 });
 
@@ -788,6 +824,22 @@ describe("performance", () => {
     for (const outcome of prove(big, bigChecks).outcomes) {
       expect(outcome.check.source?.file).toEndWith("test/prove.test.ts");
       expect(outcome.check.source?.line).toBeGreaterThan(0);
+    }
+  });
+
+  test("a check stopped at any point of its proof is unknown, never proved", () => {
+    const target = crossing(200);
+    let polls = 0;
+    const holds = check("apart", apart("a", "b"));
+    expect(
+      prove(target, [holds], { stop: () => (polls++, false) }).proved,
+    ).toBe(true);
+    const total = polls;
+    for (let limit = 0; limit < total; limit++) {
+      polls = 0;
+      expect(
+        prove(target, [holds], { stop: () => polls++ >= limit }).outcomes[0],
+      ).toMatchObject({ status: "unknown", reason: { limit: "stopped" } });
     }
   });
 

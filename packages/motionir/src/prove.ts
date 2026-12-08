@@ -223,7 +223,6 @@ function discharge(
     limit: "stopped" | "regions" | "cells",
     message: string,
   ): Found => ({ status: "unknown", message, reason: { limit, regions } });
-  let bounded = false;
   for (let item = next(); item !== undefined; item = next()) {
     const { region, spans } = item;
     if (stop()) return undecided("stopped", `stopped after ${regions} regions`);
@@ -261,6 +260,7 @@ function discharge(
       open.push(...fails);
     }
     if (open.length === 0) continue;
+    if (stop()) return undecided("stopped", `stopped after ${regions} regions`);
     for (const { from, to } of open
       .toSorted((a, b) => b.to - b.from - (a.to - a.from))
       .slice(0, 2)) {
@@ -279,7 +279,6 @@ function discharge(
           }
         }
       }
-      bounded = true;
       continue;
     }
     const sorted = open.toSorted((a, b) => a.from - b.from);
@@ -289,7 +288,7 @@ function discharge(
       levels[level]!.push({ region: child, spans: sorted });
     }
   }
-  return bounded
+  return terminals > 0
     ? {
         status: "unknown",
         message: `undecided past ${overlap} overlapping transitions of one param; ${replayed} concrete traces held`,
