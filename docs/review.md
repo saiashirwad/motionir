@@ -174,6 +174,30 @@ Each scenario is something a screenshot of the settled states, or a unit test at
 
 Rule packs follow directly: an accessibility pack (`legible`, `touchTarget`, `readableSize`, `flashLimit`), a layout pack (`fits`, `apart`, `onStage`, `unobscured`), and a motion pack (`speedLimit`, `settled` duration bounds). Each should be one import and one line per scene.
 
+## The bug examples
+
+Three components in `examples/bug-*.ts`, each with three failing checks labelled `BUG:` beside checks that pass. Every counterexample is a trace the workbench replays: open the example, select the failing proof.
+
+| Example               | Bug                                                      | Counterexample                                                              | Why review and screenshots miss it                                                                                                                                                                                           |
+| --------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bug-theme-fade`      | Title contrast drops to 2.75 while the theme cross-fades | Choose `dark` at 1.61 s; fails from 1.71 to 1.82 s                          | Both themes pass at rest. The dip lasts about 110 ms and exists only because text and surface interpolate together                                                                                                           |
+|                       | Accent ring pokes out of its tray                        | Choose `violet` at 1.55 s, then `blue` at 1.80 s; fails from 2.01 to 2.04 s | A single spring overshoots 8.6 px and the tray allows 9.2 px, so every direct change passes. Only a second tap near the peak of the first carries the overshoot far enough. It needs two events 250 ms apart and lasts 30 ms |
+|                       | Title touches the hint                                   | `textScale` above about 1.43                                                | Fine across the first 85% of the range. A reviewer checks 100% and perhaps the maximum of a different component                                                                                                              |
+| `bug-locale-overflow` | Button label overflows                                   | `locale=de` with `layout=compact`                                           | One of six locale and layout combinations. English and Japanese fit both layouts; German fits the regular one                                                                                                                |
+|                       | Savings chip touches the price                           | `locale=ja`, choose `yearly` at 1.61 s; fails from 1.82 to 1.93 s           | Needs the widest price string and the overshoot of the chip's spring at the same moment. At rest every locale clears it                                                                                                      |
+|                       | Savings label overflows its chip                         | `discount=100` while `yearly`                                               | Every value from 0 to 95 has at most four characters. Only the maximum gains a fifth                                                                                                                                         |
+| `bug-toast-overlap`   | Toasts overlap                                           | `sync=shown`, then choose `upload=done`; fails for about 200 ms             | All six settled combinations are apart. The upload toast crosses the upper slot on its way down                                                                                                                              |
+|                       | Upload label leaves its toast                            | `uploading` to `done`; fails for about 85 ms                                | Text switches at the first instant of a transition while the toast is still narrow. `hidden` to `done` is fine because the hidden toast is already wide                                                                      |
+|                       | Spinner dots collide                                     | First at 7.05 s with no input at all                                        | The two orbits have periods of 2.0 s and 2.2 s, so they start opposite and drift together. A three-second preview never reaches it                                                                                           |
+
+Two things these make concrete. First, the failures are narrow in different dimensions (a time window, a pair of inputs, a band of a range, a pair of events, a multiple of two periods), and no fixed test matrix samples all of them. Second, the passing checks in the same files matter as much: they show the rest of the component was proved, not just screenshotted.
+
+What the examples exposed about the tool:
+
+- Arithmetic checks fail with `condition is false`. The label and button widths should be in the message.
+- The counterexample for the discount bug carries an unrelated `set` event. Traces should be minimised over events as well as params.
+- The spinner collision is reported for a toast that is off stage unless the check is wrapped in `is(sync, "shown").implies(...)`. A `visibleOnStage(layer)` guard, or rules that ignore off-stage layers by default, would remove that boilerplate.
+
 ## Smaller items
 
 - `scripts/emit.ts` always writes all targets and an HTML page that loads lottie-web from a CDN; make the preview optional and offline.
