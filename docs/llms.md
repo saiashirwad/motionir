@@ -1,0 +1,207 @@
+# motionir
+
+> 2D motion IR: author scenes in TypeScript, prove properties over all time and inputs, query frames/intervals/curves, and emit Canvas, SVG, or Lottie.
+
+Every module section below lists its exact runtime exports.
+
+## `motionir`
+
+- `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Scope `s` methods:
+  - Layers: `group(id, [props], body)`, `clip(id, { shape?: "rect" | "ellipse" | PathInput, size?, radius?, ...transform }, body)`, `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`, `hole(id, { size?, ...transform })`.
+  - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`, `since(id, choice, { edge: "enter" | "exit", value, duration })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
+  - Params: `choice(id, values, { initial?, transition?: 0, ease?: easing.linear })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
+- `keyframes`: `keyframes(driver, [at, value, ease?], ...)` — binds a property to a `ClockRef` (including `time`) or `RangeRef`; `ease` applies to the segment leaving that keyframe (default `easing.linear`).
+- `time`: global root `ClockRef` (`id: "time"`).
+- `easing`: presets `{ linear, step, in, out, inOut, back }`.
+- `cubic`: `cubic(x1, y1, x2, y2) => Ease` — cubic-bezier easing (`y1`/`y2` may overshoot outside `[0, 1]`).
+- `hex`: `hex("#rgb" | "#rgba" | "#rrggbb" | "#rrggbbaa") => Color` (`[r, g, b, a]` in `[0, 1]`).
+- `solid`: `solid(color) => Paint`.
+- `linear`: `linear(from: Vec, to: Vec, stops: [at, color][]) => Paint` (`from`/`to` in `[0, 1]` bounding-box UV).
+- `radial`: `radial(center: Vec, radius: number, stops: [at, color][]) => Paint` (`radius` scales by `max(width, height)`).
+- `conic`: `conic(center: Vec, angleDeg: number, stops: [at, color][]) => Paint`.
+- `path`: `path()` — immutable `PathBuilder` with `.move(to)`, `.line(to)`, `.quad(cp, to)`, `.cubic(c1, c2, to)`, `.arc(center, radius, startDeg, endDeg)`, `.close()`, `.segments`.
+- `capabilities`: `capabilities(sceneOrIR) => { animated, interactive, loops, triggers, holes, images }`.
+- `SceneError`: thrown by `scene()` on duplicate IDs, missing glyphs, invalid group returns, or IR validation errors; exposes `.issues: ReadonlyArray<{ path, message }>`.
+
+## `motionir/expr`
+
+Rules (return `Rule`, composable with `.and(...)`, `.or(...)`, `.not()`, `.implies(...)`, `.iff(...)`):
+
+- `onStage`: `onStage(layer)` — visible layer stays within `[0, width] × [0, height]`.
+- `inside`: `inside(layer, container)` — visible layer's bounds stay inside `container`'s bounds.
+- `fits`: `fits(layer, box, { padding?: number | [px, py] })` — visible layer's unclipped size + `2 * padding` fits inside `box`'s size; reports exact pixel numbers on failure.
+- `apart`: `apart(...layers)` — no two visible layers in the list overlap (needs >= 2 layers).
+- `within`: `within(layer, property, [min, max])` — continuous property (except `fill`) stays within bounds (`[[minX, minY], [maxX, maxY]]` for `Vec`).
+- `legible`: `legible({ minContrast?: 4.5, layers?, background? })` — WCAG contrast of text layer(s) over `background` (or backdrop beneath).
+- `readableSize`: `readableSize({ min?: 12 })` — every visible text layer's scaled font size is at least `min` px.
+- `speedLimit`: `speedLimit(layer, { max, over?: 1/60 })` — layer center speed in px/s over window `over` stays `<= max` (assumes no range `set` inside window).
+
+Boolean expressions (return `Bool`, same `.and`/`.or`/`.not`/`.implies`/`.iff` methods):
+
+- `overlaps`: `overlaps(a, b)` — both layers are shown, have bounds, and intersect with positive area.
+- `shown`: `shown(layer)` — layer and ancestors are visible with `opacity > 0`.
+- `has`: `has(layer)` — layer has non-empty bounds.
+- `is`: `is(choice, ...values)` — choice param's current target is one of `values`.
+- `settled`: `settled(choice)` — no transition is currently in flight on `choice`.
+- `says`: `says(textLayer, ...values)` — text layer's `content` is one of `values`.
+- `contrast`: `contrast(textLayer, { background?, min, slack? })` — contrast ratio `>= min`.
+- `and`: `and(...predicates)` — logical conjunction.
+- `or`: `or(...predicates)` — logical disjunction.
+- `not`: `not(predicate)` — logical negation.
+
+Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, `.min(b)`, `.max(b)`, `.neg()`, `.abs()`, `.sq()`, `.delay(by)`, `.ge(b, tol?)`, `.le(b, tol?)`, `.gt(b, tol?)`, `.lt(b, tol?)`, `.between(lo, hi, tol?)`):
+
+- `now`: global scene time in seconds.
+- `clock`: `clock(clockOrRange)` — current value of a clock or range param.
+- `prop`: `prop(layer, channel)` — local property channel (`rotate`, `opacity`, `radius`, `strokeWidth`, `offset.x|y`, `scale.x|y`, `size.w|h`, `fill.r|g|b|a`, `strokeColor.r|g|b|a`).
+- `left`: `left(layer)` — world bounding-box min X.
+- `right`: `right(layer)` — world bounding-box max X.
+- `top`: `top(layer)` — world bounding-box min Y.
+- `bottom`: `bottom(layer)` — world bounding-box max Y.
+- `width`: `width(layer)` — `right(layer) - left(layer)`.
+- `height`: `height(layer)` — `bottom(layer) - top(layer)`.
+- `centerX`: `centerX(layer)` — horizontal center of world bounds.
+- `centerY`: `centerY(layer)` — vertical center of world bounds.
+- `gap`: `gap(a, b)` — signed separating gap between two layers' world bounds (`> 0` when apart).
+- `opacity`: `opacity(layer)` — effective world opacity.
+- `scaleX`: `scaleX(layer)` — effective world X scale.
+- `scaleY`: `scaleY(layer)` — effective world Y scale.
+- `chars`: `chars(textLayer)` — character count of current `content`.
+- `pick`: `pick(condition, thenNum, elseNum)` — conditional numeric expression.
+- `delay`: `delay(seconds, num)` — `num` evaluated at `t - seconds`.
+
+## `motionir/query`
+
+- `at`: `at(scene, time | { time?, params?, events? }) => Frame` — evaluates one instant; `frame` exposes `.layer(id)`, `.bounds(id)`, `.opacity(id)`, `.visible(id)`, `.value(id, prop)`, `.clock(id)`, `.param(id)`, `.settled(choice)`, `.overlaps(a, b)`, `.hit([x, y])`, `.holds(predicate)`.
+- `intervals`: `intervals(scene, predicate, { params?, events?, until?, budget? }?) => { during, unknown, precision, complete }` — exact time intervals where `predicate` holds for a concrete trace.
+- `track`: `track(scene, layer, property, options?) => Curve<T>` or `track(scene, clock, options?) => Curve<number>` — piecewise segments and `.at(t)`.
+
+## `motionir/prove`
+
+- `check`: `check(label, predicate, { severity?: "error" | "warning" }?) => Check` — captures source location.
+- `prove`: `prove(scene, checks, { stop?: () => boolean }?) => Report` — proves all checks over all time and param histories; returns `{ ok, proved, pass, fail, unknown, outcomes }`.
+- `proveCheck`: `proveCheck(scene, check, { stop?: () => boolean }?) => Outcome` — proves a single check (`status: "pass" | "fail" | "unknown"`).
+- `summarize`: `summarize(outcomes) => Summary` (`{ ok, proved, pass, fail, unknown }`).
+- `showCause`: `showCause(cause) => string` — formats one `Reason["causes"][number]` as e.g. `dot.offset driven by side`.
+
+## `motionir/ir`
+
+- `validateIR`: `validateIR(ir) => Issue[]` — semantic validation of a `SceneIR`.
+- `traceIssues`: `traceIssues(ir, trace) => Issue[]` — validates trace param names, value domains, event kinds, and finite time.
+- `freeze`: `freeze(value)` — recursively freezes plain data.
+- `properties`: array of all 11 property names (`offset`, `rotate`, `scale`, `opacity`, `size`, `fill`, `radius`, `strokeWidth`, `strokeColor`, `visible`, `content`).
+- `channels`: map from `Channel` name to `[property, index]`.
+- `mkNum`: `mkNum(data) => Num` — attaches fluent `NumOps` prototype.
+- `mkBool`: `mkBool(data) => Bool` — attaches fluent `BoolOps` prototype.
+- `mkRule`: `mkRule(data) => Rule` — attaches fluent `RuleOps` prototype.
+- `isNum`: type guard for `Num`.
+- `isBool`: type guard distinguishing `Bool` from `Rule`.
+- `isPredicate`: type guard for `Bool | Rule`.
+
+## `motionir/fonts`
+
+- `inter`: bundled Inter `Face[]` (weights 400, 500, 600, 700); default font stack in `scene()`.
+- `notoSansJP`: bundled Noto Sans JP `Face[]` (weights 400, 700); pass `fonts: [...inter, ...notoSansJP]` for Japanese text.
+- `parseFace`: `parseFace(bytes: Uint8Array) => Face` — parses a TrueType `.ttf` font.
+- `facesOf`: `facesOf(ir, faces) => Face[]` — faces actually used by text layers in `ir`.
+
+## `motionir/canvas`
+
+- `draw`: `draw(ctx: CanvasRenderingContext2D, scene, frameInput, images?)` — renders one frame to Canvas 2D.
+
+## `motionir/target`
+
+Shared compiler contract and lowering helpers for target backends:
+
+- `createTarget`: `createTarget(name, supports, render) => Target`.
+- `createReport`: `createReport(target, ir, duration, notes) => EmitReport`.
+- `initTargetContext`: `initTargetContext(ir, duration, options?) => TargetContext`.
+- `resolveDuration`: `resolveDuration(ir, options?) => number`.
+- `atomizeCurve`: `atomizeCurve(curve, opts) => AtomizedCurve<B>`.
+- `mapCurve`: `mapCurve(curve, map) => Curve<B>`.
+- `isStaticCurve`: `isStaticCurve(curve, same) => boolean`.
+- `formatNumber`: `formatNumber(value, precision?) => string`.
+- `layerBoundsAt`: `layerBoundsAt(layer, sizeCurve, t) => [x, y, w, h]`.
+- `paintKindsOf`: `paintKindsOf(curve, duration) => ReadonlySet<Paint["kind"]>`.
+- `paintIsTransparent`: `paintIsTransparent(curve, duration) => boolean`.
+- `unifiedOffsets`: `unifiedOffsets(curve, duration) => ReadonlyArray<number>`.
+- `firstPaintOf`: `firstPaintOf(curve, kind?) => Paint | undefined`.
+- `clamp`: `clamp(value, min, max) => number`.
+- `clipsOf`: `clipsOf(ir, id) => ReadonlyArray<string>`.
+- `defaults`: default `PropertyMap` values (`offset: [0, 0]`, `scale: [1, 1]`, `opacity: 1`, `size: [0, 0]`, `visible: true`, etc.).
+- `irOf`: `irOf(sceneOrIR) => SceneIR`.
+- `isContainer`: `isContainer(layer) => boolean`.
+- `isOvershoot`: `isOvershoot(ease) => boolean`.
+- `mixPaint`: `mixPaint(a, b, u) => Paint`.
+- `paintMaxAlpha`: `paintMaxAlpha(paint) => number`.
+- `parentsOf`: `parentsOf(ir) => ReadonlyMap<string, string>`.
+- `pathBounds`: `pathBounds(segments) => Box | undefined`.
+- `samplePaintColor`: `samplePaintColor(paint, at) => Color`.
+
+## `@motionir/svg`
+
+- `emit`: `emit(scene, options?) => EmitResult<string>` — compiles to declarative SVG + SMIL (`options` adds `fonts`, `title`, `idPrefix`, `repeatCount`).
+- `target`: `Target<string, SvgOptions>`.
+- `supports`: handling map (`"native" | "baked" | "approximated" | "dropped"`).
+
+## `@motionir/lottie`
+
+- `emit`: `emit(scene, options?) => EmitResult<LottieAnimation>` — compiles to Bodymovin v5 JSON (`options` adds `name`).
+- `target`: `Target<LottieAnimation, LottieOptions>`.
+- `supports`: handling map.
+
+## `@motionir/effect`
+
+- `SceneLoader`: Effect `Context.Service` (`SceneLoader.layer`) with `load(file, sceneNameOption) => Effect<LoadedScene, SceneLoadError>`.
+- `SceneLoadError`: `Schema.TaggedError` (exit code 2) with `file`, `message`, optional `location`.
+- `Prover`: Effect `Context.Service` (`Prover.layer`) with `outcomes(scene, checks, budget) => Stream<Timed>`.
+
+## `@motionir/effect/schema`
+
+- `SceneIRSchema`: Effect `Schema.Codec<SceneIR>` with `validateIR` check.
+- `SceneSchema`: codec for `Scene` (`{ ir, refs, sources }`).
+- `CheckSchema`: codec for `Check`.
+- `OutcomeSchema`: codec for `Outcome`.
+- `TimedSchema`: codec for `{ outcome, ms }`.
+- `EmitReportSchema`: codec for `EmitReport`.
+- `TraceSchema`: codec for `Trace`.
+- `EventSchema`: codec for `Event` (`choose` | `set`).
+- `ParamsSchema`: codec for settled `Trace["params"]`.
+- `IntervalSchema`: codec for `{ from, to }`.
+- `CounterexampleSchema`: codec for `{ trace, during, precision }`.
+- `LocationSchema`: codec for `{ file, line, column }`.
+- `IssueSchema`: codec for `{ path, message }`.
+- `ColorSchema`: codec for RGBA `Color` tuple.
+- `PaintSchema`: codec for `Paint`.
+- `NumSchema`: codec for `Num` (restores fluent methods on decode).
+- `PredicateSchema`: codec for `Predicate` (`Bool | Rule`, restores fluent methods on decode).
+- `decodeIR`: `decodeIR(unknown) => Effect<SceneIR, SchemaError>` (validates and freezes).
+- `sceneModule`: `sceneModule(exported) => { scenes, checks }` — extracts scenes and check arrays from module exports.
+
+## `@motionir/cli`
+
+Programmatic exports:
+
+- `cli`: root `effect/cli` `Command` (`motionir` with subcommands `prove`, `frame`, `sheet`, `emit`).
+- `layer`: default Effect `Layer` merging `SceneLoader.layer`, `Prover.layer`, `Renderer.layerChrome`.
+- `Renderer`: `Context.Service` (`Renderer.layerChrome`) rendering a `Sheet` to PNG bytes.
+- `Cell`, `Sheet`, `Proved`, `ProveOutput`, `FrameOutput`, `EmitOutput`: Effect Schemas for CLI payloads.
+- `ChecksFailed`, `InputError`, `RenderError`, `FileError`, `EmitError`, `Failure`: typed CLI errors.
+- `describe`, `flagsOf`, `print`, `reporting`, `save`: formatting and output helpers.
+
+CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit codes: `0` ok, `1` check/strict failure or bad usage, `2` load/input/render error):
+
+- `motionir prove <file> [--json] [--budget <sec>]`
+- `motionir frame <file> [--at <sec>...] [--param k=v...] [--event k=v@sec...] [--check <n>] [--mark <layer>...] [-o <path>] [--scale <n>] [--json]`
+- `motionir sheet <file> [--moments <n>] [--budget <sec>] [-o <path>] [--scale <n>] [--columns <n>] [--json]`
+- `motionir emit <file> [-t svg|lottie...] [--param k=v...] [--event k=v@sec...] [--fps <n>] [--strict] [--preview] [-o <dir>] [--json]`
+
+## Semantics & Gotchas
+
+- **Origin**: Stage coordinates start at `[0, 0]` top-left; every layer's `offset` places its center (except `text` horizontally uses `anchor`: `"start"` = left edge, `"middle"` = center, `"end"` = right edge; vertically centered on the line).
+- **Group returns**: `group`/`clip` bodies must return either `void` or a plain object whose keys are not `ref`, `id`, or `kind` (never return a `LayerRef` directly).
+- **Hierarchy IDs**: Child IDs join with `/` (e.g. `button/label`). Layers, clocks, and params share one ID namespace.
+- **Discrete transitions**: `visible` and `content` switch at the first instant of a transition (`u <= 0 ? a : b`). If a label grows while its container eases wider, gate layout checks on `settled(choice)` or cross-fade separate layers.
+- **Text fonts**: Measured at build from bundled font tables (no kerning/ligatures, single line). Missing glyphs throw `SceneError`; include `fonts: [...inter, ...notoSansJP]` for Japanese text.
+- **Radial gradients**: Radius scales by `max(width, height)` — use a square ellipse + `scale` for an elliptical glow.
+- **Prover scope & unknowns**: `prove` verifies over all settled combinations, range values, and interrupted transitions on `[0, duration + longest transition/trigger]`. `unknown` carries `reason.limit` (`stopped`, `regions`, `cells`, `overlap`, `resolution`) and `reason.causes` naming the loosest `layer.property driven by param`. Avoid multiplying two bindings driven by the same param inside one expression if you want exact proofs.
