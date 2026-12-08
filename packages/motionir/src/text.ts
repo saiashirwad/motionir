@@ -21,30 +21,29 @@ function glyphOf(stack: ReadonlyArray<Face>, codePoint: number) {
   return undefined;
 }
 
-function matched(family: ReadonlyArray<Face>, weight: number): Face {
-  const lighter = family
-    .filter((face) => face.weight < weight)
-    .toSorted((a, b) => b.weight - a.weight);
-  const heavier = family
-    .filter((face) => face.weight > weight)
-    .toSorted((a, b) => a.weight - b.weight);
-  const [nearest] =
-    weight < 400
-      ? [...lighter, ...heavier]
-      : weight > 500
-        ? [...heavier, ...lighter]
-        : [
-            ...heavier.filter((face) => face.weight <= 500),
-            ...lighter,
-            ...heavier,
-          ];
-  return family.find((face) => face.weight === weight) ?? nearest!;
+function matched<F extends { readonly weight: number }>(
+  family: ReadonlyArray<F>,
+  weight: number,
+): F {
+  const rank = (candidate: number): number => {
+    if (candidate === weight) return 0;
+    const distance = Math.abs(candidate - weight);
+    if (weight < 400) return (candidate < weight ? 1 : 2) * 1000 + distance;
+    if (weight > 500) return (candidate > weight ? 1 : 2) * 1000 + distance;
+    if (candidate > weight && candidate <= 500) return 1000 + distance;
+    return (candidate < weight ? 2 : 3) * 1000 + distance;
+  };
+  return family.reduce((best, face) =>
+    rank(face.weight) < rank(best.weight) ? face : best,
+  );
 }
 
-export const stackOf = (
-  faces: ReadonlyArray<Face>,
+export const stackOf = <
+  F extends { readonly family: string; readonly weight: number },
+>(
+  faces: ReadonlyArray<F>,
   weight: number,
-): ReadonlyArray<Face> =>
+): ReadonlyArray<F> =>
   [...Map.groupBy(faces, (face) => face.family).values()].map((family) =>
     matched(family, weight),
   );

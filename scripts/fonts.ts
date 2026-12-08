@@ -18,7 +18,17 @@ const generate = async (module: string, name: string, prefix: string) => {
     join(motionir, "src/fonts", `${module}.ts`),
     `import type { Face } from "../font.ts";\n\nexport const ${name}: ReadonlyArray<Face> = [\n${lines}];\n`,
   );
+  return faces.map(({ family, weight }) => ({ family, weight }));
 };
 
-await generate("inter", "inter", "Inter-");
-await generate("noto-sans-jp", "notoSansJP", "NotoSansJP-");
+const catalog = [
+  ...(await generate("inter", "inter", "Inter-")),
+  ...(await generate("noto-sans-jp", "notoSansJP", "NotoSansJP-")),
+];
+const catalogLines = catalog
+  .map((entry) => `  ${JSON.stringify(entry)},\n`)
+  .join("");
+await Bun.write(
+  join(motionir, "src/fonts/catalog.ts"),
+  `export interface FontSpec {\n  readonly family: string;\n  readonly weight: number;\n}\n\nexport const bundledFaces: ReadonlyArray<FontSpec> = [\n${catalogLines}];\n`,
+);

@@ -102,8 +102,10 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 
 - `inter`: bundled Inter `Face[]` (weights 400, 500, 600, 700); default font stack in `scene()`.
 - `notoSansJP`: bundled Noto Sans JP `Face[]` (weights 400, 700); pass `fonts: [...inter, ...notoSansJP]` for Japanese text.
+- `bundledFaces`: metadata list (`{ family, weight }[]`) of every bundled font face.
 - `parseFace`: `parseFace(bytes: Uint8Array) => Face` — parses a TrueType `.ttf` font.
 - `facesOf`: `facesOf(ir, faces) => Face[]` — faces actually used by text layers in `ir`.
+- `stackOf`: `stackOf(faces, weight) => F[]` — picks the CSS-matched face per family for `weight`.
 
 ## `motionir/canvas`
 

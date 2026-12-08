@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { inter, notoSansJP, parseFace, type Face } from "motionir/fonts";
+import {
+  bundledFaces,
+  inter,
+  notoSansJP,
+  parseFace,
+  type Face,
+} from "motionir/fonts";
 import { chrome, measured } from "./support/chrome.ts";
 
 const files = [
@@ -21,6 +27,9 @@ const ink = (face: Face, char: string) =>
 test("the generated faces are the parsed bundled fonts", () => {
   expect([...inter, ...notoSansJP]).toEqual(
     files.map((file) => parseFace(bytes(file))),
+  );
+  expect(bundledFaces).toEqual(
+    [...inter, ...notoSansJP].map(({ family, weight }) => ({ family, weight })),
   );
 });
 
