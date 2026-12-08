@@ -173,6 +173,58 @@ describe("tracks reproduce the reference evaluator", () => {
     }
     expect(mismatches.slice(0, 10)).toEqual([]);
   });
+
+  test("a linear keyframe between gradient kinds switches at its own midpoint", () => {
+    const stops = [
+      [0, [1, 0, 0, 1]],
+      [1, [0, 0, 1, 1]],
+    ] as const;
+    const ir = {
+      size: [100, 100] as const,
+      duration: 3,
+      root: "root",
+      layers: {
+        root: { kind: "group", children: ["a"] } as const,
+        a: { kind: "rect" } as const,
+      },
+      bindings: {
+        a: {
+          fill: {
+            kind: "keyframes",
+            clock: "time",
+            keyframes: [
+              {
+                at: 0,
+                value: { kind: "linear", from: [0, 0], to: [1, 1], stops },
+                ease: { kind: "linear" },
+              },
+              {
+                at: 4,
+                value: {
+                  kind: "radial",
+                  center: [0.5, 0.5],
+                  radius: 0.7,
+                  stops,
+                },
+                ease: { kind: "linear" },
+              },
+            ],
+          },
+        },
+      },
+      clocks: {},
+      params: {},
+    } as const;
+    const base = { params: {}, events: [] };
+    const track = motionOf(ir as never)
+      .timeline(base)
+      .track("a", "fill");
+    const env: Env = { ir: ir as never, trace: { ...base, time: 3 } };
+    for (const t of [1, 1.9, 2.1, 2.9])
+      expect(track.at(t)).toEqual(valueOf(env, "a", "fill", t));
+    expect(track.at(1.9).kind).toBe("linear");
+    expect(track.at(2.1).kind).toBe("radial");
+  });
 });
 
 describe("track enclosures", () => {

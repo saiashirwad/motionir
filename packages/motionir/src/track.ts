@@ -501,13 +501,13 @@ function keyframesLine<P extends Property>(
             to: next.value,
             ease: a.ease,
           };
-        const at = (t: number) =>
-          lerp(
-            a.value,
-            next.value,
-            clamp((u(t) - a.at) / (next.at - a.at), 0, 1),
-          );
-        return { kind: "ramp", t0: s0, t1: s1, from: at(s0), to: at(s1) };
+        return {
+          kind: "ramp",
+          t0: timeOf(a.at),
+          t1: timeOf(next.at),
+          from: a.value,
+          to: next.value,
+        };
       })();
       knot(b, s0, point(s0), piece);
     }
