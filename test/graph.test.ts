@@ -159,7 +159,7 @@ test("canvas only uses the 2D context and image types", () => {
   expect(used).toEqual([]);
 });
 
-test("core sources import only the core and never reach the process or the runtime", () => {
+test("core sources import only the core and never read the clock, the process or the runtime", () => {
   const offenders = coreSrc.flatMap((path) => [
     ...specifiersOf(path, true)
       .filter(
@@ -168,7 +168,7 @@ test("core sources import only the core and never reach the process or the runti
           !core.some((pkg) => s === pkg.name || s.startsWith(`${pkg.name}/`)),
       )
       .map((s) => `${rel(path)}: ${s}`),
-    ...[...read(path).matchAll(/\b(Date|process|Bun)\b/g)].map(
+    ...[...read(path).matchAll(/\b(performance\.now|Date|process|Bun)\b/g)].map(
       ([word]) => `${rel(path)}: ${word}`,
     ),
   ]);

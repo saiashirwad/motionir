@@ -37,7 +37,13 @@ import type {
   Trace,
   Vec,
 } from "motionir";
-import type { Check, Counterexample, Interval, Outcome } from "motionir/prove";
+import type {
+  Check,
+  Counterexample,
+  Interval,
+  Outcome,
+  Reason,
+} from "motionir/prove";
 import type { EmitReport } from "motionir/target";
 
 const Vec: Schema.Codec<Vec> = Schema.Tuple([Schema.Finite, Schema.Finite]);
@@ -483,32 +489,46 @@ const head = {
   severity: Severity,
   layers: Layers,
   check: CheckSchema,
-  ms: Schema.Finite,
 };
 
-const OutcomeUnion = Schema.Union([
+const Reason: Schema.Codec<Reason> = Schema.Union([
   Schema.Struct({
-    ...head,
-    status: Schema.Literal("pass"),
-    scope: Schema.Literals(["all", "bounded"]),
-    overlap: Schema.optionalKey(Schema.Finite),
+    limit: Schema.Literals(["stopped", "regions", "cells"]),
+    regions: Schema.Int,
   }),
+  Schema.Struct({
+    limit: Schema.Literal("overlap"),
+    regions: Schema.Int,
+    depth: Schema.Int,
+    replayed: Schema.Int,
+  }),
+]);
+
+const OutcomeUnion = Schema.Union([
+  Schema.Struct({ ...head, status: Schema.Literal("pass") }),
   Schema.Struct({
     ...head,
     status: Schema.Literal("fail"),
     message: Schema.String,
     data: Schema.optionalKey(Schema.Unknown),
-    counterexample: Schema.optionalKey(CounterexampleSchema),
+    counterexample: CounterexampleSchema,
   }),
   Schema.Struct({
     ...head,
     status: Schema.Literal("unknown"),
     message: Schema.String,
+    reason: Reason,
   }),
 ]);
 
 export const OutcomeSchema: Schema.Codec<Outcome, typeof OutcomeUnion.Encoded> =
   OutcomeUnion;
+
+export const TimedSchema = Schema.Struct({
+  outcome: OutcomeSchema,
+  ms: Schema.Finite,
+});
+export type Timed = typeof TimedSchema.Type;
 
 export const EmitReportSchema: Schema.Codec<EmitReport> = Schema.Struct({
   target: Schema.String,

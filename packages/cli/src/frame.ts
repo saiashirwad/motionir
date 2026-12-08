@@ -1,4 +1,4 @@
-import { Console, Effect, Option, Path, Stream } from "effect";
+import { Console, Duration, Effect, Option, Path, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { InputError } from "./errors.ts";
 import {
@@ -116,14 +116,15 @@ export const frame = Command.make(
             moments(state, input.at.length > 0 ? input.at : [0], input.mark),
           ),
         onSome: Effect.fn(function* (index) {
-          const [outcome] = yield* Stream.runCollect(
+          const [timed] = yield* Stream.runCollect(
             prover.outcomes(
               loaded.scene,
               loaded.checks.slice(index - 1, index),
-              { budgetMs: input.budget * 1000 },
+              Duration.seconds(input.budget),
             ),
           );
-          if (outcome?.status !== "fail" || !outcome.counterexample)
+          const outcome = timed?.outcome;
+          if (outcome?.status !== "fail")
             return yield* new InputError({
               message:
                 outcome === undefined
@@ -185,16 +186,18 @@ export const sheet = Command.make(
       const loader = yield* SceneLoader;
       const prover = yield* Prover;
       const loaded = yield* loader.load(input.file, input.scene);
-      const outcomes = yield* Stream.runCollect(
-        prover.outcomes(loaded.scene, loaded.checks, {
-          budgetMs: input.budget * 1000,
-        }),
+      const timed = yield* Stream.runCollect(
+        prover.outcomes(
+          loaded.scene,
+          loaded.checks,
+          Duration.seconds(input.budget),
+        ),
       );
       yield* shoot(
         loaded,
         [
           ...overview(loaded.scene.ir, input.moments),
-          ...counterexamples(outcomes),
+          ...counterexamples(timed.map(({ outcome }) => outcome)),
         ],
         input,
         "sheet",

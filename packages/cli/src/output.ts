@@ -3,14 +3,14 @@ import type { Trace } from "motionir";
 import {
   EmitReportSchema,
   LocationSchema,
-  OutcomeSchema,
+  TimedSchema,
 } from "@motionir/effect/schema";
 import { Failure, FileError } from "./errors.ts";
 import { Sheet } from "./sheet.ts";
 
 export const Proved = Schema.Struct({
   index: Schema.Int,
-  outcome: OutcomeSchema,
+  ...TimedSchema.fields,
   sources: Schema.Record(Schema.String, LocationSchema),
 });
 export type Proved = typeof Proved.Type;
@@ -96,13 +96,15 @@ export const flagsOf = ({ params, events, time }: Trace) =>
     `--at ${short(time)}`,
   ].join(" ");
 
-export const describe = (file: string, { index, outcome, sources }: Proved) =>
+export const describe = (
+  file: string,
+  { index, outcome, ms, sources }: Proved,
+) =>
   [
     `${{ pass: "✓", fail: "✗", unknown: "?" }[outcome.status]} ${index} ${outcome.label}  (${[
       outcome.kind,
-      ...(outcome.status === "pass" ? [outcome.scope] : []),
       ...(outcome.severity === "warning" ? ["warning"] : []),
-      `${outcome.ms} ms`,
+      `${short(ms)} ms`,
     ].join(", ")})`,
     ...(outcome.status === "pass"
       ? []
@@ -114,7 +116,7 @@ export const describe = (file: string, { index, outcome, sources }: Proved) =>
           ...Object.entries(sources).map(
             ([id, source]) => `layer  ${id} at ${at(source)}`,
           ),
-          ...(outcome.status === "fail" && outcome.counterexample
+          ...(outcome.status === "fail"
             ? [
                 `when   ${flagsOf(outcome.counterexample.trace)}`,
                 `fails  ${outcome.counterexample.during

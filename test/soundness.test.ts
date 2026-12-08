@@ -82,15 +82,15 @@ const failure = (target: Scene, item: Check) => {
 describe("prove is sound", () => {
   test("a 1 ms overlap between two fast rects is caught", () => {
     const found = failure(fast, check("apart", apart("a", "b")));
-    const [during] = found.counterexample!.during;
+    const [during] = found.counterexample.during;
     expect(Math.abs(during!.from - 0.4995)).toBeLessThan(1e-6);
     expect(Math.abs(during!.to - 0.5005)).toBeLessThan(1e-6);
-    expect(at(fast, found.counterexample!.trace).overlaps("a", "b")).toBe(true);
+    expect(at(fast, found.counterexample.trace).overlaps("a", "b")).toBe(true);
   });
 
   test("an overlap that exists only at knot instants is caught", () => {
     const found = failure(blink, check("apart", apart("a", "b")));
-    const { trace, during } = found.counterexample!;
+    const { trace, during } = found.counterexample;
     expect(during.every((span) => span.from === span.to)).toBe(true);
     expect(during.map((span) => span.from)).toContain(1);
     expect(at(blink, trace).overlaps("a", "b")).toBe(true);
@@ -110,7 +110,7 @@ describe("prove is sound", () => {
       });
     });
     const found = failure(edge, check("apart", apart("a", "b")));
-    const { trace, during } = found.counterexample!;
+    const { trace, during } = found.counterexample;
     expect(at(edge, { ...trace, time: 1.001 }).overlaps("a", "b")).toBe(false);
     expect(during.some((span) => span.to === 1.001)).toBe(true);
     expect(trace.time).toBeLessThan(1.001);
@@ -131,7 +131,7 @@ describe("prove is sound", () => {
     expect(solved.complete).toBe(true);
     expect(
       prove(touching, [check("apart", apart("g/a", "g/b"))]).outcomes[0],
-    ).toMatchObject({ status: "pass", scope: "all" });
+    ).toMatchObject({ status: "pass" });
   });
 
   test("a group whose only child fades out still decides", () => {
@@ -147,7 +147,7 @@ describe("prove is sound", () => {
       "fail",
       "pass",
     ]);
-    expect(report.proved).toBe(true);
+    expect(report.unknown).toBe(0);
   });
 
   test("NaN comparisons are false at a point and never pass a cell, under any negation", () => {
@@ -226,7 +226,7 @@ describe("counterexamples replay", () => {
       for (const outcome of report.outcomes) {
         expect(outcome.status).not.toBe("unknown");
         if (outcome.status !== "fail") continue;
-        const trace = outcome.counterexample!.trace;
+        const trace = outcome.counterexample.trace;
         expect(at(target, trace).holds(outcome.check.holds)).toBe(false);
         replayed++;
       }

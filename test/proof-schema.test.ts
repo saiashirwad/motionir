@@ -11,10 +11,8 @@ import {
   SceneSchema,
 } from "@motionir/effect/schema";
 
-const dirs = [
-  join(import.meta.dir, "..", "examples"),
-  join(import.meta.dir, "fixtures"),
-];
+const showcase = join(import.meta.dir, "..", "examples");
+const dirs = [showcase, join(import.meta.dir, "fixtures")];
 
 const examples = await Promise.all(
   dirs
@@ -32,7 +30,7 @@ const examples = await Promise.all(
       const checks = exported
         .filter(Schema.is(Schema.Array(CheckSchema)))
         .flat();
-      return { name: file.slice(0, -3), scene, checks };
+      return { name: file.slice(0, -3), dir, scene, checks };
     }),
 );
 
@@ -120,6 +118,24 @@ describe("decoded predicates keep their operators", () => {
   });
 });
 
+describe("examples prove except for their BUG checks", () => {
+  for (const { name, scene, checks } of examples.filter(
+    ({ dir }) => dir === showcase,
+  ))
+    test(name, () => {
+      for (const outcome of prove(scene, checks).outcomes) {
+        expect([outcome.label, outcome.status]).toEqual([
+          outcome.label,
+          outcome.label.startsWith("BUG:") ? "fail" : "pass",
+        ]);
+        if (outcome.status === "fail")
+          expect(
+            verdict(scene, outcome.check, outcome.counterexample.trace),
+          ).toBe(false);
+      }
+    });
+});
+
 describe("outcomes survive JSON and prove the same", () => {
   for (const name of ["checkout", "deploy", "launch"])
     test(name, () => {
@@ -137,7 +153,7 @@ describe("outcomes survive JSON and prove the same", () => {
       ).toEqual(statuses(outcomes));
       for (const [index, outcome] of decoded.entries()) {
         const traces =
-          outcome.status === "fail" && outcome.counterexample !== undefined
+          outcome.status === "fail"
             ? [outcome.counterexample.trace, ...tracesOf(scene)]
             : tracesOf(scene);
         for (const trace of traces)

@@ -1,5 +1,6 @@
-import { Clock, Console, Effect, Record, Stream } from "effect";
+import { Clock, Console, Duration, Effect, Record, Stream } from "effect";
 import { Command } from "effect/cli";
+import { summarize } from "motionir/prove";
 import { ChecksFailed } from "./errors.ts";
 import { budget, file, json, scene } from "./input.ts";
 import { describe, print, ProveOutput, reporting } from "./output.ts";
@@ -16,52 +17,39 @@ export const prove = Command.make(
       const loaded = yield* loader.load(input.file, input.scene);
       const started = yield* Clock.currentTimeMillis;
       const outcomes = yield* prover
-        .outcomes(loaded.scene, loaded.checks, {
-          budgetMs: input.budget * 1000,
-        })
+        .outcomes(loaded.scene, loaded.checks, Duration.seconds(input.budget))
         .pipe(
           Stream.zipWithIndex,
-          Stream.map(([outcome, index]) => ({
+          Stream.map(([{ outcome, ms }, index]) => ({
             index: index + 1,
             outcome,
+            ms,
             sources: Record.filter(loaded.scene.sources, (_, id) =>
               outcome.layers.includes(id),
             ),
           })),
-          Stream.tap((outcome) =>
-            input.json
-              ? Effect.void
-              : Console.log(describe(loaded.file, outcome)),
+          Stream.tap((each) =>
+            input.json ? Effect.void : Console.log(describe(loaded.file, each)),
           ),
           Stream.runCollect,
         );
       const ms = (yield* Clock.currentTimeMillis) - started;
-      const failed = outcomes.filter(
-        ({ outcome }) => outcome.status === "fail",
-      ).length;
-      const unknown = outcomes.filter(
-        ({ outcome }) => outcome.status === "unknown",
-      ).length;
-      const ok = outcomes.every(
-        ({ outcome }) =>
-          outcome.status === "pass" || outcome.severity === "warning",
+      const { ok, proved, pass, fail, unknown } = summarize(
+        outcomes.map(({ outcome }) => outcome),
       );
       yield* input.json
         ? print(ProveOutput)({
             ok,
             file: loaded.file,
             scene: loaded.name,
-            proved: outcomes.every(
-              ({ outcome }) =>
-                outcome.status === "pass" && outcome.scope === "all",
-            ),
+            proved,
             ms,
             outcomes,
           })
         : Console.log(
-            `${loaded.file} ${loaded.name}: ${outcomes.length - failed - unknown} passed, ${failed} failed, ${unknown} unknown in ${ms} ms`,
+            `${loaded.file} ${loaded.name}: ${pass} passed, ${fail} failed, ${unknown} unknown in ${ms} ms`,
           );
-      if (!ok) return yield* new ChecksFailed({ failed, unknown });
+      if (!ok) return yield* new ChecksFailed({ failed: fail, unknown });
     },
     (effect, input) => reporting(input.json)(effect),
   ),

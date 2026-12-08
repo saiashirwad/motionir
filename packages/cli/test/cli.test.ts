@@ -77,7 +77,7 @@ describe("prove", () => {
     Effect.gen(function* () {
       yield* run(["prove", launch]);
       const lines = (yield* TestConsole.logLines).map(String);
-      expect(lines[0]).toStartWith("✓ 1 Wordmark is legible  (legible, all,");
+      expect(lines[0]).toStartWith("✓ 1 Wordmark is legible  (legible,");
       expect(lines.at(-1)).toMatch(
         /^test\/fixtures\/launch\.ts launch: \d+ passed, 0 failed, 0 unknown in \d+ ms$/,
       );

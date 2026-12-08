@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import {
+  cubic,
   easing,
   hex,
   keyframes,
@@ -26,7 +27,7 @@ import {
   within,
   type Predicate,
 } from "motionir/expr";
-import { check, prove, type Outcome } from "motionir/prove";
+import { check, prove, summarize, type Outcome } from "motionir/prove";
 import { intervals } from "motionir/query";
 import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
@@ -74,10 +75,10 @@ describe("apart", () => {
     expect(found.kind).toBe("apart");
     expect(found.message).toContain("a overlaps b");
     expect(found.layers).toEqual(["a", "b"]);
-    const during = found.counterexample!.during[0]!;
+    const during = found.counterexample.during[0]!;
     near(during.from, 2 * (200 / 300));
     near(during.to, 2);
-    near(found.counterexample!.trace.time, (during.from + during.to) / 2);
+    near(found.counterexample.trace.time, (during.from + during.to) / 2);
   });
 
   test("needs at least two nodes", () => {
@@ -94,7 +95,7 @@ describe("apart", () => {
     const { a, b, c } = target.refs;
     const found = failure(target, apart(a, b, c));
     expect(found.layers).toEqual(["a", "c"]);
-    expect(found.counterexample!.during).toEqual([{ from: 0, to: 0 }]);
+    expect(found.counterexample.during).toEqual([{ from: 0, to: 0 }]);
     passes(target, apart(a, b));
   });
 });
@@ -115,8 +116,8 @@ describe("inside and onStage", () => {
       inside(drifting.refs.chip, drifting.refs.box),
     );
     expect(found.layers).toEqual(["chip", "box"]);
-    near(found.counterexample!.during[0]!.from, (2 * 80) / 150);
-    near(found.counterexample!.during[0]!.to, 2);
+    near(found.counterexample.during[0]!.from, (2 * 80) / 150);
+    near(found.counterexample.during[0]!.to, 2);
   });
 
   test("inside and onStage work directly in intervals()", () => {
@@ -146,7 +147,7 @@ describe("inside and onStage", () => {
   test("onStage fails with a cut-off message", () => {
     const found = failure(drifting, onStage(drifting.refs.chip));
     expect(found.message).toContain("cut off");
-    near(found.counterexample!.during[0]!.from, (2 * 80) / 150);
+    near(found.counterexample.during[0]!.from, (2 * 80) / 150);
   });
 
   test("onStage passes for on-stage nodes", () => {
@@ -169,7 +170,7 @@ describe("within", () => {
 
   test("scalar bounds", () => {
     const found = failure(spin, within(spin.refs.spinner, "rotate", [0, 360]));
-    near(found.counterexample!.during[0]!.from, 1.8);
+    near(found.counterexample.during[0]!.from, 1.8);
     expect(found.data).toMatchObject({ property: "rotate" });
     passes(spin, within(spin.refs.spinner, "rotate", [0, 400]));
   });
@@ -182,7 +183,7 @@ describe("within", () => {
         [480, 420],
       ]),
     );
-    near(found.counterexample!.during[0]!.from, 1.92);
+    near(found.counterexample.during[0]!.from, 1.92);
     passes(
       spin,
       within(spin.refs.card, "offset", [
@@ -197,7 +198,7 @@ describe("within", () => {
           [0, 0],
           [600, 50],
         ]),
-      ).counterexample!.during[0]!.from,
+      ).counterexample.during[0]!.from,
     ).toBeGreaterThan(0.9);
   });
 });
@@ -264,8 +265,8 @@ describe("legible", () => {
       });
     });
     const found = failure(target, legible());
-    expect(found.counterexample!.during[0]!.from).toBeGreaterThan(0.9);
-    near(found.counterexample!.during[0]!.to, 2);
+    expect(found.counterexample.during[0]!.from).toBeGreaterThan(0.9);
+    near(found.counterexample.during[0]!.to, 2);
   });
 
   test("fails only while partially faded, ignoring invisible text", () => {
@@ -280,7 +281,7 @@ describe("legible", () => {
       });
     });
     const found = failure(target, legible());
-    const during = found.counterexample!.during;
+    const during = found.counterexample.during;
     expect(during).toHaveLength(1);
     expect(during[0]!.from).toBeLessThan(1e-3);
     const grey = 1 - 0.5347;
@@ -315,7 +316,7 @@ describe("legible", () => {
       });
     });
     const found = failure(target, legible());
-    const during = found.counterexample!.during;
+    const during = found.counterexample.during;
     expect(during).toHaveLength(1);
     expect(during[0]!.from).toBeLessThan(1e-3);
     expect(during[0]!.to).toBeGreaterThan(0.3);
@@ -348,11 +349,11 @@ describe("legible", () => {
       });
     });
     const found = failure(target, legible());
-    expect(found.counterexample!.trace.params).toEqual({
+    expect(found.counterexample.trace.params).toEqual({
       theme: "dark",
       mode: "light",
     });
-    expect(found.counterexample!.trace.events).toEqual([]);
+    expect(found.counterexample.trace.events).toEqual([]);
     expect((found.data as { contrast: number }).contrast).toBeCloseTo(1, 5);
   });
 
@@ -460,7 +461,7 @@ describe("readableSize", () => {
 
   test("fails once the rendered size drops under the minimum", () => {
     const found = failure(shrinking, readableSize());
-    near(found.counterexample!.during[0]!.from, 1.6);
+    near(found.counterexample.during[0]!.from, 1.6);
     expect(found.layers).toEqual(["g/t"]);
     expect(found.message).toContain("12px");
   });
@@ -468,7 +469,7 @@ describe("readableSize", () => {
   test("min option", () => {
     passes(shrinking, readableSize({ min: 10 }));
     expect(
-      failure(shrinking, readableSize({ min: 15 })).counterexample!.during[0]!
+      failure(shrinking, readableSize({ min: 15 })).counterexample.during[0]!
         .from,
     ).toBeGreaterThan(0.99);
   });
@@ -485,7 +486,7 @@ describe("speedLimit", () => {
 
   test("fails while faster than the limit", () => {
     const found = failure(sprint, speedLimit(sprint.refs.dot, { max: 200 }));
-    const during = found.counterexample!.during[0]!;
+    const during = found.counterexample.during[0]!;
     near(during.from, 200 / 300 / 60, 1e-4);
     near(during.to, 1 + (1 - 200 / 300) / 60, 1e-4);
     expect((found.data as { speed: number }).speed).toBeCloseTo(300, 0);
@@ -499,8 +500,8 @@ describe("speedLimit", () => {
       });
     });
     const found = failure(hop, speedLimit("dot", { max: 1000, over: 0.05 }));
-    near(found.counterexample!.during[0]!.from, 1, 1e-6);
-    near(found.counterexample!.during[0]!.to, 1.05, 1e-6);
+    near(found.counterexample.during[0]!.from, 1, 1e-6);
+    near(found.counterexample.during[0]!.to, 1.05, 1e-6);
     passes(hop, speedLimit("dot", { max: 2001, over: 0.05 }));
   });
 
@@ -527,7 +528,7 @@ describe("predicates and composed rules", () => {
     const found = failure(toggled, or(is(mode, "a"), not(shown(n))));
     expect(found.message).toBe("condition is false");
     expect(found.layers).toEqual(["n"]);
-    expect(found.counterexample!.trace.params).toEqual({ mode: "b" });
+    expect(found.counterexample.trace.params).toEqual({ mode: "b" });
   });
 
   test("rules compose with implies and keep rich failure messages", () => {
@@ -535,7 +536,7 @@ describe("predicates and composed rules", () => {
     passes(toggled, is(mode, "a").implies(inside(n, box)));
     const found = failure(toggled, is(mode, "b").implies(inside(n, box)));
     expect(found.message).toContain("n sticks out of box");
-    expect(found.counterexample!.trace.params).toEqual({ mode: "b" });
+    expect(found.counterexample.trace.params).toEqual({ mode: "b" });
   });
 });
 
@@ -552,7 +553,7 @@ describe("transitions", () => {
 
   test("a crossing that exists only while the transition is in flight", () => {
     const found = failure(sliding, apart(sliding.refs.a, sliding.refs.b));
-    const { trace, during } = found.counterexample!;
+    const { trace, during } = found.counterexample;
     expect(trace.params).toEqual({ pos: "left" });
     expect(trace.events).toMatchObject([
       { kind: "choose", param: "pos", value: "right" },
@@ -575,6 +576,28 @@ describe("transitions", () => {
       return { a, b };
     });
     passes(target, apart(target.refs.a, target.refs.b));
+  });
+
+  test("an overshooting choice that may be interrupted again and again is undecided, not proved", () => {
+    const springy = scene({ size: [400, 200], duration: 1 }, (s) => {
+      const side = s.choice("side", ["left", "right"], {
+        transition: 0.5,
+        ease: cubic(0.3, 1.5, 0.6, 1),
+      });
+      s.rect("dot", {
+        size: [10, 10],
+        offset: side.match({ left: [100, 100], right: [300, 100] }),
+      });
+    });
+    const report = run(springy, onStage("dot"));
+    expect(report).toMatchObject({ ok: false, proved: false, unknown: 1 });
+    const [outcome] = report.outcomes;
+    expect(outcome).toMatchObject({
+      status: "unknown",
+      reason: { limit: "overlap", depth: 2 },
+    });
+    if (outcome?.status === "unknown" && outcome.reason.limit === "overlap")
+      expect(outcome.reason.replayed).toBeGreaterThan(0);
   });
 });
 
@@ -623,7 +646,7 @@ describe("dependencies", () => {
       target,
       not(and(is(gate, "open"), is(deep, "y"), shown(n), not(shown(m)))),
     );
-    expect(found.counterexample!.trace.params).toEqual({
+    expect(found.counterexample.trace.params).toEqual({
       gate: "open",
       deep: "y",
     });
@@ -663,17 +686,22 @@ describe("reports", () => {
       ],
     );
     expect(report.outcomes[0]!.check).toBe(warn);
-    expect(report.ok).toBe(true);
+    expect(summarize(report.outcomes)).toEqual({
+      ok: true,
+      proved: false,
+      pass: 1,
+      fail: 1,
+      unknown: 0,
+    });
     expect(prove(target, [warn, check("strict", apart("a", "b"))]).ok).toBe(
       false,
     );
   });
 
-  test("an unknown node in a check reports a failure cleanly", () => {
-    const outcome = prove(two, [check("missing", onStage("nope"))])
-      .outcomes[0]!;
-    expect(outcome.status).toBe("fail");
-    expect((outcome as Failed).counterexample).toBeUndefined();
+  test("a check that throws is a defect and propagates out of prove", () => {
+    expect(() => prove(two, [check("missing", onStage("nope"))])).toThrow(
+      "nope",
+    );
   });
 });
 
@@ -756,21 +784,20 @@ describe("performance", () => {
     expect(elapsed).toBeLessThan(2000);
   });
 
-  test("every outcome carries its time and where its check was declared", () => {
+  test("every outcome carries where its check was declared", () => {
     for (const outcome of prove(big, bigChecks).outcomes) {
-      expect(outcome.ms).toBeGreaterThanOrEqual(0);
       expect(outcome.check.source?.file).toEndWith("test/prove.test.ts");
       expect(outcome.check.source?.line).toBeGreaterThan(0);
     }
   });
 
-  test("a spent budget leaves checks unknown instead of running on", () => {
-    const report = prove(big, bigChecks, { budgetMs: 0 });
-    expect(report.ok).toBe(false);
-    for (const outcome of report.outcomes) {
-      expect(outcome.status).toBe("unknown");
-      if (outcome.status === "unknown")
-        expect(outcome.message).toContain("0 ms budget");
-    }
+  test("a stopped check is unknown instead of running on", () => {
+    const report = prove(big, bigChecks, { stop: () => true });
+    expect(report).toMatchObject({ ok: false, proved: false, pass: 0 });
+    for (const outcome of report.outcomes)
+      expect(outcome).toMatchObject({
+        status: "unknown",
+        reason: { limit: "stopped", regions: 0 },
+      });
   });
 });

@@ -1,12 +1,7 @@
 import { Predicate, Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { at } from "motionir/query";
-import {
-  type Interval,
-  type Outcome,
-  type Report,
-  type Severity,
-} from "motionir/prove";
+import type { Interval, Outcome, Severity } from "motionir/prove";
 
 export const Tab = Schema.Literals(["proofs", "clocks", "properties"]);
 export type Tab = typeof Tab.Type;
@@ -38,8 +33,10 @@ export const primitives = (value: unknown) =>
 export const severityRank = (item: ProofItem) =>
   item.status === "pass" ? 2 : item.severity === "warning" ? 1 : 0;
 
-export const proofsOf = (report: Report): ReadonlyArray<ProofItem> =>
-  report.outcomes.toSorted((a, b) => severityRank(a) - severityRank(b));
+export const proofsOf = (
+  outcomes: ReadonlyArray<Outcome>,
+): ReadonlyArray<ProofItem> =>
+  outcomes.toSorted((a, b) => severityRank(a) - severityRank(b));
 
 export const failed = (item: ProofItem) => item.status !== "pass";
 
@@ -71,7 +68,7 @@ export const failingNow = (
   item: ProofItem,
   trace: Trace,
 ): boolean => {
-  if (item.status !== "fail" || item.counterexample === undefined) return false;
+  if (item.status !== "fail") return false;
   try {
     return !at(scene, trace).holds(item.check.holds);
   } catch {

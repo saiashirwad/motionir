@@ -51,7 +51,7 @@ export const loadedOf = (
     name,
     scene,
     duration,
-    proofs: proofsOf(prove(scene, checks)),
+    proofs: proofsOf(prove(scene, checks).outcomes),
     facts: [
       ["File", `examples/${name}.ts`],
       ["Size", `${width}×${height}`],

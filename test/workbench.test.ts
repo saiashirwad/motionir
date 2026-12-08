@@ -30,8 +30,7 @@ const loaded = loadedOf("checkout", checkoutModule);
 const selected = loaded.proofs.findIndex((item) => item.status === "fail");
 if (selected < 0) throw new Error("checkout has no failing proof");
 const item = loaded.proofs[selected]!;
-if (item.status !== "fail" || item.counterexample === undefined)
-  throw new Error("checkout has no counterexample");
+if (item.status !== "fail") throw new Error("checkout has no failing proof");
 const found = item.counterexample;
 
 test("loading finds the scene and its checks among the module's exports", () => {
@@ -88,7 +87,7 @@ test("proofs come from the report, failures first, each with its check", () => {
   expect(
     loaded.proofs.every((proof) => checkoutChecks.includes(proof.check)),
   ).toBe(true);
-  expect(proofsOf({ ok: true, proved: true, outcomes: [] })).toEqual([]);
+  expect(proofsOf([])).toEqual([]);
 });
 
 test("selecting a proof focuses its nodes, replays its counterexample, and closes cleanly", () => {

@@ -341,7 +341,17 @@ export interface Counterexample {
   readonly precision: number;
 }
 
-export type Coverage = "all" | "bounded";
+export type Reason =
+  | {
+      readonly limit: "stopped" | "regions" | "cells";
+      readonly regions: number;
+    }
+  | {
+      readonly limit: "overlap";
+      readonly regions: number;
+      readonly depth: number;
+      readonly replayed: number;
+    };
 
 export interface Head {
   readonly label: string;
@@ -349,28 +359,33 @@ export interface Head {
   readonly severity: Severity;
   readonly layers: ReadonlyArray<string>;
   readonly check: Check;
-  readonly ms: number;
 }
 
 export type Outcome = Head &
   (
-    | {
-        readonly status: "pass";
-        readonly scope: Coverage;
-        readonly overlap?: number;
-      }
+    | { readonly status: "pass" }
     | {
         readonly status: "fail";
         readonly message: string;
         readonly data?: unknown;
-        readonly counterexample?: Counterexample;
+        readonly counterexample: Counterexample;
       }
-    | { readonly status: "unknown"; readonly message: string }
+    | {
+        readonly status: "unknown";
+        readonly message: string;
+        readonly reason: Reason;
+      }
   );
 
-export interface Report {
+export interface Summary {
   readonly ok: boolean;
   readonly proved: boolean;
+  readonly pass: number;
+  readonly fail: number;
+  readonly unknown: number;
+}
+
+export interface Report extends Summary {
   readonly outcomes: ReadonlyArray<Outcome>;
 }
 

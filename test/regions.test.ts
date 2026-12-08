@@ -28,7 +28,7 @@ const failure = (target: SceneLike, spec: Predicate): Failed => {
   const found = outcome(target, spec);
   if (found.status !== "fail")
     throw new Error(`expected a failure, got ${found.status}`);
-  expect(at(target, found.counterexample!.trace).holds(spec)).toBe(false);
+  expect(at(target, found.counterexample.trace).holds(spec)).toBe(false);
   return found;
 };
 
@@ -49,7 +49,7 @@ describe("ranges are spans", () => {
   test("an overlap that exists only for mid-range values is caught with the failing value", () => {
     missedBefore(slider, apart("post", "knob"));
     const found = failure(slider, apart("post", "knob"));
-    const value = found.counterexample!.trace.params["level"];
+    const value = found.counterexample.trace.params["level"];
     expect(typeof value).toBe("number");
     expect(value as number).toBeGreaterThan(14 / 3);
     expect(value as number).toBeLessThan(16 / 3);
@@ -65,10 +65,7 @@ describe("ranges are spans", () => {
       });
       return { level };
     });
-    expect(outcome(short, apart("post", "knob"))).toMatchObject({
-      status: "pass",
-      scope: "all",
-    });
+    expect(outcome(short, apart("post", "knob")).status).toBe("pass");
   });
 });
 
@@ -93,7 +90,7 @@ describe("choices move at any time", () => {
       return { pos };
     });
     missedBefore(intro, apart("flash", "puck"));
-    const { trace } = failure(intro, apart("flash", "puck")).counterexample!;
+    const { trace } = failure(intro, apart("flash", "puck")).counterexample;
     expect(trace.events.length).toBe(1);
     expect(trace.events[0]!.at).toBeGreaterThan(0.5);
     expect(trace.events[0]!.at).toBeLessThan(1);
@@ -120,7 +117,7 @@ describe("choices move at any time", () => {
     const { trace } = failure(
       diagonal,
       apart("post", "lane/puck"),
-    ).counterexample!;
+    ).counterexample;
     expect(new Set(trace.events.map((event) => event.param))).toEqual(
       new Set(["across", "down"]),
     );
@@ -137,7 +134,7 @@ describe("choices move at any time", () => {
       return { pos };
     });
     missedBefore(corner, apart("post", "puck"));
-    const { trace } = failure(corner, apart("post", "puck")).counterexample!;
+    const { trace } = failure(corner, apart("post", "puck")).counterexample;
     const chosen = trace.events.filter((event) => event.kind === "choose");
     expect(chosen.length).toBeGreaterThanOrEqual(2);
     const [first, second] = chosen.slice(-2);
@@ -189,19 +186,16 @@ describe("frozen values remember other inputs", () => {
     const spec = legible({ layers: ["total"], background: "bg" });
     const flat = build(false);
     missedBefore(flat, spec);
-    const { trace } = failure(flat, spec).counterexample!;
+    const { trace } = failure(flat, spec).counterexample;
     expect(new Set(trace.events.map((event) => event.param))).toEqual(
       new Set(["promo", "theme"]),
     );
-    expect(outcome(build(true), spec)).toMatchObject({
-      status: "pass",
-      scope: "all",
-    });
+    expect(outcome(build(true), spec).status).toBe("pass");
   });
 });
 
 describe("a pass over every scenario holds on random traces", () => {
-  test("random traces of up to four events never violate an all-scope pass", () => {
+  test("random traces of up to four events never violate a pass", () => {
     const problems: string[] = [];
     let covered = 0;
     for (let seed = 1; seed <= 40; seed++) {
@@ -211,7 +205,7 @@ describe("a pass over every scenario holds on random traces", () => {
         const holds = nodeExpr(random(stream), ir, 1e-6);
         const loose = nodeExpr(random(stream), ir, 2e-6);
         const found = prove(ir, [check("c", holds)]).outcomes[0]!;
-        if (found.status !== "pass" || found.scope !== "all") continue;
+        if (found.status !== "pass") continue;
         covered++;
         const end = horizonOf(ir, expr.reads(ir, holds).params);
         const r = random(stream * 13 + 5);

@@ -93,7 +93,7 @@ export const counterexamples = (
   outcomes: ReadonlyArray<Outcome>,
 ): ReadonlyArray<Cell> =>
   outcomes.flatMap((outcome, index) =>
-    outcome.status === "fail" && outcome.counterexample !== undefined
+    outcome.status === "fail"
       ? [
           {
             label: `✗ ${index + 1} ${outcome.label}`,

@@ -1,11 +1,7 @@
-import { Context, Effect, Layer, Stream } from "effect";
+import type { Timed } from "@motionir/effect/schema";
+import { Clock, Context, Duration, Effect, Layer, Stream } from "effect";
 import type { Scene } from "motionir";
-import {
-  prove,
-  type Check,
-  type Outcome,
-  type ProveOptions,
-} from "motionir/prove";
+import { proveCheck, type Check } from "motionir/prove";
 
 export class Prover extends Context.Service<
   Prover,
@@ -13,19 +9,32 @@ export class Prover extends Context.Service<
     outcomes(
       scene: Scene,
       checks: ReadonlyArray<Check>,
-      options: ProveOptions,
-    ): Stream.Stream<Outcome>;
+      budget: Duration.Input,
+    ): Stream.Stream<Timed>;
   }
 >()("@motionir/cli/Prover") {
   static readonly layer = Layer.succeed(
     Prover,
     Prover.of({
-      outcomes: (scene, checks, options) =>
+      outcomes: (scene, checks, budget) =>
         Stream.fromIterable(checks).pipe(
           Stream.mapEffect((check) =>
-            Effect.sync(() => prove(scene, [check], options).outcomes),
+            Clock.clockWith((clock) => {
+              const deadline =
+                clock.currentTimeMillisUnsafe() + Duration.toMillis(budget);
+              return Effect.timed(
+                Effect.sync(() =>
+                  proveCheck(scene, check, {
+                    stop: () => clock.currentTimeMillisUnsafe() >= deadline,
+                  }),
+                ),
+              );
+            }),
           ),
-          Stream.flattenIterable,
+          Stream.map(([elapsed, outcome]) => ({
+            outcome,
+            ms: Duration.toMillis(elapsed),
+          })),
         ),
     }),
   );

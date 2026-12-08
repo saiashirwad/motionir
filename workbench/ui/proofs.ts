@@ -59,7 +59,7 @@ const ruler = (h: H, model: Model, context: Context) => {
 
 const track = (h: H, item: ProofItem, duration: number) => {
   if (item.status === "pass") return h.span.class("pass-rail");
-  if (item.status === "unknown" || item.counterexample === undefined)
+  if (item.status === "unknown")
     return h.span.class("static-msg").children(item.message);
   return item.counterexample.during.map((interval) => {
     const left = duration <= 0 ? 0 : Math.max(0, interval.from) / duration;
@@ -175,11 +175,7 @@ const detailFields = (
         "Status",
         h.span
           .class("value", "ok")
-          .children(
-            item.scope === "all"
-              ? "Proved for any inputs and events"
-              : `Proved up to ${item.overlap ?? 2} overlapping transitions`,
-          ),
+          .children("Proved for any inputs and events"),
       ),
       ...field(h, "Kind", h.span.class("value").children(item.kind)),
       ...field(h, "Severity", h.span.class("value").children(item.severity)),
@@ -196,7 +192,6 @@ const detailFields = (
       ...head,
     ];
   const found = item.counterexample;
-  if (found === undefined) return head;
   const settled = Object.entries(found.trace.params);
   const fields: ReadonlyArray<Content>[] = [
     head,
@@ -265,7 +260,7 @@ const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
         .children(`+${item.layers.length - limit} more`),
     );
   const buttons: ReadonlyArray<Content> =
-    item.status === "fail" && item.counterexample !== undefined
+    item.status === "fail"
       ? [
           focusButton(h)
             .class("primary")
