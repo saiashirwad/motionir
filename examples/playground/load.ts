@@ -1,12 +1,9 @@
-import { Result, Schema } from "effect";
 import type { Location, Scene } from "motionir";
 import { prove } from "motionir/prove";
 import { demos } from "../demos.ts";
 import { proofsOf, seconds, type ProofItem } from "./proofs.ts";
 import sourceLocations from "./sources.json";
 import { ticksOf, type Tick } from "./ticks.ts";
-
-export const Query = Schema.Struct({ demo: Schema.optionalKey(Schema.String) });
 
 export interface Loaded {
   readonly title: string;
@@ -19,8 +16,7 @@ export interface Loaded {
 }
 
 export const load = (search: string): Loaded => {
-  const query = Schema.decodeUnknownResult(Query)(Object.fromEntries(new URLSearchParams(search)));
-  const requested = Result.isSuccess(query) ? query.success.demo ?? "launch" : "launch";
+  const requested = new URLSearchParams(search).get("demo") ?? "launch";
   const name = demos[requested] === undefined ? "launch" : requested;
   const demo = demos[name]!;
   const { scene } = demo;

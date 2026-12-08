@@ -1,7 +1,8 @@
+import { isDiscrete } from "./evaluate.ts";
 import type { Discrete, Property, PropertyMap, SceneIR } from "./ir.ts";
 import { cell as makeCell, exact, lit, symbols, type Cell, type Lin } from "./lin.ts";
 import type { Timeline } from "./motion.ts";
-import { locate, type Enclosure, type Track } from "./track.ts";
+import { locate, type Enclosure, type Timing, type Track } from "./track.ts";
 import type { FrameBase } from "./types.ts";
 
 export type Possible<P extends Property> = P extends Discrete ? ReadonlyArray<PropertyMap[P]> : Enclosure<PropertyMap[P]>;
@@ -22,7 +23,14 @@ export interface View {
   culprits(layer: string, property: Property): ReadonlyArray<string>;
 }
 
-const discrete = (property: Property): property is Discrete => property === "visible" || property === "content";
+export function clockLin(timing: Timing, cell: Cell): Lin {
+  const { knots, shapes } = timing.line;
+  const shape = shapes[locate(knots, cell.mid)]!;
+  if (shape.kind === "hold") return lit(shape.value);
+  if (shape.kind !== "ramp" || shape.t1 === shape.t0) return lit(timing.at(cell.mid));
+  const k = (shape.to - shape.from) / (shape.t1 - shape.t0);
+  return exact(cell, shape.from + (cell.mid - shape.t0) * k, k);
+}
 
 export function values<T>(track: Track<T>, cell: Cell): ReadonlyArray<T> {
   if (!(cell.to > cell.from)) return [track.at(cell.from)];
@@ -57,21 +65,13 @@ export function traceView(timeline: Timeline): View {
     knots: (layer, property) => timeline.track(layer, property).knots,
     over: <P extends Property>(layer: string, property: P, cell: Cell): Possible<P> => {
       const track = timeline.track(layer, property);
-      return (discrete(property) ? values(track, cell) : track.over(cell)) as Possible<P>;
+      return (isDiscrete(property) ? values(track, cell) : track.over(cell)) as Possible<P>;
     },
     blame: (symbol) => table.keys[symbol],
     cell: (from, to) => makeCell(from, to, table),
     frame: (time) => timeline.frame(time),
     clockKnots: (id) => timeline.timing(id).line.knots,
-    clock: (id, cell) => {
-      const timing = timeline.timing(id);
-      const { knots, shapes } = timing.line;
-      const shape = shapes[locate(knots, cell.mid)]!;
-      if (shape.kind === "hold") return lit(shape.value);
-      if (shape.kind !== "ramp" || shape.t1 === shape.t0) return lit(timing.at(cell.mid));
-      const k = (shape.to - shape.from) / (shape.t1 - shape.t0);
-      return exact(cell, shape.from + (cell.mid - shape.t0) * k, k);
-    },
+    clock: (id, cell) => clockLin(timeline.timing(id), cell),
     changes: (param) => {
       const known = changes.get(param);
       if (known !== undefined) return known;

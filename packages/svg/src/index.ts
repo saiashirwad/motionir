@@ -1,5 +1,4 @@
-import type { SceneLike } from "motionir";
-import { createReport, irOf, resolveDuration, type EmitResult, type Handling, type Target } from "motionir/target";
+import { createTarget, type EmitResult, type Handling, type Target } from "motionir/target";
 import { renderSvg, type SvgOptions } from "./render.ts";
 
 export type { SvgOptions };
@@ -31,16 +30,5 @@ export const supports: Readonly<Record<string, Handling>> = {
   stroke: "native",
 };
 
-export function emit(scene: SceneLike, options: SvgOptions = {}): SvgResult {
-  const ir = irOf(scene);
-  const duration = resolveDuration(ir, options);
-  const { svg, notes } = renderSvg(ir, duration, options);
-  const report = createReport("svg", ir, duration, notes, options.strict ?? false);
-  return { output: svg, report };
-}
-
-export const target: Target<string, SvgOptions> = {
-  name: "svg",
-  supports,
-  emit,
-};
+export const target: Target<string, SvgOptions> = createTarget("svg", supports, renderSvg);
+export const emit = target.emit;

@@ -176,8 +176,6 @@ const isBinding = (value: unknown): value is Binding<unknown> =>
 
 const toBinding = <T>(value: Value<T>): Binding<T> => (isBinding(value) ? (value as Binding<T>) : { kind: "const", value: value as T });
 
-const toColor = (value: unknown): unknown => (typeof value === "string" ? hex(value) : value);
-
 function toPaint(value: unknown): unknown {
   if (typeof value === "string") return { kind: "solid", color: hex(value) };
   if (Array.isArray(value)) return { kind: "solid", color: value };
@@ -235,7 +233,7 @@ function propBindings(props: object): Record<string, Binding<unknown>> {
   }
   const stroke = (props as { readonly stroke?: { readonly width?: Value<number>; readonly color?: Value<ColorInput> } }).stroke;
   if (stroke?.width !== undefined) out.strokeWidth = toBinding(stroke.width);
-  if (stroke?.color !== undefined) out.strokeColor = mapBinding(toBinding(stroke.color), toColor);
+  if (stroke?.color !== undefined) out.strokeColor = mapBinding(toBinding(stroke.color), (v) => (typeof v === "string" ? hex(v) : v));
   return out;
 }
 

@@ -39,15 +39,14 @@ const track = (h: H, item: ProofItem, duration: number) => {
   if (item.status === "pass") return h.span.class("pass-rail");
   if (item.status === "unknown" || item.counterexample === undefined) return h.span.class("static-msg").children(item.message);
   return item.counterexample.during.map((interval) => {
-    const left = duration <= 0 ? 0 : (Math.max(0, interval.from) / duration) * 100;
-    const right = duration <= 0 ? 0 : (Math.min(duration, interval.to) / duration) * 100;
-    return h.span.class("band").style({ left: `${left.toFixed(4)}%`, width: `${Math.max(0, right - left).toFixed(4)}%` });
+    const left = duration <= 0 ? 0 : Math.max(0, interval.from) / duration;
+    const right = duration <= 0 ? 0 : Math.min(duration, interval.to) / duration;
+    return h.span.class("band").style({ left: pct(left), width: pct(Math.max(0, right - left)) });
   });
 };
 
-const rows = (h: H, model: Model, context: Context, visible: ReadonlyArray<number>) => {
-  const selected = model.selected === null ? -1 : visible.indexOf(model.selected);
-  return visible.map((index) =>
+const rows = (h: H, model: Model, context: Context, visible: ReadonlyArray<number>) =>
+  visible.map((index) =>
     h.lazy(
       (h, current: number, isSelected: boolean, isLive: boolean) =>
         h.li
@@ -61,11 +60,10 @@ const rows = (h: H, model: Model, context: Context, visible: ReadonlyArray<numbe
             h.span.class("proof-col-rule", "badge").children(context.proofs[current]!.kind),
           ),
       index,
-      selected === index ? true : false,
+      model.selected === index,
       model.live.includes(index),
     ),
   );
-};
 
 const value = (h: H, entry: readonly [string, number | string]) => h.span.class("value").children(`${entry[0]} ${typeof entry[1] === "number" ? Number(entry[1].toFixed(3)) : entry[1]}`);
 

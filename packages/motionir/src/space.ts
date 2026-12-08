@@ -1,10 +1,6 @@
 import type { PathSeg, Vec } from "./ir.ts";
 import type { Box, Matrix } from "./types.ts";
 
-export type { Box, Matrix };
-
-export const identity: Matrix = [1, 0, 0, 1, 0, 0];
-
 export function multiply(m: Matrix, n: Matrix): Matrix {
   return [
     m[0] * n[0] + m[2] * n[1],
@@ -35,10 +31,17 @@ export function local(pose: { readonly offset: Vec; readonly rotate: number; rea
 
 export function union(boxes: ReadonlyArray<Box>): Box | undefined {
   if (boxes.length === 0) return undefined;
-  return {
-    min: [Math.min(...boxes.map((b) => b.min[0])), Math.min(...boxes.map((b) => b.min[1]))],
-    max: [Math.max(...boxes.map((b) => b.max[0])), Math.max(...boxes.map((b) => b.max[1]))],
-  };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const b of boxes) {
+    if (b.min[0] < minX) minX = b.min[0];
+    if (b.min[1] < minY) minY = b.min[1];
+    if (b.max[0] > maxX) maxX = b.max[0];
+    if (b.max[1] > maxY) maxY = b.max[1];
+  }
+  return { min: [minX, minY], max: [maxX, maxY] };
 }
 
 export function intersect(a: Box, b: Box): Box | undefined {
@@ -50,11 +53,21 @@ export function intersect(a: Box, b: Box): Box | undefined {
 }
 
 export function transform(m: Matrix, box: Box): Box {
-  const corners: ReadonlyArray<Vec> = [box.min, [box.max[0], box.min[1]], box.max, [box.min[0], box.max[1]]];
-  return union(corners.map((corner) => apply(m, corner)).map((point) => ({ min: point, max: point })))!;
+  const [x0, y0] = box.min;
+  const [x1, y1] = box.max;
+  const ax = m[0] * x0;
+  const bx = m[0] * x1;
+  const cx = m[2] * y0;
+  const dx = m[2] * y1;
+  const ay = m[1] * x0;
+  const by = m[1] * x1;
+  const cy = m[3] * y0;
+  const dy = m[3] * y1;
+  return {
+    min: [Math.min(ax, bx) + Math.min(cx, dx) + m[4], Math.min(ay, by) + Math.min(cy, dy) + m[5]],
+    max: [Math.max(ax, bx) + Math.max(cx, dx) + m[4], Math.max(ay, by) + Math.max(cy, dy) + m[5]],
+  };
 }
-
-export const hull = (points: ReadonlyArray<Vec>): Box | undefined => union(points.map((point) => ({ min: point, max: point })));
 
 function cubicExtrema1D(p0: number, p1: number, p2: number, p3: number): readonly [number, number] {
   const evalAt = (t: number) => {

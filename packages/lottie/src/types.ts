@@ -13,27 +13,18 @@ export interface LottieKeyframe<T> {
   readonly ti?: ReadonlyArray<number>;
 }
 
-export type LottieScalar =
-  | { readonly a: 0; readonly k: number }
-  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<readonly [number]>> };
+type LottieProp<S, K = S> =
+  | { readonly a: 0; readonly k: S }
+  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<K>> };
 
-export type LottieVec2 =
-  | { readonly a: 0; readonly k: readonly [number, number] }
-  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<readonly [number, number]>> };
-
-export type LottieVec3 =
-  | { readonly a: 0; readonly k: readonly [number, number, number] }
-  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<readonly [number, number, number]>> };
-
-export type LottieColor =
-  | { readonly a: 0; readonly k: readonly [number, number, number, number] }
-  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<readonly [number, number, number, number]>> };
+export type LottieScalar = LottieProp<number, readonly [number]>;
+export type LottieVec2 = LottieProp<readonly [number, number]>;
+export type LottieVec3 = LottieProp<readonly [number, number, number]>;
+export type LottieColor = LottieProp<readonly [number, number, number, number]>;
 
 export interface LottieGradientColors {
   readonly p: number;
-  readonly k:
-    | { readonly a: 0; readonly k: ReadonlyArray<number> }
-    | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>> };
+  readonly k: LottieProp<ReadonlyArray<number>>;
 }
 
 export interface LottieBezier {
@@ -43,9 +34,7 @@ export interface LottieBezier {
   readonly o: ReadonlyArray<readonly [number, number]>;
 }
 
-export type LottieShapeProp =
-  | { readonly a: 0; readonly k: LottieBezier }
-  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<readonly [LottieBezier]>> };
+export type LottieShapeProp = LottieProp<LottieBezier, readonly [LottieBezier]>;
 
 export interface LottieTransform {
   readonly o: LottieScalar;

@@ -23,5 +23,3 @@ const animationFrames = Stream.suspend(() =>
   ));
 
 export const browser: Layer.Layer<Frames> = Layer.succeed(Frames, { stamps: animationFrames });
-
-export const synthetic = (stamps: ReadonlyArray<number>): Layer.Layer<Frames> => Layer.succeed(Frames, { stamps: Stream.fromIterable(stamps) });

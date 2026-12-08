@@ -21,7 +21,7 @@ export interface Cell {
   share(key: string): number;
 }
 
-export interface Symbols {
+interface Symbols {
   readonly index: Map<string, number>;
   readonly keys: string[];
 }
@@ -43,6 +43,8 @@ export function cell(from: number, to: number, table: Symbols = symbols()): Cell
 }
 
 const none: ReadonlyArray<number> = [];
+
+export const unbounded: Lin = { c: NaN, k: 0, e: none, r: Infinity, lo: -Infinity, hi: Infinity };
 
 export const lit = (c: number): Lin => ({ c, k: 0, e: none, r: 0, lo: c, hi: c });
 
@@ -117,15 +119,22 @@ export const sub = (a: Lin, b: Lin): Lin =>
   make(a.c - b.c, a.k - b.k, merge(a.e, b.e, 1, -1), a.r + b.r, a.lo - b.hi, a.hi - b.lo);
 
 const product = (a: readonly [number, number], b: readonly [number, number]): readonly [number, number] => {
-  const all = [a[0] * b[0], a[0] * b[1], a[1] * b[0], a[1] * b[1]].map((v) => (Number.isNaN(v) ? 0 : v));
-  return [Math.min(...all), Math.max(...all)];
+  const p0 = a[0] * b[0];
+  const p1 = a[0] * b[1];
+  const p2 = a[1] * b[0];
+  const p3 = a[1] * b[1];
+  const v0 = Number.isNaN(p0) ? 0 : p0;
+  const v1 = Number.isNaN(p1) ? 0 : p1;
+  const v2 = Number.isNaN(p2) ? 0 : p2;
+  const v3 = Number.isNaN(p3) ? 0 : p3;
+  return [Math.min(v0, v1, v2, v3), Math.max(v0, v1, v2, v3)];
 };
 
-const constant = (x: Lin): boolean => x.k === 0 && x.e.length === 0 && x.r === 0;
+export const isConstant = (x: Lin): boolean => x.k === 0 && x.e.length === 0 && x.r === 0;
 
 export function mul(cell: Cell, a: Lin, b: Lin): Lin {
-  if (constant(b)) return scale(a, b.c);
-  if (constant(a)) return scale(b, a.c);
+  if (isConstant(b)) return scale(a, b.c);
+  if (isConstant(a)) return scale(b, a.c);
   const [lo, hi] = product(range(cell, a), range(cell, b));
   const ra = linear(cell, a);
   const rb = linear(cell, b);
@@ -136,7 +145,7 @@ export function mul(cell: Cell, a: Lin, b: Lin): Lin {
 }
 
 export function sq(cell: Cell, a: Lin): Lin {
-  if (constant(a)) return lit(a.c * a.c);
+  if (isConstant(a)) return lit(a.c * a.c);
   const [l, h] = range(cell, a);
   const [lo, hi] = l >= 0 ? [l * l, h * h] : h <= 0 ? [h * h, l * l] : [0, Math.max(l * l, h * h)];
   const ra = linear(cell, a);
@@ -177,9 +186,36 @@ export function hull(cell: Cell, a: Lin, b: Lin): Lin {
   if (a === b) return a;
   const [al, ah] = range(cell, a);
   const [bl, bh] = range(cell, b);
-  const d = sub(make(a.c, a.k, a.e, 0, -Infinity, Infinity), make(b.c, b.k, b.e, 0, -Infinity, Infinity));
-  const reach = Math.abs(d.c) + linear(cell, d);
-  const half = merge(a.e, b.e, 0.5, 0.5);
+  const ae = a.e;
+  const be = b.e;
+  const half: number[] = [];
+  let diffSpread = 0;
+  let i = 0;
+  let j = 0;
+  while (i < ae.length || j < be.length) {
+    const ka = i < ae.length ? ae[i]! : Infinity;
+    const kb = j < be.length ? be[j]! : Infinity;
+    if (ka === kb) {
+      const va = ae[i + 1]!;
+      const vb = be[j + 1]!;
+      diffSpread += Math.abs(va - vb);
+      const mid = 0.5 * (va + vb);
+      if (mid !== 0) half.push(ka, mid);
+      i += 2;
+      j += 2;
+    } else if (ka < kb) {
+      const va = ae[i + 1]!;
+      diffSpread += Math.abs(va);
+      half.push(ka, 0.5 * va);
+      i += 2;
+    } else {
+      const vb = be[j + 1]!;
+      diffSpread += Math.abs(vb);
+      half.push(kb, 0.5 * vb);
+      j += 2;
+    }
+  }
+  const reach = Math.abs(a.c - b.c) + Math.abs(a.k - b.k) * cell.half + diffSpread;
   return make((a.c + b.c) / 2, (a.k + b.k) / 2, half, Math.max(a.r, b.r) + reach / 2, Math.min(al, bl), Math.max(ah, bh));
 }
 
@@ -215,29 +251,48 @@ function sinRange(l: number, h: number): readonly [number, number] {
   return [lo, hi];
 }
 
-const cosRange = (l: number, h: number): readonly [number, number] => sinRange(l + Math.PI / 2, h + Math.PI / 2);
+export const cosRange = (l: number, h: number): readonly [number, number] => sinRange(l + Math.PI / 2, h + Math.PI / 2);
 
 export function cosSin(cell: Cell, degrees: Lin): readonly [cos: Lin, sin: Lin] {
   const theta = scale(degrees, Math.PI / 180);
   const [l, h] = range(cell, theta);
   if (l === h) return [lit(Math.cos(l)), lit(Math.sin(l))];
-  const cos = apply(cell, theta, Math.cos, (a, b) => {
-    const [sl, sh] = sinRange(a, b);
-    return [-sh, -sl];
-  });
-  const sin = apply(cell, theta, Math.sin, cosRange);
   const [cl, ch] = cosRange(l, h);
   const [sl, sh] = sinRange(l, h);
+  const cos = apply(cell, theta, Math.cos, () => [-sh, -sl]);
+  const sin = apply(cell, theta, Math.sin, () => [cl, ch]);
   return [make(cos.c, cos.k, cos.e, cos.r, cl, ch), make(sin.c, sin.k, sin.e, sin.r, sl, sh)];
+}
+
+function insertTerm(e: ReadonlyArray<number>, symbol: number, coeff: number): ReadonlyArray<number> {
+  if (e.length === 0) return [symbol, coeff];
+  const out: number[] = [];
+  let inserted = false;
+  for (let i = 0; i < e.length; i += 2) {
+    const k = e[i]!;
+    const v = e[i + 1]!;
+    if (!inserted && k >= symbol) {
+      inserted = true;
+      if (k === symbol) {
+        const sum = v + coeff;
+        if (sum !== 0) out.push(k, sum);
+        continue;
+      }
+      out.push(symbol, coeff);
+    }
+    out.push(k, v);
+  }
+  if (!inserted) out.push(symbol, coeff);
+  return out;
 }
 
 export function attach(x: Lin, symbol: number, coeff: number): Lin {
   if (coeff === 0) return x;
-  return make(x.c, x.k, merge(x.e, [symbol, coeff], 1, 1), x.r, x.lo, x.hi);
+  return make(x.c, x.k, insertTerm(x.e, symbol, coeff), x.r, x.lo, x.hi);
 }
 
 export function interval(lo: number, hi: number, symbol: number): Lin {
-  if (!(lo <= hi)) return { c: NaN, k: 0, e: none, r: Infinity, lo: -Infinity, hi: Infinity };
+  if (!(lo <= hi)) return unbounded;
   if (lo === hi) return lit(lo);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { c: NaN, k: 0, e: none, r: Infinity, lo, hi };
   return make((lo + hi) / 2, 0, [symbol, (hi - lo) / 2], 0, lo, hi);
@@ -245,7 +300,7 @@ export function interval(lo: number, hi: number, symbol: number): Lin {
 
 export function fresh(cell: Cell, x: Lin, key: string): Lin {
   if (x.r === 0) return x;
-  return make(x.c, x.k, merge(x.e, [cell.symbol(key), x.r], 1, 1), 0, x.lo, x.hi);
+  return make(x.c, x.k, insertTerm(x.e, cell.symbol(key), x.r), 0, x.lo, x.hi);
 }
 
 const bez = (a: number, b: number, s: number) => 3 * a * (1 - s) ** 2 * s + 3 * b * (1 - s) * s ** 2 + s ** 3;

@@ -28,7 +28,7 @@ const lerpVec = (a: Vec, b: Vec, u: number): Vec => [lerp(a[0], b[0], u), lerp(a
 const lerpColor = (a: Color, b: Color, u: number): Color => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)];
 const pick = <T>(a: T, b: T, u: number): T => (u <= 0 ? a : b);
 
-function sampleStops(stops: ReadonlyArray<PaintStop>, at: number): Color {
+export function sampleStops(stops: ReadonlyArray<PaintStop>, at: number): Color {
   const first = stops[0]!;
   if (at <= first[0] || stops.length === 1) return first[1];
   const last = stops[stops.length - 1]!;
@@ -51,14 +51,11 @@ function lerpStops(a: ReadonlyArray<PaintStop>, b: ReadonlyArray<PaintStop>, u: 
 
 function liftSolid(color: Color, template: Exclude<Paint, { readonly kind: "solid" }>): Exclude<Paint, { readonly kind: "solid" }> {
   const stops: ReadonlyArray<PaintStop> = template.stops.map(([at]) => [at, color]);
-  switch (template.kind) {
-    case "linear":
-      return { kind: "linear", from: template.from, to: template.to, stops };
-    case "radial":
-      return { kind: "radial", center: template.center, radius: template.radius, stops };
-    case "conic":
-      return { kind: "conic", center: template.center, angle: template.angle, stops };
-  }
+  return { ...template, stops };
+}
+
+export function samplePaintColor(paint: Paint, offset: number): Color {
+  return paint.kind === "solid" ? paint.color : sampleStops(paint.stops, offset);
 }
 
 export function mixPaint(a: Paint, b: Paint, u: number): Paint {
@@ -152,6 +149,32 @@ export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
 
 export const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
 
+export const isOvershoot = (curve: Ease): boolean =>
+  curve.kind === "cubic" && (curve.y1 < 0 || curve.y1 > 1 || curve.y2 < 0 || curve.y2 > 1);
+
+export const isDiscrete = (property: Property): property is "visible" | "content" =>
+  property === "visible" || property === "content";
+
+export const widthOf = (property: Property): number =>
+  property === "fill" || property === "strokeColor"
+    ? 4
+    : property === "offset" || property === "scale" || property === "size"
+      ? 2
+      : isDiscrete(property)
+        ? 0
+        : 1;
+
+export function rangeDriver(ir: SceneIR, id: string): string | undefined {
+  let current = id;
+  for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
+    if (own(ir.params, current)?.kind === "range") return current;
+    const clock = own(ir.clocks, current);
+    if (clock === undefined) return undefined;
+    current = clock.parent;
+  }
+  return undefined;
+}
+
 export const own = <V>(record: Readonly<Record<string, V>>, id: string): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
 
 export function normalize(input: FrameInput): Trace {
@@ -191,6 +214,23 @@ export function verify(ir: SceneIR, event: Event): void {
   }
   if (param.kind !== "range") throw new Error(`a set event cannot target choice param ${event.param}`);
 }
+
+export type Rgb = readonly [number, number, number];
+
+export const srgbThreshold = 0.03928;
+const srgbLinear = (c: number): number => c / 12.92;
+const srgbPower = (c: number): number => ((c + 0.055) / 1.055) ** 2.4;
+export const srgbTransfer = (c: number): number => (c <= srgbThreshold ? srgbLinear(c) : srgbPower(c));
+export const srgbSlope = (c: number): number => (2.4 / 1.055) * ((c + 0.055) / 1.055) ** 1.4;
+export const srgbJump = Math.abs(srgbLinear(srgbThreshold) - srgbPower(srgbThreshold)) * 2;
+
+export const rgbOver = (color: Color, alpha: number, below: Rgb): Rgb => [
+  color[0] * alpha + below[0] * (1 - alpha),
+  color[1] * alpha + below[1] * (1 - alpha),
+  color[2] * alpha + below[2] * (1 - alpha),
+];
+
+export const rgbLuminance = ([r, g, b]: Rgb): number => 0.2126 * srgbTransfer(r) + 0.7152 * srgbTransfer(g) + 0.0722 * srgbTransfer(b);
 
 export function horizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
   return events.reduce((latest, event) => {

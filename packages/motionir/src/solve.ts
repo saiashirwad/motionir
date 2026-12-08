@@ -1,7 +1,7 @@
-import { own, paintColors, paintMaxAlpha } from "./evaluate.ts";
+import { own, paintColors, paintMaxAlpha, rgbLuminance, rgbOver, srgbJump, srgbSlope, srgbThreshold, srgbTransfer, type Rgb } from "./evaluate.ts";
 import { channels, footprint, slack as tolerance, type Bool, type Num, type Side } from "./ast.ts";
 import { shiftFrame } from "./frame.ts";
-import type { Color, Continuous, SceneIR } from "./ir.ts";
+import type { Continuous, SceneIR } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";
 import { dimOf } from "./region.ts";
@@ -27,7 +27,7 @@ export interface Solved {
   readonly blame: ReadonlyMap<string, number>;
 }
 
-export interface SolveOptions {
+interface SolveOptions {
   readonly budget?: number;
 }
 
@@ -44,12 +44,28 @@ function within<V>(possible: ReadonlyArray<V>, wanted: ReadonlyArray<V>): Verdic
 
 const negate = (v: Verdict): Verdict => ({ wt: v.wf, st: v.sf, wf: v.wt, sf: v.st });
 
-function every(vs: ReadonlyArray<Verdict>): Verdict {
+const both = (a: Verdict, b: Verdict): Verdict => ({
+  wt: a.wt && b.wt,
+  st: a.st && b.st,
+  wf: a.wf || b.wf,
+  sf: a.sf || b.sf,
+});
+
+const either = (a: Verdict, b: Verdict): Verdict => ({
+  wt: a.wt || b.wt,
+  st: a.st || b.st,
+  wf: a.wf && b.wf,
+  sf: a.sf && b.sf,
+});
+
+function conjoinList<T>(items: ReadonlyArray<T>, evalItem: (item: T) => Verdict): Verdict {
   let wt = true;
   let st = true;
   let wf = false;
   let sf = false;
-  for (const v of vs) {
+  for (const item of items) {
+    const v = evalItem(item);
+    if (v.sf && !v.wt) return no;
     wt &&= v.wt;
     st &&= v.st;
     wf ||= v.wf;
@@ -58,7 +74,21 @@ function every(vs: ReadonlyArray<Verdict>): Verdict {
   return { wt, st, wf, sf };
 }
 
-const some = (vs: ReadonlyArray<Verdict>): Verdict => negate(every(vs.map(negate)));
+function disjoinList<T>(items: ReadonlyArray<T>, evalItem: (item: T) => Verdict): Verdict {
+  let wf = true;
+  let sf = true;
+  let wt = false;
+  let st = false;
+  for (const item of items) {
+    const v = evalItem(item);
+    if (v.st && !v.wf) return yes;
+    wf &&= v.wf;
+    sf &&= v.sf;
+    wt ||= v.wt;
+    st ||= v.st;
+  }
+  return { wt, st, wf, sf };
+}
 
 function meet(vs: ReadonlyArray<Verdict>): Verdict {
   let wt = true;
@@ -160,43 +190,13 @@ function evaluate<T>(D: Domain<T>, n: Num): T | undefined {
 }
 
 function shownOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
-  return conjoin(lineage(D.ir, id).map((each) => () => aloneOf(D, each, sign)));
-}
-
-function conjoin(parts: ReadonlyArray<() => Verdict>): Verdict {
-  let wt = true;
-  let st = true;
-  let wf = false;
-  let sf = false;
-  for (const part of parts) {
-    const v = part();
-    if (v.sf && !v.wt) return no;
-    wt &&= v.wt;
-    st &&= v.st;
-    wf ||= v.wf;
-    sf ||= v.sf;
-  }
-  return { wt, st, wf, sf };
-}
-
-function disjoin(parts: ReadonlyArray<() => Verdict>): Verdict {
-  let wf = true;
-  let sf = true;
-  let wt = false;
-  let st = false;
-  for (const part of parts) {
-    const v = part();
-    if (v.st && !v.wf) return yes;
-    wf &&= v.wf;
-    sf &&= v.sf;
-    wt ||= v.wt;
-    st ||= v.st;
-  }
-  return { wt, st, wf, sf };
+  return conjoinList(lineage(D.ir, id), (each) => aloneOf(D, each, sign));
 }
 
 function aloneOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
-  return conjoin([() => within(D.visible(id), [true]), () => D.gt(D.local(id), tolerance, sign)]);
+  const vis = within(D.visible(id), [true]);
+  if (vis.sf && !vis.wt) return no;
+  return both(vis, D.gt(D.local(id), tolerance, sign));
 }
 
 function hasOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
@@ -205,9 +205,17 @@ function hasOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
   if (layer.kind === "clip" || clipsOf(D.ir, id).length > 0) {
     const box = D.edges(id);
     if (box === undefined) return open;
-    return conjoin([() => D.gt(D.sub(box.right, box.left), 0, sign), () => D.gt(D.sub(box.bottom, box.top), 0, sign)]);
+    const dx = D.gt(D.sub(box.right, box.left), 0, sign);
+    if (dx.sf && !dx.wt) return no;
+    return both(dx, D.gt(D.sub(box.bottom, box.top), 0, sign));
   }
-  if (layer.kind === "group") return disjoin(layer.children.map((child) => () => conjoin([() => aloneOf(D, child, sign), () => hasOf(D, child, sign)])));
+  if (layer.kind === "group") {
+    return disjoinList(layer.children, (child) => {
+      const a = aloneOf(D, child, sign);
+      if (a.sf && !a.wt) return no;
+      return both(a, hasOf(D, child, sign));
+    });
+  }
   return truth(layer.kind !== "path" || pathBounds(layer.segments) !== undefined);
 }
 
@@ -224,18 +232,16 @@ function decide<T>(D: Domain<T>, b: Bool, sign: Sign): Verdict {
       return shownOf(D, b.layer, sign);
     case "has":
       return hasOf(D, b.layer, sign);
-    case "is": {
+    case "is":
       return within(D.param(b.param), b.values);
-    }
-    case "content": {
+    case "content":
       return within(D.content(b.layer), b.values);
-    }
     case "contrast":
       return D.frame !== undefined ? contrastAtPoint(D.frame, b.text, b.background, b.min, b.slack) : contrastOf(D, b.text, b.background, b.min, b.slack, sign);
     case "and":
-      return conjoin(b.of.map((each) => () => decide(D, each, sign)));
+      return conjoinList(b.of, (each) => decide(D, each, sign));
     case "or":
-      return disjoin(b.of.map((each) => () => decide(D, each, sign)));
+      return disjoinList(b.of, (each) => decide(D, each, sign));
     case "not":
       return negate(decide(D, b.of, sign === 1 ? -1 : 1));
   }
@@ -243,130 +249,149 @@ function decide<T>(D: Domain<T>, b: Bool, sign: Sign): Verdict {
 
 const combos = 4;
 
+interface CandidateInfo<T> {
+  readonly id: string;
+  readonly chain: ReadonlyArray<string>;
+  readonly fill: readonly [T, T, T, T];
+}
+
 function contrastOf<T>(D: Domain<T>, text: string, background: string | undefined, min: number, slack: number, sign: Sign): Verdict {
   const { ir } = D;
   const candidates = layersOf(ir, text, background);
   const box = background === undefined && candidates.length > 0 ? D.edges(text) : undefined;
   const half = D.lit(0.5);
   const center = box === undefined ? undefined : ([D.mul(D.add(box.left, box.right), half), D.mul(D.add(box.top, box.bottom), half)] as const);
+  const line = lineage(ir, text);
+  const lineSet = new Set(line);
   const fixed: string[] = [];
   const maybe: string[] = [];
-  const line = lineage(ir, text);
+  const info = new Map<string, CandidateInfo<T>>();
+  const colorOf = (id: string): readonly [T, T, T, T] => [D.prop(id, "fill", 0), D.prop(id, "fill", 1), D.prop(id, "fill", 2), D.prop(id, "fill", 3)];
+
   for (const id of candidates) {
-    const fill = D.prop(id, "fill", 3);
+    const fillAlpha = D.prop(id, "fill", 3);
     const chain = lineage(ir, id);
-    const meeting = chain.findIndex((each) => line.includes(each));
-    const own = meeting < 0 ? chain : chain.slice(0, meeting);
-    const parts = [conjoin(own.map((each) => () => aloneOf(D, each, 1))), D.gt(own.reduce((product, each) => D.mul(product, D.local(each)), fill), 0, 1)];
-    if (background === undefined) {
+    const meeting = chain.findIndex((each) => lineSet.has(each));
+    const ownChain = meeting < 0 ? chain : chain.slice(0, meeting);
+    let v = conjoinList(ownChain, (each) => aloneOf(D, each, 1));
+    if (!v.sf || v.wt) {
+      v = both(v, D.gt(ownChain.reduce((product, each) => D.mul(product, D.local(each)), fillAlpha), 0, 1));
+    }
+    if (background === undefined && (!v.sf || v.wt)) {
       const around = D.edges(id);
-      if (center === undefined || around === undefined) parts.push(open);
+      if (center === undefined || around === undefined) v = both(v, open);
       else {
         const [x, y] = center;
-        parts.push(D.ge(D.sub(x, around.left), 0, 1), D.ge(D.sub(around.right, x), 0, 1), D.ge(D.sub(y, around.top), 0, 1), D.ge(D.sub(around.bottom, y), 0, 1));
+        v = both(v, D.ge(D.sub(x, around.left), 0, 1));
+        v = both(v, D.ge(D.sub(around.right, x), 0, 1));
+        v = both(v, D.ge(D.sub(y, around.top), 0, 1));
+        v = both(v, D.ge(D.sub(around.bottom, y), 0, 1));
       }
     }
-    const v = every(parts);
-    if (v.st) fixed.push(id);
-    else if (!v.sf) maybe.push(id);
+    if (v.st) {
+      fixed.push(id);
+      info.set(id, { id, chain, fill: [D.prop(id, "fill", 0), D.prop(id, "fill", 1), D.prop(id, "fill", 2), fillAlpha] });
+    } else if (!v.sf) {
+      maybe.push(id);
+      info.set(id, { id, chain, fill: [D.prop(id, "fill", 0), D.prop(id, "fill", 1), D.prop(id, "fill", 2), fillAlpha] });
+    }
   }
-  const hidden = () => negate(shownOf(D, text, sign === 1 ? -1 : 1));
-  if (maybe.length > combos) return disjoin([hidden, () => open]);
+  const hidden = negate(shownOf(D, text, sign === 1 ? -1 : 1));
+  if (hidden.st && !hidden.wf) return yes;
+  if (maybe.length > combos) return either(hidden, open);
+  const textFill = colorOf(text);
   const verdicts: Verdict[] = [];
   for (let mask = 0; mask < 1 << maybe.length; mask++) {
-    const chosen = new Set([...fixed, ...maybe.filter((_, i) => mask & (1 << i))]);
-    verdicts.push(composite(D, text, candidates.filter((id) => chosen.has(id)), min, slack, sign));
+    const chosen = new Set(fixed);
+    for (let i = 0; i < maybe.length; i++) if (mask & (1 << i)) chosen.add(maybe[i]!);
+    const active: CandidateInfo<T>[] = [];
+    for (const id of candidates) if (chosen.has(id)) active.push(info.get(id)!);
+    verdicts.push(composite(D, text, line, textFill, active, min, slack, sign));
   }
-  return disjoin([hidden, () => meet(verdicts)]);
+  return either(hidden, meet(verdicts));
 }
 
-function composite<T>(D: Domain<T>, text: string, layers: ReadonlyArray<string>, min: number, slack: number, sign: Sign): Verdict {
-  const { ir } = D;
-  const chains = layers.map((id) => lineage(ir, id));
-  const own = lineage(ir, text);
-  const common = layers.length === 0 ? undefined : own.find((candidate) => chains.every((chain) => chain.includes(candidate)));
-  const relative = (id: string): T => {
-    if (common === undefined) return D.opacity(id);
-    const chain = lineage(ir, id);
-    return chain.slice(0, chain.indexOf(common)).reduce((product, each) => D.mul(product, D.local(each)), D.lit(1));
-  };
-  const color = (id: string): readonly [T, T, T, T] => [D.prop(id, "fill", 0), D.prop(id, "fill", 1), D.prop(id, "fill", 2), D.prop(id, "fill", 3)];
+function composite<T>(
+  D: Domain<T>,
+  text: string,
+  textLine: ReadonlyArray<string>,
+  textFill: readonly [T, T, T, T],
+  layers: ReadonlyArray<CandidateInfo<T>>,
+  min: number,
+  slack: number,
+  sign: Sign,
+): Verdict {
+  const common = layers.length === 0 ? undefined : textLine.find((candidate) => layers.every((layer) => layer.chain.includes(candidate)));
   const one = D.lit(1);
+  const relative = (id: string, chain: ReadonlyArray<string>): T => {
+    if (common === undefined) return D.opacity(id);
+    let product = one;
+    const stop = chain.indexOf(common);
+    for (let i = 0; i < stop; i++) product = D.mul(product, D.local(chain[i]!));
+    return product;
+  };
   const over = (c: readonly [T, T, T, T], alpha: T, below: readonly [T, T, T]): readonly [T, T, T] => {
     const rest = D.sub(one, alpha);
     return [D.add(D.mul(c[0], alpha), D.mul(below[0], rest)), D.add(D.mul(c[1], alpha), D.mul(below[1], rest)), D.add(D.mul(c[2], alpha), D.mul(below[2], rest))];
   };
-  const fill = color(text);
-  const alpha = D.mul(fill[3], relative(text));
+  const alpha = D.mul(textFill[3], relative(text, textLine));
   let backdrop: readonly [T, T, T] = [one, one, one];
   for (const layer of layers) {
-    const c = color(layer);
-    backdrop = over(c, D.mul(c[3], relative(layer)), backdrop);
+    backdrop = over(layer.fill, D.mul(layer.fill[3], relative(layer.id, layer.chain)), backdrop);
   }
-  const foreground = over(fill, alpha, backdrop);
+  const foreground = over(textFill, alpha, backdrop);
   const luminance = ([r, g, b]: readonly [T, T, T]): T =>
     D.add(D.add(D.mul(D.lit(0.2126), D.channel(r)), D.mul(D.lit(0.7152), D.channel(g))), D.mul(D.lit(0.0722), D.channel(b)));
   const a = D.add(luminance(foreground), D.lit(0.05));
   const b = D.add(luminance(backdrop), D.lit(0.05));
   const m = D.lit(min);
-  const ratio = some([D.ge(D.sub(a, D.mul(m, b)), slack, sign), D.ge(D.sub(b, D.mul(m, a)), slack, sign)]);
-  return some([negate(D.gt(alpha, 0, sign === 1 ? -1 : 1)), ratio]);
+  const ratio = either(D.ge(D.sub(a, D.mul(m, b)), slack, sign), D.ge(D.sub(b, D.mul(m, a)), slack, sign));
+  return either(negate(D.gt(alpha, 0, sign === 1 ? -1 : 1)), ratio);
 }
 
-const threshold = 0.03928;
-const linear = (c: number): number => c / 12.92;
-const power = (c: number): number => ((c + 0.055) / 1.055) ** 2.4;
-const transfer = (c: number): number => (c <= threshold ? linear(c) : power(c));
-const slope = (c: number): number => (2.4 / 1.055) * ((c + 0.055) / 1.055) ** 1.4;
-const jump = Math.abs(linear(threshold) - power(threshold)) * 2;
-
-const exactGe = (d: number, slack: number): Verdict =>
-  Number.isNaN(d) ? open : { st: d >= 0, wt: d >= -slack, sf: d < 0, wf: d < slack };
-
-const exactGt = (d: number, slack: number): Verdict =>
-  Number.isNaN(d) ? open : { st: d > 0, wt: d > -slack, sf: d <= 0, wf: d <= slack };
-
-type Rgb = readonly [number, number, number];
-
-const rgbOver = (color: Color, alpha: number, below: Rgb): Rgb => [
-  color[0] * alpha + below[0] * (1 - alpha),
-  color[1] * alpha + below[1] * (1 - alpha),
-  color[2] * alpha + below[2] * (1 - alpha),
-];
-
-const rgbLuminance = ([r, g, b]: Rgb): number => 0.2126 * transfer(r) + 0.7152 * transfer(g) + 0.0722 * transfer(b);
+const pointVerdict = (d: number, slack: number, strict: boolean): Verdict =>
+  Number.isNaN(d)
+    ? open
+    : strict
+      ? { st: d > 0, wt: d > -slack, sf: d <= 0, wf: d <= slack }
+      : { st: d >= 0, wt: d >= -slack, sf: d < 0, wf: d < slack };
 
 function contrastAtPoint(frame: FrameBase, text: string, background: string | undefined, min: number, slack: number): Verdict {
   const ir = frame.scene;
-  if (!frame.visible(text)) return truth(true);
+  if (!frame.visible(text)) return yes;
   const box = frame.bounds(text);
   const center = box === undefined ? undefined : ([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] as const);
   const line = lineage(ir, text);
-  const layers = layersOf(ir, text, background).filter((id) => {
+  const lineSet = new Set(line);
+  const active: Array<{ readonly id: string; readonly chain: ReadonlyArray<string> }> = [];
+  for (const id of layersOf(ir, text, background)) {
     const chain = lineage(ir, id);
-    const meeting = chain.findIndex((each) => line.includes(each));
+    const meeting = chain.findIndex((each) => lineSet.has(each));
     const ownChain = meeting < 0 ? chain : chain.slice(0, meeting);
-    if (!ownChain.every((each) => frame.value(each, "visible") && frame.value(each, "opacity") > tolerance)) return false;
+    if (!ownChain.every((each) => frame.value(each, "visible") && frame.value(each, "opacity") > tolerance)) continue;
     const alpha = ownChain.reduce((product, each) => product * frame.value(each, "opacity"), paintMaxAlpha(frame.value(id, "fill")));
-    if (!(alpha > 0)) return false;
-    if (background !== undefined) return true;
-    const around = frame.bounds(id);
-    return center !== undefined && around !== undefined && covers(around, center);
-  });
-  const chains = layers.map((id) => lineage(ir, id));
-  const common = layers.length === 0 ? undefined : line.find((candidate) => chains.every((chain) => chain.includes(candidate)));
-  const relative = (id: string): number => {
+    if (!(alpha > 0)) continue;
+    if (background === undefined) {
+      const around = frame.bounds(id);
+      if (center === undefined || around === undefined || !covers(around, center)) continue;
+    }
+    active.push({ id, chain });
+  }
+  const common = active.length === 0 ? undefined : line.find((candidate) => active.every((entry) => entry.chain.includes(candidate)));
+  const relative = (id: string, chain: ReadonlyArray<string>): number => {
     if (common === undefined) return frame.opacity(id);
-    const chain = lineage(ir, id);
-    return chain.slice(0, chain.indexOf(common)).reduce((product, each) => product * frame.value(each, "opacity"), 1);
+    let product = 1;
+    const stop = chain.indexOf(common);
+    for (let i = 0; i < stop; i++) product *= frame.value(chain[i]!, "opacity");
+    return product;
   };
   let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
-  for (const id of layers) {
-    const rel = relative(id);
-    const colors = paintColors(frame.value(id, "fill"));
+  for (const entry of active) {
+    const rel = relative(entry.id, entry.chain);
+    const colors = paintColors(frame.value(entry.id, "fill"));
     backdrops = backdrops.flatMap((below) => colors.map((color) => rgbOver(color, color[3] * rel, below)));
   }
-  const textRel = relative(text);
+  const textRel = relative(text, line);
   const textColors = paintColors(frame.value(text, "fill"));
   const verdicts: Verdict[] = [];
   for (const backdrop of backdrops) {
@@ -374,11 +399,11 @@ function contrastAtPoint(frame: FrameBase, text: string, background: string | un
     for (const fill of textColors) {
       const alpha = fill[3] * textRel;
       if (!(alpha > 0)) {
-        verdicts.push(truth(true));
+        verdicts.push(yes);
         continue;
       }
       const a = rgbLuminance(rgbOver(fill, alpha, backdrop)) + 0.05;
-      verdicts.push(some([exactGe(a - min * b, slack), exactGe(b - min * a, slack)]));
+      verdicts.push(either(pointVerdict(a - min * b, slack, false), pointVerdict(b - min * a, slack, false)));
     }
   }
   return meet(verdicts);
@@ -448,9 +473,9 @@ function pointDomain(frame: FrameBase): Domain<number> {
     abs: Math.abs,
     sq: (a) => a * a,
     hull: (a) => a,
-    channel: transfer,
-    ge: (d, slack) => (d === undefined ? open : exactGe(d, slack)),
-    gt: (d, slack) => (d === undefined ? open : exactGt(d, slack)),
+    channel: srgbTransfer,
+    ge: (d, slack) => (d === undefined ? open : pointVerdict(d, slack, false)),
+    gt: (d, slack) => (d === undefined ? open : pointVerdict(d, slack, true)),
     shift: (by) => pointDomain(shiftFrame(frame, -by)),
   };
   return D;
@@ -468,23 +493,19 @@ export function numAt(frame: FrameBase, value: Num): number {
   return evaluate(pointDomain(frame), value)!;
 }
 
-const constant = (x: Lin): boolean => x.k === 0 && x.e.length === 0 && x.r === 0;
-
-const unknown: Lin = { c: NaN, k: 0, e: [], r: Infinity, lo: -Infinity, hi: Infinity };
-
 const finite = (x: Lin): boolean => Number.isFinite(x.c);
 
 function extended(cell: Cell, a: Lin, b: Lin, f: (x: number, y: number) => number): Lin {
-  if ((!finite(a) && !constant(a)) || (!finite(b) && !constant(b))) return unknown;
+  if ((!finite(a) && !L.isConstant(a)) || (!finite(b) && !L.isConstant(b))) return L.unbounded;
   const [al, ah] = finite(a) ? L.range(cell, a) : [a.c, a.c];
   const [bl, bh] = finite(b) ? L.range(cell, b) : [b.c, b.c];
   const first = f(al, bl);
   const rest = [f(al, bh), f(ah, bl), f(ah, bh)];
-  return rest.every((v) => Object.is(v, first) || (Number.isNaN(v) && Number.isNaN(first))) ? L.lit(first) : unknown;
+  return rest.every((v) => Object.is(v, first) || (Number.isNaN(v) && Number.isNaN(first))) ? L.lit(first) : L.unbounded;
 }
 
 function beyond(cell: Cell, a: Lin, b: Lin, sign: 1 | -1): Lin {
-  if ((!finite(a) && !constant(a)) || (!finite(b) && !constant(b))) return unknown;
+  if ((!finite(a) && !L.isConstant(a)) || (!finite(b) && !L.isConstant(b))) return L.unbounded;
   if (Number.isNaN(a.c) || Number.isNaN(b.c)) return L.lit(NaN);
   if (!finite(a)) return a.c === sign * Infinity ? a : b;
   if (!finite(b)) return b.c === sign * Infinity ? b : a;
@@ -519,13 +540,9 @@ interface Context {
   readonly ambiguous: Set<string>;
 }
 
-function rangeOf(cell: Cell, x: Lin): readonly [number, number] {
-  return L.range(cell, x);
-}
-
 function linVerdict(cell: Cell, d: Lin | undefined, slack: number, sign: Sign, strict: boolean, pending: Pending[], poison: { nan: boolean }): Verdict {
   if (d === undefined) return open;
-  const [lo, hi] = rangeOf(cell, d);
+  const [lo, hi] = L.range(cell, d);
   if (Number.isNaN(lo) || Number.isNaN(hi) || Number.isNaN(d.c)) {
     poison.nan = true;
     return open;
@@ -536,7 +553,7 @@ function linVerdict(cell: Cell, d: Lin | undefined, slack: number, sign: Sign, s
 }
 
 function sqrtLin(cell: Cell, x: Lin): Lin {
-  const [l, h] = rangeOf(cell, x);
+  const [l, h] = L.range(cell, x);
   if (l > 1e-12) return L.apply(cell, x, Math.sqrt, (a, b) => [0.5 / Math.sqrt(b), 0.5 / Math.sqrt(a)]);
   const a = Math.sqrt(Math.max(0, l));
   const b = Math.sqrt(Math.max(0, h));
@@ -544,14 +561,14 @@ function sqrtLin(cell: Cell, x: Lin): Lin {
 }
 
 function channelLin(cell: Cell, x: Lin): Lin {
-  const [l, h] = rangeOf(cell, x);
-  if (l === h) return L.lit(transfer(l));
-  const fitted = L.apply(cell, x, transfer, (a, b) => {
-    if (b <= threshold) return [1 / 12.92, 1 / 12.92];
-    if (a >= threshold) return [slope(a), slope(b)];
-    return [Math.min(1 / 12.92, slope(threshold)), Math.max(1 / 12.92, slope(b))];
+  const [l, h] = L.range(cell, x);
+  if (l === h) return L.lit(srgbTransfer(l));
+  const fitted = L.apply(cell, x, srgbTransfer, (a, b) => {
+    if (b <= srgbThreshold) return [1 / 12.92, 1 / 12.92];
+    if (a >= srgbThreshold) return [srgbSlope(a), srgbSlope(b)];
+    return [Math.min(1 / 12.92, srgbSlope(srgbThreshold)), Math.max(1 / 12.92, srgbSlope(b))];
   });
-  return l <= threshold && h > threshold ? L.add(fitted, { c: 0, k: 0, e: [], r: jump, lo: -jump, hi: jump }) : fitted;
+  return l <= srgbThreshold && h > srgbThreshold ? L.add(fitted, { c: 0, k: 0, e: [], r: srgbJump, lo: -srgbJump, hi: srgbJump }) : fitted;
 }
 
 function cellDomain(ctx: Context, base: Cell, offset: number, shifts: Map<number, Domain<Lin>>): Domain<Lin> {
@@ -597,7 +614,7 @@ function cellDomain(ctx: Context, base: Cell, offset: number, shifts: Map<number
     neg: L.neg,
     abs: (a) => (finite(a) ? L.abs(cell, a) : L.lit(Math.abs(a.c))),
     sq: (a) => (finite(a) ? L.sq(cell, a) : L.lit(a.c * a.c)),
-    hull: (a, b) => (finite(a) && finite(b) ? L.hull(cell, a, b) : a.c === b.c && constant(a) && constant(b) ? a : unknown),
+    hull: (a, b) => (finite(a) && finite(b) ? L.hull(cell, a, b) : a.c === b.c && L.isConstant(a) && L.isConstant(b) ? a : L.unbounded),
     channel: (c) => channelLin(cell, c),
     ge: (d, slack, sign) => linVerdict(cell, d, slack, sign, false, pending, ctx.poison),
     gt: (d, slack, sign) => linVerdict(cell, d, slack, sign, true, pending, ctx.poison),
@@ -829,14 +846,18 @@ function partition(view: View, holds: Bool, from: number, to: number) {
     snaps.set(shift, snap);
     snap.set(t, k);
   };
-  for (const { layer, property, shift } of props) for (const k of Array.from(view.knots(layer, property))) add(k, shift);
-  for (const { id, shift } of clocks) for (const k of Array.from(view.clockKnots(id))) add(k, shift);
+  const addAll = (list: ArrayLike<number>, shift: number) => {
+    for (let i = 0; i < list.length; i++) add(list[i]!, shift);
+  };
+  for (const { layer, property, shift } of props) addAll(view.knots(layer, property), shift);
+  for (const { id, shift } of clocks) addAll(view.clockKnots(id), shift);
   for (const { id, shift } of params) {
     if (own(ir.params, id) === undefined) throw new Error(`unknown param ${id}`);
-    for (const at of Array.from(view.changes(id))) add(at, shift);
+    addAll(view.changes(id), shift);
   }
   const shifts = new Set([0, ...props.map((each) => each.shift), ...clocks.map((each) => each.shift), ...params.map((each) => each.shift)]);
-  for (const mark of Array.from(view.marks())) for (const shift of shifts) add(mark, shift);
+  const viewMarks = view.marks();
+  for (let i = 0; i < viewMarks.length; i++) for (const shift of shifts) add(viewMarks[i]!, shift);
   marks.sort((a, b) => a - b);
   const out: number[] = [];
   for (const t of marks) if (out.length === 0 || t !== out[out.length - 1]) out.push(t);

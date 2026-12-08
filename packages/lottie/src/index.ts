@@ -1,5 +1,4 @@
-import type { SceneLike } from "motionir";
-import { createReport, irOf, resolveDuration, type EmitResult, type Handling, type Target } from "motionir/target";
+import { createTarget, type EmitResult, type Handling, type Target } from "motionir/target";
 import { renderLottie, type LottieOptions } from "./render.ts";
 import type { LottieAnimation } from "./types.ts";
 
@@ -34,16 +33,5 @@ export const supports: Readonly<Record<string, Handling>> = {
   stroke: "native",
 };
 
-export function emit(scene: SceneLike, options: LottieOptions = {}): LottieResult {
-  const ir = irOf(scene);
-  const duration = resolveDuration(ir, options);
-  const { animation, notes } = renderLottie(ir, duration, options);
-  const report = createReport("lottie", ir, duration, notes, options.strict ?? false);
-  return { output: animation, report };
-}
-
-export const target: Target<LottieAnimation, LottieOptions> = {
-  name: "lottie",
-  supports,
-  emit,
-};
+export const target: Target<LottieAnimation, LottieOptions> = createTarget("lottie", supports, renderLottie);
+export const emit = target.emit;

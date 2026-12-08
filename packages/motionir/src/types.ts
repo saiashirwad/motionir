@@ -183,6 +183,8 @@ export type SceneLike = Scene | SceneIR;
 
 export const irOf = (scene: SceneLike): SceneIR => ("ir" in scene ? scene.ir : scene);
 
+export const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
+
 export type LayerLike = LayerRef | string;
 export type ClockLike = ClockRef | RangeRef | string;
 export type ParamLike = ChoiceRef | RangeRef | string;

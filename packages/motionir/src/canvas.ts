@@ -78,34 +78,34 @@ export function draw(context: CanvasRenderingContext2D, scene: SceneLike, input:
       context.lineWidth = state.stroke.width;
       context.stroke();
     };
+    const traceRect = () => {
+      context.beginPath();
+      context.roundRect(-w / 2, -h / 2, w, h, state.radius);
+    };
+    const traceEllipse = () => {
+      context.beginPath();
+      context.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+    };
     switch (layer.kind) {
       case "group":
         layer.children.forEach(visit);
         break;
       case "clip":
-        if (layer.shape.kind === "rect") {
-          context.beginPath();
-          context.roundRect(-w / 2, -h / 2, w, h, state.radius);
-        } else if (layer.shape.kind === "ellipse") {
-          context.beginPath();
-          context.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
-        } else {
-          tracePath(context, layer.shape.segments);
-        }
+        if (layer.shape.kind === "rect") traceRect();
+        else if (layer.shape.kind === "ellipse") traceEllipse();
+        else tracePath(context, layer.shape.segments);
         context.clip();
         layer.children.forEach(visit);
         break;
       case "rect":
         context.fillStyle = fillStyleOf(context, state.fill, -w / 2, -h / 2, w, h);
-        context.beginPath();
-        context.roundRect(-w / 2, -h / 2, w, h, state.radius);
+        traceRect();
         context.fill();
         outline();
         break;
       case "ellipse":
         context.fillStyle = fillStyleOf(context, state.fill, -w / 2, -h / 2, w, h);
-        context.beginPath();
-        context.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+        traceEllipse();
         context.fill();
         outline();
         break;

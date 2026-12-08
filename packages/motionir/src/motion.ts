@@ -163,17 +163,8 @@ function makeTimeline(
       const freeKey = `${key}\u0000${until}`;
       const found = shared.get(freeKey);
       if (found !== undefined) {
-        let valid = true;
-        for (const [id, want] of Object.entries(found.reads)) {
-          if (signatureOf(ir, base, byParam, id) !== want) {
-            valid = false;
-            break;
-          }
-        }
-        if (valid) {
-          tracks.set(key, found);
-          return found as Track<PropertyMap[P]>;
-        }
+        tracks.set(key, found);
+        return found as Track<PropertyMap[P]>;
       }
 
       const fresh = compile(src, layer, property);
@@ -200,13 +191,6 @@ function makeTimeline(
   };
 
   return timeline;
-}
-
-function signatureOf(ir: SceneIR, base: Base, byParam: Map<string, Event[]>, id: string): string {
-  const initial = own(base.params, id);
-  const events = byParam.get(id) ?? none;
-  const fallback = own(ir.params, id)?.initial;
-  return JSON.stringify([initial ?? fallback, events]);
 }
 
 function collectMoments(ir: SceneIR, src: Source, until: number): ReadonlyArray<number> {

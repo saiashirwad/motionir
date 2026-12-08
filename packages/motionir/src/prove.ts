@@ -1,7 +1,7 @@
 import { reads, type Predicate } from "./ast.ts";
 import { horizon } from "./evaluate.ts";
 import type { SceneIR, Trace } from "./ir.ts";
-import { motionOf } from "./motion.ts";
+import { motionOf, type Motion } from "./motion.ts";
 import { horizonOf, initialRegion, refine, regionView, variants, witness, type ChoiceState, type Origin, type Region } from "./region.ts";
 import { kindOf, layersIn, lower, type Explanation, type Obligation } from "./rules.ts";
 import { holdsAt, solve, type Solved } from "./solve.ts";
@@ -22,7 +22,8 @@ type Found =
   | { readonly status: "unknown"; readonly message: string }
   | { readonly status: "fail"; readonly explanation: Explanation; readonly trace: Trace; readonly solved: Solved };
 
-const frameAt = (ir: SceneIR, trace: Trace): FrameBase => motionOf(ir).timeline({ params: trace.params, events: trace.events }).frame(trace.time);
+const frameAt = (motion: Motion, trace: Trace, end: number): FrameBase =>
+  motion.timeline({ params: trace.params, events: trace.events }, Math.max(horizon(motion.ir, trace.events), end)).frame(trace.time);
 
 const candidates = 8;
 const regionCap = 2e4;
@@ -128,7 +129,7 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
     if (open.length === 0) continue;
     for (const { from, to } of open.toSorted((a, b) => b.to - b.from - (a.to - a.from)).slice(0, 2)) {
       const trace = witness(ir, region, (from + to) / 2);
-      if (holdsAt(frameAt(ir, trace), holds)) continue;
+      if (holdsAt(frameAt(motion, trace, end), holds)) continue;
       const found = attempt(trace);
       if (found !== undefined) return found;
     }

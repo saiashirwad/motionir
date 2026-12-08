@@ -120,4 +120,3 @@ export interface Location {
 }
 
 export const time = "time";
-export const delimiter = "/";

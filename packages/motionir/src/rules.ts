@@ -32,8 +32,8 @@ import {
   type Predicate,
   type RuleKind,
 } from "./ast.ts";
-import { own, paintColors, paintMaxAlpha } from "./evaluate.ts";
-import type { Color, Continuous, SceneIR, Vec } from "./ir.ts";
+import { own, paintColors, paintMaxAlpha, rgbLuminance, rgbOver, type Rgb } from "./evaluate.ts";
+import type { Continuous, SceneIR, Vec } from "./ir.ts";
 import { covers } from "./space.ts";
 import { layersOf, leavesOf, lineage } from "./tree.ts";
 import type { Box, FrameBase } from "./types.ts";
@@ -307,22 +307,10 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
   }
 }
 
-type Rgb = readonly [number, number, number];
-
-const transfer = (c: number): number => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-
-const luminance = ([r, g, b]: Rgb): number => 0.2126 * transfer(r) + 0.7152 * transfer(g) + 0.0722 * transfer(b);
-
 const ratio = (a: Rgb, b: Rgb): number => {
-  const [x, y] = [luminance(a), luminance(b)];
+  const [x, y] = [rgbLuminance(a), rgbLuminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-
-const over = (color: Color, alpha: number, below: Rgb): Rgb => [
-  color[0] * alpha + below[0] * (1 - alpha),
-  color[1] * alpha + below[1] * (1 - alpha),
-  color[2] * alpha + below[2] * (1 - alpha),
-];
 
 function legibility(f: FrameBase, text: string, background: string | undefined, min: number): Explanation {
   const ir = f.scene;
@@ -333,25 +321,27 @@ function legibility(f: FrameBase, text: string, background: string | undefined, 
     const around = f.bounds(id);
     return background !== undefined || (around !== undefined && covers(around, center));
   });
-  const chains = layers.map((id) => lineage(ir, id));
-  const common = layers.length === 0 ? undefined : lineage(ir, text).find((candidate) => chains.every((chain) => chain.includes(candidate)));
-  const relative = (id: string): number => {
+  const textLine = lineage(ir, text);
+  const chains = new Map(layers.map((id) => [id, lineage(ir, id)]));
+  const common = layers.length === 0 ? undefined : textLine.find((candidate) => layers.every((id) => chains.get(id)!.includes(candidate)));
+  const relative = (id: string, chain: ReadonlyArray<string>): number => {
     if (common === undefined) return f.opacity(id);
-    const chain = lineage(ir, id);
-    return chain.slice(0, chain.indexOf(common)).reduce((product, each) => product * f.value(each, "opacity"), 1);
+    let product = 1;
+    for (let i = 0; i < chain.indexOf(common); i++) product *= f.value(chain[i]!, "opacity");
+    return product;
   };
   let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
   for (const layer of layers) {
-    const rel = relative(layer);
+    const rel = relative(layer, chains.get(layer)!);
     const colors = paintColors(f.value(layer, "fill"));
-    backdrops = backdrops.flatMap((below) => colors.map((color) => over(color, color[3] * rel, below)));
+    backdrops = backdrops.flatMap((below) => colors.map((color) => rgbOver(color, color[3] * rel, below)));
   }
-  const textRel = relative(text);
+  const textRel = relative(text, textLine);
   const textColors = paintColors(f.value(text, "fill"));
   let worst = { contrast: Infinity, foreground: [0, 0, 0] as Rgb, backdrop: [1, 1, 1] as Rgb };
   for (const backdrop of backdrops) {
     for (const fill of textColors) {
-      const foreground = over(fill, fill[3] * textRel, backdrop);
+      const foreground = rgbOver(fill, fill[3] * textRel, backdrop);
       const c = ratio(foreground, backdrop);
       if (c < worst.contrast) worst = { contrast: c, foreground, backdrop };
     }

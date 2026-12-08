@@ -15,7 +15,6 @@ export type TransportState = typeof TransportState.Type;
 export const Action = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("choose"), param: Schema.String, value: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("set"), param: Schema.String, value: Schema.Finite }),
-  Schema.Struct({ kind: Schema.Literal("seek"), time: Schema.Finite }),
   Schema.Struct({ kind: Schema.Literal("scrub"), time: Schema.Finite }),
   Schema.Struct({ kind: Schema.Literal("pause") }),
   Schema.Struct({ kind: Schema.Literal("resume") }),
@@ -49,8 +48,6 @@ export const step = (state: TransportState, action: Action, now: number, scene: 
           { kind: "set", at, param: action.param, value: action.value },
         ],
       };
-    case "seek":
-      return { ...state, at: action.time, since: now };
     case "scrub":
       return { ...state, playing: false, at: action.time, since: now };
     case "pause":

@@ -1,11 +1,11 @@
 import { not, type Predicate } from "./ast.ts";
-import { mix, normalize, type Base, type Mix } from "./evaluate.ts";
+import { isDiscrete, mix, normalize, type Base, type Mix } from "./evaluate.ts";
 import type { Ease, Event, Property, PropertyMap } from "./ir.ts";
 import { motionOf } from "./motion.ts";
 import { lower, toBool } from "./rules.ts";
 import { holdsAt, solve } from "./solve.ts";
 import { locate, shapeAt, type Shape } from "./track.ts";
-import { irOf, type ClockLike, type Curve, type Frame, type FrameInput, type Interval, type LayerLike, type SceneLike, type Segment } from "./types.ts";
+import { idOf, irOf, type ClockLike, type Curve, type Frame, type FrameInput, type Interval, type LayerLike, type SceneLike, type Segment } from "./types.ts";
 import { traceView } from "./view.ts";
 
 export type { Box, Curve, Frame, FrameInput, Interval, LayerState, Matrix, Segment } from "./types.ts";
@@ -15,8 +15,6 @@ export interface QueryOptions {
   readonly events?: ReadonlyArray<Event>;
   readonly until?: number;
 }
-
-const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
 
 const baseOf = (options: QueryOptions | undefined): Base => ({ params: options?.params ?? {}, events: options?.events ?? [] });
 
@@ -109,13 +107,14 @@ export function track(
     const to = Math.min(until, knots[i + 1] ?? Infinity);
     if (to > from) spans.push([from, to, shapes[i]!]);
   }
-  if (property === "visible" || property === "content") {
-    const segments = spans.reduce<Array<Segment<unknown>>>((all, [from, to, shape]) => {
+  if (isDiscrete(property)) {
+    const segments: Array<Segment<unknown>> = [];
+    for (const [from, to, shape] of spans) {
       const value = shapeAt(shape, (from + to) / 2, lerp);
-      const prior = all.at(-1);
-      if (prior !== undefined && prior.start === value) return [...all.slice(0, -1), { ...prior, to }];
-      return [...all, { from, to, start: value, end: value, ease: stepEase, exact: true }];
-    }, []);
+      const prior = segments[segments.length - 1];
+      if (prior !== undefined && prior.start === value) segments[segments.length - 1] = { ...prior, to };
+      else segments.push({ from, to, start: value, end: value, ease: stepEase, exact: true });
+    }
     return { exact: true, segments, at: (t) => found.at(t) };
   }
   const segments = spans.map(([from, to, shape]) => segmentOf(from, to, shape, lerp));

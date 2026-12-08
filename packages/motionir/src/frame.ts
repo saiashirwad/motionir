@@ -2,10 +2,8 @@ import { own } from "./evaluate.ts";
 import type { Property, PropertyMap, SceneIR, Vec } from "./ir.ts";
 import type { Timeline } from "./motion.ts";
 import { apply, centered, covers, coversEllipse, coversRoundedRect, intersect, intersects, invert, local, multiply, pathBounds, transform, union } from "./space.ts";
-import { clipsOf, isContainer, parentsOf } from "./tree.ts";
-import type { Box, FrameBase, LayerState, Matrix } from "./types.ts";
-
-const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
+import { clipsOf, isContainer, leavesOf, parentsOf } from "./tree.ts";
+import { idOf, type Box, type FrameBase, type LayerState, type Matrix } from "./types.ts";
 
 const shifters = new WeakMap<FrameBase, (dt: number) => FrameBase>();
 
@@ -147,11 +145,6 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
       };
     });
 
-  const leaves = (id: string): ReadonlyArray<string> => {
-    const layer = layerOf(id);
-    return isContainer(layer) ? layer.children.flatMap(leaves) : [id];
-  };
-
   const param = (like: { readonly id: string } | string): string | number => {
     const id = idOf(like);
     return timeline.param(id, t);
@@ -169,7 +162,7 @@ export function buildFrame(ir: SceneIR, timeline: Timeline, t: number): FrameBas
   };
 
   const hit = (point: Vec): string | undefined =>
-    leaves(ir.root)
+    leavesOf(ir)
       .toReversed()
       .find((id) => {
         if (!visibleOf(id)) return false;

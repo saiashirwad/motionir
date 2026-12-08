@@ -1,14 +1,14 @@
-import { clamp, defaults, ease as easeAt, mix, own, textSizeOf, type Mix } from "./evaluate.ts";
-import { rangeDriver, referenced } from "./ast.ts";
+import { clamp, defaults, ease as easeAt, isDiscrete, isOvershoot, mix, own, rangeDriver, textSizeOf, widthOf, type Mix } from "./evaluate.ts";
+import { referenced } from "./ast.ts";
 import type { Binding, Ease, Event, Param, Property, SceneIR, Trace } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";
 import type { Motion } from "./motion.ts";
-import { componentLin, componentRange, keyed, locate, quiet, reshape, sampleKeyframes, step, type Source, type Track } from "./track.ts";
+import { componentLin, componentRange, keyed, quiet, reshape, sampleKeyframes, step, type Source, type Track } from "./track.ts";
 import type { Piece } from "./types.ts";
-import { values, type Possible, type View } from "./view.ts";
+import { clockLin, values, type Possible, type View } from "./view.ts";
 
-export interface Span {
+interface Span {
   readonly lo: number;
   readonly hi: number;
 }
@@ -35,13 +35,6 @@ type Keyed = Extract<Any, { kind: "keyframes" }>;
 type Match = Extract<Any, { kind: "match" }>;
 type Bounds = ReadonlyArray<readonly [number, number]>;
 
-const unbounded: Lin = { c: NaN, k: 0, e: [], r: Infinity, lo: -Infinity, hi: Infinity };
-
-const discrete = (property: Property): boolean => property === "visible" || property === "content";
-
-const widthOf = (property: Property): number =>
-  property === "fill" || property === "strokeColor" ? 4 : property === "offset" || property === "scale" || property === "size" ? 2 : discrete(property) ? 0 : 1;
-
 const componentBounds = (value: unknown, width: number): Bounds => Array.from({ length: width }, (_, i) => componentRange(value, i));
 const componentLins = (value: unknown, width: number): ReadonlyArray<Lin> => Array.from({ length: width }, (_, i) => componentLin(value, i));
 
@@ -53,6 +46,7 @@ interface Statics {
   readonly tracks: Map<Any, Map<Property, Track<unknown>>>;
   readonly ids: Map<Any, number>;
   readonly knots: Map<string, ArrayLike<number>>;
+  readonly culprits: Map<string, ReadonlyArray<string>>;
 }
 
 const tables = new WeakMap<SceneIR, Statics>();
@@ -70,7 +64,7 @@ function staticsOf(ir: SceneIR): Statics {
   const found = tables.get(ir);
   if (found !== undefined) return found;
   const end = horizonOf(ir);
-  const made: Statics = { end, src: quiet(ir, Math.max(end, 1e-9)), tracks: new Map(), ids: new Map(), knots: new Map() };
+  const made: Statics = { end, src: quiet(ir, Math.max(end, 1e-9)), tracks: new Map(), ids: new Map(), knots: new Map(), culprits: new Map() };
   tables.set(ir, made);
   return made;
 }
@@ -87,9 +81,7 @@ const rangeOf = (ir: SceneIR, id: string): Range => {
   return param;
 };
 
-const overshoots = (curve: Ease): boolean => curve.kind === "cubic" && (curve.y1 < 0 || curve.y1 > 1 || curve.y2 < 0 || curve.y2 > 1);
-
-const convex = (input: Choice): boolean => input.transition === 0 || !overshoots(input.ease);
+const convex = (input: Choice): boolean => input.transition === 0 || !isOvershoot(input.ease);
 
 function progressSpan(curve: Ease, transition: number, age: Span): readonly [number, number] {
   const pa = clamp(age.lo / transition, 0, 1);
@@ -290,12 +282,21 @@ export function regionView(motion: Motion, region: Region): View {
   const S = staticsOf(ir);
   const table = L.symbols();
   const states = new Map<number, Region>([[0, region]]);
+  const minTimes = new Map<number, number>();
   const regionAt = (shift: number): Region => {
     const found = states.get(shift);
     if (found !== undefined) return found;
     const made = rewind(ir, region, shift);
     states.set(shift, made);
     return made;
+  };
+  const minTimeAt = (shift: number): number => {
+    const found = minTimes.get(shift);
+    if (found !== undefined) return found;
+    let limit = -Infinity;
+    for (const state of Object.values(regionAt(shift).choices)) limit = Math.max(limit, earliest(state));
+    minTimes.set(shift, limit);
+    return limit;
   };
   const idOf = (binding: Any): number => {
     const found = S.ids.get(binding);
@@ -393,7 +394,7 @@ export function regionView(motion: Motion, region: Region): View {
     const others = nested(binding).filter((id) => id !== top);
     const own = others.length === 0 ? undefined : past(binding, property, lo0, hi0, region, top);
     return bounds.map(([lo, hi], i) => {
-      if (!(Number.isFinite(lo) && Number.isFinite(hi))) return unbounded;
+      if (!(Number.isFinite(lo) && Number.isFinite(hi))) return L.unbounded;
       const x = L.interval(lo, hi, cell.symbol(`${key}:${i}`));
       if (own === undefined || x.e.length === 0) return x;
       const whole = (hi - lo) / 2;
@@ -415,7 +416,7 @@ export function regionView(motion: Motion, region: Region): View {
   const blend = (cell: Cell, from: ReadonlyArray<Lin>, to: ReadonlyArray<Lin>, e: Lin): ReadonlyArray<Lin> =>
     to.map((t, i) => {
       const f = from[i]!;
-      if (!Number.isFinite(f.c) || !Number.isFinite(t.c)) return unbounded;
+      if (!Number.isFinite(f.c) || !Number.isFinite(t.c)) return L.unbounded;
       return L.add(f, L.mul(cell, L.sub(t, f), e));
     });
 
@@ -526,11 +527,19 @@ export function regionView(motion: Motion, region: Region): View {
   };
 
   const culprits = (layer: string, property: Property): ReadonlyArray<string> => {
+    const key = `${layer}\u0000${property}`;
+    const cached = S.culprits.get(key);
+    if (cached !== undefined) return cached;
     const binding = bindingOf(layer, derived(layer, property) ? "content" : property);
-    if (binding === undefined) return [];
+    if (binding === undefined) {
+      S.culprits.set(key, []);
+      return [];
+    }
     const found = new Set<string>();
     referenced(ir, binding, found);
-    return [...found].sort().map((id) => `param:${id}`);
+    const made = [...found].sort().map((id) => `param:${id}`);
+    S.culprits.set(key, made);
+    return made;
   };
 
   const memo = new WeakMap<Cell, Map<string, unknown>>();
@@ -576,7 +585,7 @@ export function regionView(motion: Motion, region: Region): View {
       if (property === "content") return contentOf(cell, layer);
       const binding = bindingOf(layer, property);
       const r = regionAt(cell.shift);
-      if (discrete(property)) {
+      if (isDiscrete(property)) {
         if (binding === undefined) return [defaults[property]];
         const into = new Set<unknown>();
         nowSet(cell, r, binding, property, into);
@@ -622,13 +631,7 @@ export function regionView(motion: Motion, region: Region): View {
         const rc = rangeCell(cell, driver, `clock:${id}`, span);
         return lift(cell, driver, rc, rangeClock(ir, id, driver, span, rc));
       }
-      const timing = S.src.timing(id);
-      const { knots, shapes } = timing.line;
-      const shape = shapes[locate(knots, cell.mid)]!;
-      if (shape.kind === "hold") return L.lit(shape.value);
-      if (shape.kind !== "ramp" || shape.t1 === shape.t0) return L.lit(timing.at(cell.mid));
-      const k = (shape.to - shape.from) / (shape.t1 - shape.t0);
-      return L.exact(cell, shape.from + (cell.mid - shape.t0) * k, k);
+      return clockLin(S.src.timing(id), cell);
     },
     changes: () => [],
     choices: (input, cell) => {
@@ -636,11 +639,7 @@ export function regionView(motion: Motion, region: Region): View {
       return state.kind === "free" ? state.now : [state.now];
     },
     marks: () => thresholds,
-    empty: (cell) => {
-      const r = regionAt(cell.shift);
-      for (const state of Object.values(r.choices)) if (earliest(state) > cell.to) return true;
-      return false;
-    },
+    empty: (cell) => minTimeAt(cell.shift) > cell.to,
     culprits,
   };
   return view;
@@ -778,7 +777,7 @@ function refineChoice(input: Choice, state: ChoiceState, dim: Dim | undefined, o
     if (T === 0) return state.now.map((value): ChoiceState => ({ kind: "settled", now: value }));
     if (state.now.length > 1) return state.now.map((value): ChoiceState => ({ kind: "free", now: [value] }));
     const value = state.now[0]!;
-    return T > 0 ? [{ kind: "settled", now: value }, { kind: "moving", now: value, age: { lo: 0, hi: T }, from: free }] : [{ kind: "settled", now: value }];
+    return [{ kind: "settled", now: value }, { kind: "moving", now: value, age: { lo: 0, hi: T }, from: free }];
   };
   const deepen = (depth: number): ReadonlyArray<ChoiceState> | undefined => {
     if (depth < 1 || depth > overlap || at(state, depth)?.kind !== "free") return undefined;

@@ -1,6 +1,6 @@
 import type { Box, Interval } from "motionir/query";
 
-export const span = ({ from, to }: Interval): string => `${from.toFixed(3)}–${to.toFixed(3)}`;
+const span = ({ from, to }: Interval): string => `${from.toFixed(3)}–${to.toFixed(3)}`;
 
 export const spans = (found: ReadonlyArray<Interval>): string => (found.length === 0 ? "never" : found.map(span).join(", "));
 

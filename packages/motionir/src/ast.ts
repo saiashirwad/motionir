@@ -1,7 +1,9 @@
-import { own } from "./evaluate.ts";
+import { own, rangeDriver } from "./evaluate.ts";
 import type { Binding, Continuous, Property, PropertyMap, SceneIR } from "./ir.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
-import type { ChoiceRef, ClockRef, LayerLike, LayerRef, RangeRef } from "./types.ts";
+import { idOf, type ChoiceRef, type ClockRef, type LayerLike, type LayerRef, type RangeRef } from "./types.ts";
+
+export { rangeDriver };
 
 export type Channel =
   | "rotate"
@@ -127,8 +129,6 @@ export const channels: { readonly [C in Channel]: readonly [property: Continuous
   "strokeColor.b": ["strokeColor", 2],
   "strokeColor.a": ["strokeColor", 3],
 };
-
-const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
 
 const boolKinds = new Set(["const", "ge", "shown", "has", "is", "content", "contrast", "and", "or", "not"]);
 
@@ -368,17 +368,6 @@ export interface Reads {
   readonly params: ReadonlyArray<string>;
 }
 
-export function rangeDriver(ir: SceneIR, id: string): string | undefined {
-  let current = id;
-  for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
-    if (own(ir.params, current)?.kind === "range") return current;
-    const clock = own(ir.clocks, current);
-    if (clock === undefined) return undefined;
-    current = clock.parent;
-  }
-  return undefined;
-}
-
 export function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<string>): void {
   switch (binding.kind) {
     case "const":
@@ -398,8 +387,11 @@ export function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<str
 const footprints = new WeakMap<SceneIR, WeakMap<object, Footprint>>();
 
 export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
-  const byExpr = footprints.get(ir) ?? new WeakMap<object, Footprint>();
-  footprints.set(ir, byExpr);
+  let byExpr = footprints.get(ir);
+  if (byExpr === undefined) {
+    byExpr = new WeakMap<object, Footprint>();
+    footprints.set(ir, byExpr);
+  }
   const found = byExpr.get(expr);
   if (found !== undefined) return found;
   const props = new Map<string, Read>();

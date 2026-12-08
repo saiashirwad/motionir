@@ -1,10 +1,10 @@
 import { own } from "./evaluate.ts";
-import { add, cosSin, fresh, hull as span, lit, max, min, mul, neg, range, scale, type Cell, type Lin } from "./lin.ts";
+import { add, cosRange, cosSin, fresh, hull as span, isConstant, lit, max, min, mul, neg, range, scale, type Cell, type Lin } from "./lin.ts";
 import { pathBounds } from "./space.ts";
 import { clipsOf, isContainer, parentsOf } from "./tree.ts";
 import type { View } from "./view.ts";
 
-export type Affine = readonly [a: Lin, b: Lin, c: Lin, d: Lin, e: Lin, f: Lin];
+type Affine = readonly [a: Lin, b: Lin, c: Lin, d: Lin, e: Lin, f: Lin];
 
 export interface Edges {
   readonly left: Lin;
@@ -25,16 +25,6 @@ const empty: Edges = { left: lit(Infinity), top: lit(Infinity), right: lit(-Infi
 
 const ids = new WeakMap<View, number>();
 let counter = 0;
-
-const fixed = (x: Lin): boolean => x.k === 0 && x.e.length === 0 && x.r === 0;
-
-function cosRange(l: number, h: number): readonly [number, number] {
-  if (h - l >= 2 * Math.PI) return [-1, 1];
-  const [a, b] = [Math.cos(l), Math.cos(h)];
-  const hi = Math.floor(h / (2 * Math.PI)) >= Math.ceil(l / (2 * Math.PI)) ? 1 : Math.max(a, b);
-  const lo = Math.floor((h - Math.PI) / (2 * Math.PI)) >= Math.ceil((l - Math.PI) / (2 * Math.PI)) ? -1 : Math.min(a, b);
-  return [lo, hi];
-}
 
 export function signalsOf(view: View, cell: Cell): Signals {
   const { ir } = view;
@@ -87,14 +77,16 @@ export function signalsOf(view: View, cell: Cell): Signals {
       layerOf(id);
       const parent = parents.get(id);
       const made = parent === undefined ? localOf(id) : compose(world(parent), localOf(id));
-      return made.map((x, i) => fresh(cell, x, `time:world:${tag}:${id}:${i}`)) as unknown as Affine;
+      return made.map((x, i) => (x.r === 0 ? x : fresh(cell, x, `time:world:${tag}:${id}:${i}`))) as unknown as Affine;
     });
   const opacity = (id: string): Lin =>
     memo(alphas, id, () => {
       layerOf(id);
       const parent = parents.get(id);
       const local = scalar(id, "opacity");
-      return parent === undefined ? local : fresh(cell, mul(cell, local, opacity(parent)), `time:opacity:${tag}:${id}`);
+      if (parent === undefined) return local;
+      const prod = mul(cell, local, opacity(parent));
+      return prod.r === 0 ? prod : fresh(cell, prod, `time:opacity:${tag}:${id}`);
     });
   const shown = (id: string): boolean | undefined =>
     memo(visible, id, () => {
@@ -144,11 +136,18 @@ export function signalsOf(view: View, cell: Cell): Signals {
     return sizeCorners(id);
   };
   const arc = (id: string, points: ReadonlyArray<readonly [Lin, Lin]>): ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]> | undefined => {
+    const { ox, oy, sx, sy, rotate } = pose(id);
+    if (isConstant(rotate) || !isConstant(ox) || !isConstant(oy) || !isConstant(sx) || !isConstant(sy)) return undefined;
+    for (const [px, py] of points) if (!isConstant(px) || !isConstant(py)) return undefined;
     const parent = parents.get(id);
     const outer = parent === undefined ? undefined : world(parent);
-    const { ox, oy, sx, sy, rotate } = pose(id);
-    if (![ox, oy, sx, sy, ...(outer ?? []), ...points.flat()].every(fixed) || fixed(rotate)) return undefined;
-    const [a, b, c, d, e, f] = (outer ?? [lit(1), lit(0), lit(0), lit(1), lit(0), lit(0)]).map((x) => x.c) as unknown as readonly number[];
+    if (outer !== undefined && !outer.every(isConstant)) return undefined;
+    const a = outer ? outer[0].c : 1;
+    const b = outer ? outer[1].c : 0;
+    const c = outer ? outer[2].c : 0;
+    const d = outer ? outer[3].c : 1;
+    const e = outer ? outer[4].c : 0;
+    const f = outer ? outer[5].c : 0;
     const [l, h] = range(cell, scale(rotate, Math.PI / 180));
     const spanArc = (p0: number, p1: number, p2: number): readonly [number, number] => {
       const radius = Math.hypot(p1, p2);
@@ -157,11 +156,10 @@ export function signalsOf(view: View, cell: Cell): Signals {
       return [p0 + radius * lo, p0 + radius * hi];
     };
     return points.map(([px, py]) => {
-      const [x, y] = [px.c, py.c];
-      const [X, Y, S, T] = [sx.c * x, sy.c * y, ox.c, oy.c];
+      const [X, Y, S, T] = [sx.c * px.c, sy.c * py.c, ox.c, oy.c];
       return [
-        spanArc(e! + a! * S + c! * T, a! * X + c! * Y, c! * X - a! * Y),
-        spanArc(f! + b! * S + d! * T, b! * X + d! * Y, d! * X - b! * Y),
+        spanArc(e + a * S + c * T, a * X + c * Y, c * X - a * Y),
+        spanArc(f + b * S + d * T, b * X + d * Y, d * X - b * Y),
       ] as const;
     });
   };

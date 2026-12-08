@@ -1,10 +1,8 @@
-import { clamp, defaults, ease, isPaint, mix, own, paintChannelRange, textSizeOf, type Base, type Mix } from "./evaluate.ts";
+import { clamp, defaults, ease, isDiscrete, isPaint, mix, own, paintChannelRange, rangeDriver, textSizeOf, widthOf, type Base, type Mix } from "./evaluate.ts";
 import { time as global } from "./ir.ts";
 import type { Binding, Clock, Ease, Event, Keyframe, Layer, Paint, Property, PropertyMap, SceneIR } from "./ir.ts";
 import { add, eased, exact, hull, lit, mul, scale, sub, type Cell, type Cubic, type Lin } from "./lin.ts";
 import type { Piece } from "./types.ts";
-
-export type { Cubic };
 
 export type Shape<T> =
   | { readonly kind: "hold"; readonly value: T }
@@ -44,7 +42,7 @@ export interface Source {
   timing(id: string): Timing;
 }
 
-export interface Line<T> {
+interface Line<T> {
   readonly knots: ReadonlyArray<number>;
   readonly points: ReadonlyArray<T>;
   readonly shapes: ReadonlyArray<Shape<T>>;
@@ -58,21 +56,10 @@ interface Builder<T> {
 
 type Form = "scalar" | "vector" | "discrete";
 
-const formOf = (property: Property): Form =>
-  property === "visible" || property === "content"
-    ? "discrete"
-    : property === "rotate" || property === "opacity" || property === "radius" || property === "strokeWidth"
-      ? "scalar"
-      : "vector";
-
-const widthOf = (property: Property): number =>
-  property === "fill" || property === "strokeColor"
-    ? 4
-    : property === "offset" || property === "scale" || property === "size"
-      ? 2
-      : formOf(property) === "discrete"
-        ? 0
-        : 1;
+const formOf = (property: Property): Form => {
+  const width = widthOf(property);
+  return width === 0 ? "discrete" : width === 1 ? "scalar" : "vector";
+};
 
 const hold = <T>(value: T): Shape<T> => ({ kind: "hold", value });
 
@@ -158,7 +145,7 @@ function rangeAt(src: Source, id: string, t: number): number {
   return clamp(raw, param.min, param.max);
 }
 
-export function choiceAt(src: Source, id: string, t: number): string {
+function choiceAt(src: Source, id: string, t: number): string {
   const param = own(src.ir.params, id);
   if (param === undefined) throw new Error(`unknown param ${id}`);
   if (param.kind !== "choice") throw new Error(`param ${id} is not a choice`);
@@ -186,7 +173,7 @@ function clockAt(src: Source, id: string, t: number): number {
   return ((parent % clock.period) + clock.period) % clock.period;
 }
 
-export interface Step {
+interface Step {
   readonly cuts: (low: number, high: number) => ReadonlyArray<number>;
   readonly branch: (middle: number) => (u: number) => number;
 }
@@ -263,17 +250,6 @@ function piecesOf(src: Source, id: string): ReadonlyArray<Piece<number>> {
     .pieces.flatMap((piece) => reshape(piece, cuts(Math.min(piece.start, piece.end), Math.max(piece.start, piece.end)), branch));
 }
 
-function driverOf(ir: SceneIR, id: string): string | undefined {
-  let current = id;
-  for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
-    if (own(ir.params, current)?.kind === "range") return current;
-    const clock = own(ir.clocks, current);
-    if (clock === undefined) return undefined;
-    current = clock.parent;
-  }
-  return undefined;
-}
-
 export function timingOf(src: Source, id: string): Timing {
   const pieces = piecesOf(src, id);
   const at = (t: number) => clockAt(src, id, t);
@@ -282,7 +258,7 @@ export function timingOf(src: Source, id: string): Timing {
     piece.start === piece.end ? hold(piece.start) : { kind: "ramp", t0: piece.from, t1: piece.to, from: piece.start, to: piece.end };
   for (const piece of pieces) if (piece.to > piece.from || piece === pieces[0]) knot(b, piece.from, at(piece.from), shapeOf(piece));
   if (src.until > b.knots.at(-1)!) knot(b, src.until, at(src.until), hold(at(src.until)));
-  return { pieces, line: b, driver: driverOf(src.ir, id), at };
+  return { pieces, line: b, driver: rangeDriver(src.ir, id), at };
 }
 
 interface Context {
@@ -290,7 +266,7 @@ interface Context {
   readonly reads: Map<string, string>;
 }
 
-export function project(src: Source, id: string): string {
+function project(src: Source, id: string): string {
   const initial = own(src.base.params, id);
   return JSON.stringify([initial ?? null, src.events(id).map((event) => [event.at, event.value])]);
 }
@@ -299,7 +275,7 @@ const read = (ctx: Context, id: string): void => {
   if (!ctx.reads.has(id)) ctx.reads.set(id, project(ctx.src, id));
 };
 
-const discreteOf = (property: Property): boolean => formOf(property) === "discrete";
+const discreteOf = isDiscrete;
 
 export function sampleKeyframes<T>(property: Property, keyframes: ReadonlyArray<Keyframe<T>>, u: number, lerp: Mix<T>): T {
   const segment = keyframes.findLastIndex((kf) => kf.at <= u);
@@ -464,8 +440,6 @@ export function componentLin(value: unknown, i: number): Lin {
   const [lo, hi] = componentRange(value, i);
   return lo === hi ? lit(lo) : { c: (lo + hi) / 2, k: 0, e: [], r: (hi - lo) / 2, lo, hi };
 }
-
-export const component = (value: unknown, i: number): number => componentRange(value, i)[0];
 
 function clip(x: Lin, a: number, b: number): Lin {
   return { ...x, lo: Math.max(x.lo, Math.min(a, b)), hi: Math.min(x.hi, Math.max(a, b)) };
