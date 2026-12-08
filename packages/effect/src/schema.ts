@@ -1,4 +1,4 @@
-import { Effect, flow, Schema, SchemaTransformation } from "effect";
+import { Effect, flow, Record, Schema, SchemaTransformation } from "effect";
 import {
   channels,
   freeze,
@@ -434,6 +434,13 @@ const CheckStruct = Schema.Struct({
 
 export const CheckSchema: Schema.Codec<Check, typeof CheckStruct.Encoded> =
   CheckStruct;
+
+export const sceneModule = (exported: Readonly<Record<string, unknown>>) => ({
+  scenes: Record.filter(exported, Schema.is(SceneSchema)),
+  checks: Object.values(exported)
+    .filter(Schema.is(Schema.Array(CheckSchema)))
+    .flat(),
+});
 
 export const EventSchema: Schema.Codec<Event> = Schema.Union([
   Schema.Struct({

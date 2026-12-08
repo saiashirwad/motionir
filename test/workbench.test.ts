@@ -1,11 +1,12 @@
+import { BunServices } from "@effect/platform-bun";
+import { SceneLoader } from "@motionir/effect";
 import { expect, test } from "bun:test";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
+import { prove } from "motionir/prove";
 import { at } from "motionir/query";
-import { checkoutChecks } from "./fixtures/checkout.ts";
-import * as checkoutModule from "./fixtures/checkout.ts";
-import * as lampModule from "../examples/lamp.ts";
+import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
 import { Loaded, loadedOf } from "../workbench/load.ts";
 import {
   failingNow,
@@ -25,7 +26,21 @@ import { Playground } from "../workbench/ui/playground.ts";
 import { Message } from "../workbench/ui/message.ts";
 import { sourceText } from "../workbench/ui/source.ts";
 
-const loaded = loadedOf("checkout", checkoutModule);
+const load = (file: string) =>
+  Effect.gen(function* () {
+    const found = yield* (yield* SceneLoader).load(file, Option.none());
+    return loadedOf(
+      found.name,
+      found,
+      prove(found.scene, found.checks).outcomes,
+    );
+  }).pipe(
+    Effect.provide(SceneLoader.layer),
+    Effect.provide(BunServices.layer),
+    Effect.runPromise,
+  );
+
+const loaded = await load("test/fixtures/checkout.ts");
 
 const selected = loaded.proofs.findIndex((item) => item.status === "fail");
 if (selected < 0) throw new Error("checkout has no failing proof");
@@ -33,15 +48,15 @@ const item = loaded.proofs[selected]!;
 if (item.status !== "fail") throw new Error("checkout has no failing proof");
 const found = item.counterexample;
 
-test("loading finds the scene and its checks among the module's exports", () => {
+test("loading finds the scene and its checks among the module's exports", async () => {
   expect(loaded.name).toBe("checkout");
-  expect(loaded.scene.ir).toBe(checkoutModule.checkout.ir);
+  expect(loaded.scene.ir).toEqual(checkout.ir);
   expect(loaded.scene.refs).toEqual({});
-  expect(loaded.sources.phone?.file).toEndWith("/test/fixtures/checkout.ts");
-  expect(loadedOf("lamp", lampModule).sources.card?.file).toBe(
+  expect(loaded.scene.sources.phone?.file).toBe("test/fixtures/checkout.ts");
+  expect((await load("examples/lamp.ts")).facts[0]).toEqual([
+    "File",
     "examples/lamp.ts",
-  );
-  expect(() => loadedOf("empty", {})).toThrow("exports no scene");
+  ]);
 });
 
 test("a loaded example survives the trip through JSON with working proofs", () => {
@@ -84,9 +99,9 @@ test("proofs come from the report, failures first, each with its check", () => {
       .slice(0, failures.length)
       .every((proof) => proof.status === "fail"),
   ).toBe(true);
-  expect(
-    loaded.proofs.every((proof) => checkoutChecks.includes(proof.check)),
-  ).toBe(true);
+  expect(loaded.proofs.map((proof) => proof.label).toSorted()).toEqual(
+    checkoutChecks.map((check) => check.label).toSorted(),
+  );
   expect(proofsOf([])).toEqual([]);
 });
 
@@ -231,7 +246,7 @@ test("a value card focuses its source and can copy the path", () => {
   });
   expect(story.model.focused).toEqual(["phone"]);
   story.send(Message.PressedCopyPath());
-  const source = sourceText(loaded.sources.phone);
+  const source = sourceText(loaded.scene.sources.phone);
   if (source === null) throw new Error("phone has no source");
   story.expectHas(Copy.make({ text: source }));
   story.keepPending(Copy);

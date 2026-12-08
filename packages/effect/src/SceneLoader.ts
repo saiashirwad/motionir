@@ -6,12 +6,30 @@ import {
   Option,
   Path,
   Record,
+  Runtime,
   Schema,
 } from "effect";
+import { CliError } from "effect/cli";
 import type { Location, Scene } from "motionir";
 import type { Check } from "motionir/prove";
-import { CheckSchema, SceneSchema } from "@motionir/effect/schema";
-import { SceneLoadError } from "./errors.ts";
+import { LocationSchema, sceneModule } from "./schema.ts";
+
+export class SceneLoadError extends Schema.TaggedError<SceneLoadError>()(
+  "SceneLoadError",
+  {
+    file: Schema.String,
+    message: Schema.String,
+    location: Schema.optional(LocationSchema),
+  },
+) {
+  override readonly [Runtime.errorExitCode] = 2;
+  override get [CliError.userMessage]() {
+    const { file, line, column } = this.location ?? { file: this.file };
+    return line === undefined
+      ? `${file}: ${this.message}`
+      : `${file}:${line}:${column}: ${this.message}`;
+  }
+}
 
 export interface LoadedScene {
   readonly file: string;
@@ -37,7 +55,7 @@ export class SceneLoader extends Context.Service<
       scene: Option.Option<string>,
     ): Effect.Effect<LoadedScene, SceneLoadError>;
   }
->()("@motionir/cli/SceneLoader") {
+>()("@motionir/effect/SceneLoader") {
   static readonly layer = Layer.effect(
     SceneLoader,
     Effect.gen(function* () {
@@ -57,11 +75,15 @@ export class SceneLoader extends Context.Service<
         const file = path.relative(cwd, absolute);
         const fail = (message: string) => new SceneLoadError({ file, message });
 
-        if (!(yield* Effect.orElseSucceed(fs.exists(absolute), () => false)))
-          return yield* fail("no such file");
+        const { mtime } = yield* Effect.mapError(fs.stat(absolute), () =>
+          fail("no such file"),
+        );
         const exported: Readonly<Record<string, unknown>> =
           yield* Effect.tryPromise({
-            try: () => import(absolute),
+            try: () =>
+              import(
+                `${absolute}?v=${Option.getOrUndefined(mtime)?.getTime()}`
+              ),
             catch: (cause) =>
               Option.match(Schema.decodeUnknownOption(BuildFailure)(cause), {
                 onSome: ({ errors: [{ message, position }] }) =>
@@ -88,7 +110,7 @@ export class SceneLoader extends Context.Service<
               }),
           });
 
-        const scenes = Record.filter(exported, Schema.is(SceneSchema));
+        const { scenes, checks } = sceneModule(exported);
         const [first, ...rest] = Object.keys(scenes);
         if (first === undefined)
           return yield* fail("exports no scene; export the result of scene()");
@@ -107,13 +129,10 @@ export class SceneLoader extends Context.Service<
           file,
           name,
           scene: { ...scene, sources: Record.map(scene.sources, local) },
-          checks: Object.values(exported)
-            .filter(Schema.is(Schema.Array(CheckSchema)))
-            .flat()
-            .map((check) => ({
-              ...check,
-              ...(check.source && { source: local(check.source) }),
-            })),
+          checks: checks.map((check) => ({
+            ...check,
+            ...(check.source && { source: local(check.source) }),
+          })),
         };
       });
 

@@ -8,7 +8,7 @@ import { at } from "motionir/query";
 import {
   CheckSchema,
   OutcomeSchema,
-  SceneSchema,
+  sceneModule,
 } from "@motionir/effect/schema";
 
 const showcase = join(import.meta.dir, "..", "examples");
@@ -22,14 +22,9 @@ const examples = await Promise.all(
         .map((file) => [dir, file] as const),
     )
     .map(async ([dir, file]) => {
-      const exported: ReadonlyArray<unknown> = Object.values(
-        await import(join(dir, file)),
-      );
-      const scene = exported.find(Schema.is(SceneSchema));
+      const { scenes, checks } = sceneModule(await import(join(dir, file)));
+      const [scene] = Object.values(scenes);
       if (scene === undefined) throw new Error(`${file} exports no scene`);
-      const checks = exported
-        .filter(Schema.is(Schema.Array(CheckSchema)))
-        .flat();
       return { name: file.slice(0, -3), dir, scene, checks };
     }),
 );

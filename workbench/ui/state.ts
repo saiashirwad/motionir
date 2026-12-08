@@ -85,14 +85,14 @@ export interface Context {
 }
 
 const build = (loaded: Loaded): Context => {
-  const { scene, duration, proofs, facts, ticks, sources } = loaded;
+  const { scene, duration, proofs, facts, ticks } = loaded;
   return {
     scene,
     duration,
     proofs,
     facts,
     ticks,
-    sources,
+    sources: scene.sources,
     inputs: Object.entries(scene.ir.params),
     counts: {
       proofs: proofs.length,

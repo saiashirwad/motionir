@@ -1,11 +1,10 @@
+import { Prover, SceneLoader } from "@motionir/effect";
 import { Clock, Console, Duration, Effect, Record, Stream } from "effect";
 import { Command } from "effect/cli";
 import { summarize } from "motionir/prove";
 import { ChecksFailed } from "./errors.ts";
 import { budget, file, json, scene } from "./input.ts";
 import { describe, print, ProveOutput, reporting } from "./output.ts";
-import { Prover } from "./Prover.ts";
-import { SceneLoader } from "./SceneLoader.ts";
 
 export const prove = Command.make(
   "prove",

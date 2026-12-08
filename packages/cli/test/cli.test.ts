@@ -3,12 +3,11 @@ import {
   cli,
   EmitOutput,
   FrameOutput,
-  Prover,
   ProveOutput,
   Renderer,
-  SceneLoader,
   type Sheet,
 } from "@motionir/cli";
+import { Prover, SceneLoader } from "@motionir/effect";
 import { describe, expect, test } from "bun:test";
 import {
   Context,

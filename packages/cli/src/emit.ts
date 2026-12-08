@@ -1,4 +1,5 @@
 import { emit as emitLottie } from "@motionir/lottie";
+import { SceneLoader } from "@motionir/effect";
 import { emit as emitSvg } from "@motionir/svg";
 import { Console, Effect, Option, Path } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -7,7 +8,6 @@ import type { EmitOptions } from "motionir/target";
 import { EmitError } from "./errors.ts";
 import { event, file, json, out, param, scene, stateOf } from "./input.ts";
 import { EmitOutput, print, reporting, save } from "./output.ts";
-import { SceneLoader } from "./SceneLoader.ts";
 
 const targets = {
   svg: {

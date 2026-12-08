@@ -1,3 +1,4 @@
+import { Prover, SceneLoader, type LoadedScene } from "@motionir/effect";
 import { Console, Duration, Effect, Option, Path, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { InputError } from "./errors.ts";
@@ -12,9 +13,7 @@ import {
   stateOf,
 } from "./input.ts";
 import { FrameOutput, print, reporting, save } from "./output.ts";
-import { Prover } from "./Prover.ts";
 import { Renderer } from "./Renderer.ts";
-import { SceneLoader, type LoadedScene } from "./SceneLoader.ts";
 import {
   counterexamples,
   moments,

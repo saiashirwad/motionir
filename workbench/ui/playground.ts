@@ -188,7 +188,7 @@ export const PlaygroundNoDeps = Html.component({
       const target = $.model.target;
       if (target === null) return $.model;
       const text = sourceText(
-        $.props.loaded.sources[
+        $.props.loaded.scene.sources[
           target.kind === "property" ? target.node : target.clock
         ],
       );

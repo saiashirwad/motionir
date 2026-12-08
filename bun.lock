@@ -12,6 +12,7 @@
         "motionir": "workspace:*",
       },
       "devDependencies": {
+        "@effect/platform-bun": "4.2.0",
         "@types/bun": "^1.4.5",
         "effect": "4.2.0",
         "oxfmt": "^0.82.0",

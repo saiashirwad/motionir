@@ -15,7 +15,8 @@ An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez
 - `@motionir/svg` (`packages/svg`): declarative SVG + SMIL compiler (`emit`, `target`, `supports`)
 - `@motionir/lottie` (`packages/lottie`): Lottie / Bodymovin v5 JSON compiler (`emit`, `target`, `supports`)
 - `@motionir/effect` (`packages/effect`): the core's boundary with `effect`
-  - `@motionir/effect/schema`: `SceneIRSchema`, `SceneSchema`, `CheckSchema`, `OutcomeSchema`, `EmitReportSchema` and `decodeIR`, an Effect that fails with a `SchemaError`; browser-safe, and annotated with the core types
+  - `@motionir/effect`: the `SceneLoader` service, which imports a module afresh whenever it changes and finds its scene and checks (`SceneLoadError` otherwise), and the `Prover` service, whose `outcomes(scene, checks, budget)` streams each check as `{ outcome, ms }`, timed and stopped at the budget on Effect's `Clock`
+  - `@motionir/effect/schema`: `SceneIRSchema`, `SceneSchema`, `CheckSchema`, `OutcomeSchema`, `TimedSchema`, `EmitReportSchema`, `sceneModule` (the scenes and checks among a module's exports) and `decodeIR`, an Effect that fails with a `SchemaError`; browser-safe, and annotated with the core types
 - `@motionir/cli` (`packages/cli`): the `motionir` command line, an Effect program
 
 ## Author

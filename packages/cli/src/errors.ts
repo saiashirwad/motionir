@@ -1,23 +1,6 @@
+import { SceneLoadError } from "@motionir/effect";
 import { Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
-import { LocationSchema } from "@motionir/effect/schema";
-
-export class SceneLoadError extends Schema.TaggedError<SceneLoadError>()(
-  "SceneLoadError",
-  {
-    file: Schema.String,
-    message: Schema.String,
-    location: Schema.optional(LocationSchema),
-  },
-) {
-  override readonly [Runtime.errorExitCode] = 2;
-  override get [CliError.userMessage]() {
-    const { file, line, column } = this.location ?? { file: this.file };
-    return line === undefined
-      ? `${file}: ${this.message}`
-      : `${file}:${line}:${column}: ${this.message}`;
-  }
-}
 
 export class InputError extends Schema.TaggedError<InputError>()("InputError", {
   message: Schema.String,

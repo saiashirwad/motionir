@@ -1,5 +1,7 @@
-import { Schema } from "effect";
-import { readdirSync, statSync } from "node:fs";
+import { BunServices } from "@effect/platform-bun";
+import { Prover, SceneLoader } from "@motionir/effect";
+import { Effect, Layer, ManagedRuntime, Option, Schema, Stream } from "effect";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import index from "./index.html";
 import { Loaded, loadedOf } from "./load.ts";
@@ -11,6 +13,29 @@ const examples = () =>
     .filter((file) => file.endsWith(".ts"))
     .map((file) => file.slice(0, -3))
     .sort();
+
+const runtime = ManagedRuntime.make(
+  Layer.mergeAll(SceneLoader.layer, Prover.layer).pipe(
+    Layer.provide(BunServices.layer),
+  ),
+);
+
+const example = Effect.fn("example")(function* (name: string) {
+  const loaded = yield* (yield* SceneLoader).load(
+    join(examplesDir, `${name}.ts`),
+    Option.none(),
+  );
+  const timed = yield* Stream.runCollect(
+    (yield* Prover).outcomes(loaded.scene, loaded.checks, "10 seconds"),
+  );
+  return Schema.encodeSync(Loaded)(
+    loadedOf(
+      name,
+      loaded,
+      timed.map(({ outcome }) => outcome),
+    ),
+  );
+});
 
 const server = Bun.serve({
   port: Number(Bun.env.PORT ?? 4321),
@@ -24,9 +49,7 @@ const server = Bun.serve({
           { error: `no example named ${name}` },
           { status: 404 },
         );
-      const path = join(examplesDir, `${name}.ts`);
-      const module = await import(`${path}?v=${statSync(path).mtimeMs}`);
-      return Response.json(Schema.encodeSync(Loaded)(loadedOf(name, module)));
+      return Response.json(await runtime.runPromise(example(name)));
     },
     "/*": index,
   },
