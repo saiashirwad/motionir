@@ -28,7 +28,7 @@ import {
 } from "motionir/expr";
 import { check, prove, type Outcome } from "motionir/prove";
 import { intervals } from "motionir/query";
-import { decodeIR } from "motionir/schema";
+import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
 
 type Failed = Extract<Outcome, { status: "fail" }>;

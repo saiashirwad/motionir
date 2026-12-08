@@ -1,8 +1,8 @@
-import { Effect, Stream } from "effect";
+import { Effect, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene, Trace as TraceValue, Vec } from "motionir";
 import { draw } from "motionir/canvas";
-import { Trace } from "../trace.ts";
+import { Event, Params } from "../trace.ts";
 
 const surface = (node: HTMLCanvasElement, size: Vec) =>
   Effect.acquireRelease(
@@ -53,7 +53,13 @@ const loadImage = (src: string) =>
 export const stage = (scene: Scene) =>
   Mount.make(
     "Stage",
-    { args: Trace.fields },
+    {
+      args: {
+        time: Schema.Finite,
+        params: Params,
+        events: Schema.Array(Event),
+      },
+    },
     (node: HTMLCanvasElement, trace, changes) =>
       Effect.gen(function* () {
         const drawn = yield* surface(node, scene.ir.size);

@@ -1,6 +1,10 @@
 import { Schema } from "effect";
 import { prove } from "motionir/prove";
-import { CheckSchema, OutcomeSchema, SceneSchema } from "motionir/schema";
+import {
+  CheckSchema,
+  OutcomeSchema,
+  SceneSchema,
+} from "@motionir/effect/schema";
 import { proofsOf, seconds } from "./proofs.ts";
 import { ticksOf } from "./ticks.ts";
 

@@ -9,7 +9,7 @@ import {
   path,
   scene,
 } from "motionir";
-import { decodeIR } from "motionir/schema";
+import { decodeIR } from "@motionir/effect/schema";
 
 const valid = () => ({
   size: [10, 10],

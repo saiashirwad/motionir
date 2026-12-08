@@ -111,7 +111,7 @@ describe("prove", () => {
       expect(yield* TestConsole.logLines).toHaveLength(1);
       const report = yield* printed(ProveOutput);
       expect(report).toMatchObject({ ok: false, proved: false, file: toasts });
-      expect(report.outcomes.map(({ status }) => status)).toEqual([
+      expect(report.outcomes.map(({ outcome }) => outcome.status)).toEqual([
         "fail",
         "fail",
         "fail",
@@ -123,9 +123,11 @@ describe("prove", () => {
       ]);
       expect(report.outcomes[1]).toMatchObject({
         index: 2,
-        check: { source: { file: toasts, line: 148 } },
+        outcome: {
+          check: { source: { file: toasts, line: 148 } },
+          counterexample: { trace: { params: { upload: "uploading" } } },
+        },
         sources: { "transfer/label": { file: toasts } },
-        counterexample: { trace: { params: { upload: "uploading" } } },
       });
     }),
   );

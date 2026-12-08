@@ -10,7 +10,7 @@ import type {
   Trace,
 } from "motionir";
 import { at, track, type Curve, type Frame } from "motionir/query";
-import { ColorSchema, PaintSchema } from "motionir/schema";
+import { ColorSchema, PaintSchema } from "@motionir/effect/schema";
 
 interface Piece<T> {
   readonly from: number;

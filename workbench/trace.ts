@@ -1,6 +1,10 @@
 import { Schema } from "effect";
 import { properties } from "motionir/ir";
-import { EventSchema, ParamsSchema, TraceSchema } from "motionir/schema";
+import {
+  EventSchema,
+  ParamsSchema,
+  TraceSchema,
+} from "@motionir/effect/schema";
 
 export const Seconds = Schema.Finite;
 

@@ -22,7 +22,7 @@ import {
 } from "motionir/expr";
 import { check, prove } from "motionir/prove";
 import { at, intervals, track } from "motionir/query";
-import { decodeIR } from "motionir/schema";
+import { decodeIR } from "@motionir/effect/schema";
 
 const specs = [
   {

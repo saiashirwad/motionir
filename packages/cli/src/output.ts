@@ -1,21 +1,18 @@
-import { Console, Effect, FileSystem, Path, Schema, Tuple } from "effect";
+import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import type { Trace } from "motionir";
 import {
   EmitReportSchema,
   LocationSchema,
   OutcomeSchema,
-} from "motionir/schema";
+} from "@motionir/effect/schema";
 import { Failure, FileError } from "./errors.ts";
 import { Sheet } from "./sheet.ts";
 
-export const Proved = OutcomeSchema.mapMembers(
-  Tuple.map(
-    Schema.fieldsAssign({
-      index: Schema.Int,
-      sources: Schema.Record(Schema.String, LocationSchema),
-    }),
-  ),
-);
+export const Proved = Schema.Struct({
+  index: Schema.Int,
+  outcome: OutcomeSchema,
+  sources: Schema.Record(Schema.String, LocationSchema),
+});
 export type Proved = typeof Proved.Type;
 
 const subject = { file: Schema.String, scene: Schema.String };
@@ -99,9 +96,9 @@ export const flagsOf = ({ params, events, time }: Trace) =>
     `--at ${short(time)}`,
   ].join(" ");
 
-export const describe = (file: string, outcome: Proved) =>
+export const describe = (file: string, { index, outcome, sources }: Proved) =>
   [
-    `${{ pass: "✓", fail: "✗", unknown: "?" }[outcome.status]} ${outcome.index} ${outcome.label}  (${[
+    `${{ pass: "✓", fail: "✗", unknown: "?" }[outcome.status]} ${index} ${outcome.label}  (${[
       outcome.kind,
       ...(outcome.status === "pass" ? [outcome.scope] : []),
       ...(outcome.severity === "warning" ? ["warning"] : []),
@@ -114,7 +111,7 @@ export const describe = (file: string, outcome: Proved) =>
             ? [`at     ${at(outcome.check.source)}`]
             : []),
           `why    ${outcome.message}`,
-          ...Object.entries(outcome.sources).map(
+          ...Object.entries(sources).map(
             ([id, source]) => `layer  ${id} at ${at(source)}`,
           ),
           ...(outcome.status === "fail" && outcome.counterexample
@@ -123,7 +120,7 @@ export const describe = (file: string, outcome: Proved) =>
                 `fails  ${outcome.counterexample.during
                   .map(({ from, to }) => `${short(from)}s to ${short(to)}s`)
                   .join(", ")}`,
-                `see    motionir frame ${file} --check ${outcome.index}`,
+                `see    motionir frame ${file} --check ${index}`,
               ]
             : []),
         ].map((line) => `    ${line}`)),

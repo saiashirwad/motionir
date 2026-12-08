@@ -1,6 +1,6 @@
 import { Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
-import { LocationSchema } from "motionir/schema";
+import { LocationSchema } from "@motionir/effect/schema";
 
 export class SceneLoadError extends Schema.TaggedError<SceneLoadError>()(
   "SceneLoadError",

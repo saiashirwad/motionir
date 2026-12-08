@@ -5,7 +5,11 @@ import { Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { prove, type Check, type Outcome } from "motionir/prove";
 import { at } from "motionir/query";
-import { CheckSchema, OutcomeSchema, SceneSchema } from "motionir/schema";
+import {
+  CheckSchema,
+  OutcomeSchema,
+  SceneSchema,
+} from "@motionir/effect/schema";
 
 const dirs = [
   join(import.meta.dir, "..", "examples"),

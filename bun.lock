@@ -6,6 +6,7 @@
       "name": "motionir",
       "dependencies": {
         "@motionir/cli": "workspace:*",
+        "@motionir/effect": "workspace:*",
         "@motionir/lottie": "workspace:*",
         "@motionir/svg": "workspace:*",
         "motionir": "workspace:*",
@@ -25,8 +26,17 @@
       },
       "dependencies": {
         "@effect/platform-bun": "4.2.0",
+        "@motionir/effect": "workspace:*",
         "@motionir/lottie": "workspace:*",
         "@motionir/svg": "workspace:*",
+        "effect": "4.2.0",
+        "motionir": "workspace:*",
+      },
+    },
+    "packages/effect": {
+      "name": "@motionir/effect",
+      "version": "0.1.0",
+      "dependencies": {
         "effect": "4.2.0",
         "motionir": "workspace:*",
       },
@@ -41,9 +51,6 @@
     "packages/motionir": {
       "name": "motionir",
       "version": "0.1.0",
-      "dependencies": {
-        "effect": "4.2.0",
-      },
     },
     "packages/svg": {
       "name": "@motionir/svg",
@@ -59,6 +66,8 @@
     "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.0", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.0" } }, "sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg=="],
 
     "@motionir/cli": ["@motionir/cli@workspace:packages/cli"],
+
+    "@motionir/effect": ["@motionir/effect@workspace:packages/effect"],
 
     "@motionir/lottie": ["@motionir/lottie@workspace:packages/lottie"],
 

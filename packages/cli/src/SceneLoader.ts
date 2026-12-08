@@ -10,7 +10,7 @@ import {
 } from "effect";
 import type { Location, Scene } from "motionir";
 import type { Check } from "motionir/prove";
-import { CheckSchema, SceneSchema } from "motionir/schema";
+import { CheckSchema, SceneSchema } from "@motionir/effect/schema";
 import { SceneLoadError } from "./errors.ts";
 
 export interface LoadedScene {

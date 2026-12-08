@@ -91,7 +91,9 @@ const importsOf = (path: string, includeTypes = false): ReadonlyArray<string> =>
 const rel = (path: string) => relative(root, path);
 const read = (path: string) => readFileSync(path, "utf8");
 
-const core = packages.filter((pkg) => pkg.name !== "@motionir/cli");
+const core = packages.filter(
+  (pkg) => pkg.name !== "@motionir/cli" && pkg.name !== "@motionir/effect",
+);
 const packageSrc = packages.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const coreSrc = core.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const packageTests = packages.flatMap((pkg) => sources(join(pkg.dir, "test")));
@@ -157,42 +159,20 @@ test("canvas only uses the 2D context and image types", () => {
   expect(used).toEqual([]);
 });
 
-test("in the core, effect is imported only by packages/motionir/src/schema.ts", () => {
-  const offenders = coreSrc.filter(
-    (path) =>
-      rel(path) !== "packages/motionir/src/schema.ts" &&
-      specifiersOf(path, true).some(
-        (s) => s === "effect" || s.startsWith("effect/"),
-      ),
-  );
-  expect(offenders.map(rel)).toEqual([]);
-});
-
-test("public non-schema core entrypoints never reach schema or effect", () => {
-  const schema = join(root, "packages/motionir/src/schema.ts");
-  const leaks: string[] = [];
-  for (const pkg of core) {
-    for (const [key, target] of Object.entries(pkg.exports)) {
-      const start = resolve(pkg.dir, target);
-      if (start === schema) continue;
-      const label = key === "." ? pkg.name : `${pkg.name}${key.slice(1)}`;
-      const seen = new Set<string>();
-      const stack = [start];
-      while (stack.length > 0) {
-        const path = stack.pop()!;
-        if (seen.has(path)) continue;
-        seen.add(path);
-        if (path === schema)
-          leaks.push(`${label} reaches packages/motionir/src/schema.ts`);
-        for (const specifier of specifiersOf(path, true)) {
-          if (specifier === "effect" || specifier.startsWith("effect/"))
-            leaks.push(`${label} reaches ${specifier} via ${rel(path)}`);
-        }
-        stack.push(...importsOf(path, true));
-      }
-    }
-  }
-  expect(leaks).toEqual([]);
+test("core sources import only the core and never reach the process or the runtime", () => {
+  const offenders = coreSrc.flatMap((path) => [
+    ...specifiersOf(path, true)
+      .filter(
+        (s) =>
+          !s.startsWith(".") &&
+          !core.some((pkg) => s === pkg.name || s.startsWith(`${pkg.name}/`)),
+      )
+      .map((s) => `${rel(path)}: ${s}`),
+    ...[...read(path).matchAll(/\b(Date|process|Bun)\b/g)].map(
+      ([word]) => `${rel(path)}: ${word}`,
+    ),
+  ]);
+  expect(offenders).toEqual([]);
 });
 
 test("every package export target exists", () => {

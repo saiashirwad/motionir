@@ -22,8 +22,8 @@ export const prove = Command.make(
         .pipe(
           Stream.zipWithIndex,
           Stream.map(([outcome, index]) => ({
-            ...outcome,
             index: index + 1,
+            outcome,
             sources: Record.filter(loaded.scene.sources, (_, id) =>
               outcome.layers.includes(id),
             ),
@@ -36,12 +36,15 @@ export const prove = Command.make(
           Stream.runCollect,
         );
       const ms = (yield* Clock.currentTimeMillis) - started;
-      const failed = outcomes.filter((each) => each.status === "fail").length;
+      const failed = outcomes.filter(
+        ({ outcome }) => outcome.status === "fail",
+      ).length;
       const unknown = outcomes.filter(
-        (each) => each.status === "unknown",
+        ({ outcome }) => outcome.status === "unknown",
       ).length;
       const ok = outcomes.every(
-        (each) => each.status === "pass" || each.severity === "warning",
+        ({ outcome }) =>
+          outcome.status === "pass" || outcome.severity === "warning",
       );
       yield* input.json
         ? print(ProveOutput)({
@@ -49,7 +52,8 @@ export const prove = Command.make(
             file: loaded.file,
             scene: loaded.name,
             proved: outcomes.every(
-              (each) => each.status === "pass" && each.scope === "all",
+              ({ outcome }) =>
+                outcome.status === "pass" && outcome.scope === "all",
             ),
             ms,
             outcomes,

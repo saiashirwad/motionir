@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 import type { Property, PropertyMap } from "motionir";
 import { at } from "motionir/query";
-import { PaintSchema } from "motionir/schema";
+import { PaintSchema } from "@motionir/effect/schema";
 import { arbitrary, random } from "./support/arbitrary.ts";
 import { lin, motionOf } from "./support/internal.ts";
 import {

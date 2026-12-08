@@ -21,6 +21,7 @@ const bundle = async (entry: string) => {
 
 const coreEntries = [
   "packages/motionir/src/index.ts",
+  "packages/motionir/src/data.ts",
   "packages/motionir/src/expr.ts",
   "packages/motionir/src/query.ts",
   "packages/motionir/src/prove.ts",
@@ -33,7 +34,7 @@ const coreEntries = [
 describe("entrypoints bundle for the browser", () => {
   for (const entry of [
     ...coreEntries,
-    "packages/motionir/src/schema.ts",
+    "packages/effect/src/schema.ts",
     "workbench/main.ts",
   ]) {
     test(entry, async () => {
@@ -44,7 +45,7 @@ describe("entrypoints bundle for the browser", () => {
 
 describe("effect stays out of the core and target bundles", () => {
   test("the schema bundle carries effect", async () => {
-    const text = await bundle("packages/motionir/src/schema.ts");
+    const text = await bundle("packages/effect/src/schema.ts");
     expect(text).toContain("SchemaAST");
   });
 

@@ -9,11 +9,7 @@
     "./expr": "./src/expr.ts",
     "./query": "./src/query.ts",
     "./prove": "./src/prove.ts",
-    "./schema": "./src/schema.ts",
     "./canvas": "./src/canvas.ts",
     "./target": "./src/target.ts"
-  },
-  "dependencies": {
-    "effect": "4.2.0"
   }
 }

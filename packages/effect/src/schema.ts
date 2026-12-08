@@ -18,12 +18,30 @@ import {
   type Predicate,
   type Rule,
   type RuleData,
-} from "./data.ts";
-import type { Binding, Continuous, Event, Location, SceneIR } from "./ir.ts";
-import type { Check, Counterexample, Interval, Outcome } from "./types.ts";
+} from "motionir/ir";
+import type {
+  Binding,
+  Bindings,
+  ClipShape,
+  Clock,
+  Color,
+  Continuous,
+  Ease,
+  Event,
+  Layer,
+  Location,
+  Paint,
+  Param,
+  PathSeg,
+  SceneIR,
+  Trace,
+  Vec,
+} from "motionir";
+import type { Check, Counterexample, Interval, Outcome } from "motionir/prove";
+import type { EmitReport } from "motionir/target";
 
-const Vec = Schema.Tuple([Schema.Finite, Schema.Finite]);
-const Color = Schema.Tuple([
+const Vec: Schema.Codec<Vec> = Schema.Tuple([Schema.Finite, Schema.Finite]);
+const Color: Schema.Codec<Color> = Schema.Tuple([
   Schema.Finite,
   Schema.Finite,
   Schema.Finite,
@@ -31,7 +49,7 @@ const Color = Schema.Tuple([
 ]);
 const PaintStop = Schema.Tuple([Schema.Finite, Color]);
 
-const Paint = Schema.Union([
+const Paint: Schema.Codec<Paint> = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("solid"), color: Color }),
   Schema.Struct({
     kind: Schema.Literal("linear"),
@@ -55,14 +73,14 @@ const Paint = Schema.Union([
 
 export { Color as ColorSchema, Paint as PaintSchema };
 
-const PathSeg = Schema.Union([
+const PathSeg: Schema.Codec<PathSeg> = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("move"), to: Vec }),
   Schema.Struct({ kind: Schema.Literal("line"), to: Vec }),
   Schema.Struct({ kind: Schema.Literal("cubic"), c1: Vec, c2: Vec, to: Vec }),
   Schema.Struct({ kind: Schema.Literal("close") }),
 ]);
 
-const ClipShape = Schema.Union([
+const ClipShape: Schema.Codec<ClipShape> = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("rect") }),
   Schema.Struct({ kind: Schema.Literal("ellipse") }),
   Schema.Struct({
@@ -71,7 +89,7 @@ const ClipShape = Schema.Union([
   }),
 ]);
 
-const Ease = Schema.Union([
+const Ease: Schema.Codec<Ease> = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("linear") }),
   Schema.Struct({ kind: Schema.Literal("step") }),
   Schema.Struct({
@@ -110,7 +128,7 @@ const bindingOf = <T, E>(
   return self;
 };
 
-const Layer = Schema.Union([
+const Layer: Schema.Codec<Layer> = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("group"),
     children: Schema.Array(Schema.String),
@@ -137,7 +155,7 @@ const Layer = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("hole") }),
 ]);
 
-const Bindings = Schema.Struct({
+const Bindings: Schema.Codec<Bindings> = Schema.Struct({
   offset: Schema.optionalKey(bindingOf(Vec)),
   rotate: Schema.optionalKey(bindingOf(Schema.Finite)),
   scale: Schema.optionalKey(bindingOf(Vec)),
@@ -151,7 +169,7 @@ const Bindings = Schema.Struct({
   content: Schema.optionalKey(bindingOf(Schema.String)),
 });
 
-const Clock = Schema.Union([
+const Clock: Schema.Codec<Clock> = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("span"),
     parent: Schema.String,
@@ -165,7 +183,7 @@ const Clock = Schema.Union([
   }),
 ]);
 
-const Param = Schema.Union([
+const Param: Schema.Codec<Param> = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("choice"),
     values: Schema.Array(Schema.String),
@@ -181,7 +199,7 @@ const Param = Schema.Union([
   }),
 ]);
 
-export const SceneIRSchema = Schema.Struct({
+export const SceneIRSchema: Schema.Codec<SceneIR> = Schema.Struct({
   size: Vec,
   duration: Schema.Finite,
   root: Schema.String,
@@ -426,12 +444,12 @@ export const EventSchema: Schema.Codec<Event> = Schema.Union([
   }),
 ]);
 
-export const ParamsSchema = Schema.Record(
+export const ParamsSchema: Schema.Codec<Trace["params"]> = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Finite]),
 );
 
-export const TraceSchema = Schema.Struct({
+export const TraceSchema: Schema.Codec<Trace> = Schema.Struct({
   time: Schema.Finite,
   params: ParamsSchema,
   events: Schema.Array(EventSchema),
@@ -468,7 +486,7 @@ const head = {
   ms: Schema.Finite,
 };
 
-export const OutcomeSchema = Schema.Union([
+const OutcomeUnion = Schema.Union([
   Schema.Struct({
     ...head,
     status: Schema.Literal("pass"),
@@ -487,9 +505,12 @@ export const OutcomeSchema = Schema.Union([
     status: Schema.Literal("unknown"),
     message: Schema.String,
   }),
-]) satisfies Schema.Codec<Outcome, unknown>;
+]);
 
-export const EmitReportSchema = Schema.Struct({
+export const OutcomeSchema: Schema.Codec<Outcome, typeof OutcomeUnion.Encoded> =
+  OutcomeUnion;
+
+export const EmitReportSchema: Schema.Codec<EmitReport> = Schema.Struct({
   target: Schema.String,
   duration: Schema.Finite,
   size: Vec,
@@ -511,7 +532,7 @@ export const EmitReportSchema = Schema.Struct({
       feature: Schema.String,
       handling: Schema.Literals(["native", "baked", "approximated", "dropped"]),
       layer: Schema.optionalKey(Schema.String),
-      property: Schema.optionalKey(Schema.String),
+      property: Schema.optionalKey(Schema.Literals(properties)),
       detail: Schema.String,
     }),
   ),

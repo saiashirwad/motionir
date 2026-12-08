@@ -1,0 +1,13 @@
+{
+  "name": "@motionir/effect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./schema": "./src/schema.ts"
+  },
+  "dependencies": {
+    "effect": "4.2.0",
+    "motionir": "workspace:*"
+  }
+}

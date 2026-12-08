@@ -4,18 +4,19 @@ An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez
 
 ## Packages
 
-- `motionir` (`packages/motionir`): core IR, authoring DSL, expression language, interval query engine, prover, schema, Canvas 2D renderer, and the shared target contract
+- `motionir` (`packages/motionir`): core IR, authoring DSL, expression language, interval query engine, prover, Canvas 2D renderer, and the shared target contract; synchronous, with no dependencies
   - `motionir`: author scenes (`scene`, `keyframes`, `time`, `easing`, `cubic`, `hex`, `solid`, `linear`, `radial`, `conic`, `path`), `capabilities`, `SceneError`, and the IR types
   - `motionir/expr`: composable predicates and rules (`onStage`, `inside`, `apart`, `within`, `legible`, `readableSize`, `speedLimit`, `overlaps`, `gap`, `shown`, `has`, `is`, `says`, `contrast`, `and`, `or`, `not`, `now`, `clock`, `prop`, `left`, `right`, `top`, `bottom`, `width`, `height`, `centerX`, `centerY`, `opacity`, `scaleX`, `scaleY`, `chars`, `pick`, `delay`, plus fluent arithmetic, comparison and logic methods)
   - `motionir/query`: `at`, `intervals`, `track` (all accept `Scene` or `SceneIR`)
   - `motionir/prove`: `prove`, `check`
   - `motionir/ir`: what codecs need to rebuild a scene from plain data: `validateIR`, `freeze`, `properties` (every property name), and the expression constructors and guards (`mkNum`, `mkBool`, `mkRule`, `isNum`, `isBool`, `isPredicate`, `channels`)
-  - `motionir/schema`: `SceneIRSchema`, `SceneSchema`, `CheckSchema`, `OutcomeSchema`, `EmitReportSchema` and `decodeIR`, an Effect that fails with a `SchemaError`; the only core module that uses `effect`
   - `motionir/canvas`: `draw` to a Canvas 2D context
   - `motionir/target`: shared compiler contract (`Target`, `EmitOptions`, `EmitReport`, `EmitResult`, `Handling`, `FeatureNote`, `TargetError`)
 - `@motionir/svg` (`packages/svg`): declarative SVG + SMIL compiler (`emit`, `target`, `supports`)
 - `@motionir/lottie` (`packages/lottie`): Lottie / Bodymovin v5 JSON compiler (`emit`, `target`, `supports`)
-- `@motionir/cli` (`packages/cli`): the `motionir` command line, an Effect program; apart from `motionir/schema` it is the only package that uses `effect`
+- `@motionir/effect` (`packages/effect`): the core's boundary with `effect`
+  - `@motionir/effect/schema`: `SceneIRSchema`, `SceneSchema`, `CheckSchema`, `OutcomeSchema`, `EmitReportSchema` and `decodeIR`, an Effect that fails with a `SchemaError`; browser-safe, and annotated with the core types
+- `@motionir/cli` (`packages/cli`): the `motionir` command line, an Effect program
 
 ## Author
 
