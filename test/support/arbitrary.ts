@@ -228,6 +228,9 @@ export function arbitrary(seed: number): Arbitrary {
       initial: round(r.between(min, max)),
     };
   }
+  const choices = Object.keys(params).filter(
+    (id) => params[id]!.kind === "choice",
+  );
   const ranges = Object.keys(params).filter(
     (id) => params[id]!.kind === "range",
   );
@@ -235,18 +238,37 @@ export function arbitrary(seed: number): Arbitrary {
   const clockCount = r.int(0, 4);
   for (let i = 0; i < clockCount; i++) {
     const parent = r.pick(["time", "time", ...Object.keys(clocks), ...ranges]);
-    clocks[`k${i}`] = r.chance(0.6)
-      ? {
-          kind: "span",
-          parent,
-          start: round(r.between(-1, 3)),
-          duration: r.chance(0.1) ? 0 : round(r.between(0.3, 3)),
-        }
-      : { kind: "loop", parent, period: round(r.between(0.3, 2)) };
+    const roll = r.next();
+    if (roll < 0.5) {
+      clocks[`k${i}`] = {
+        kind: "span",
+        parent,
+        start: round(r.between(-1, 3)),
+        duration: r.chance(0.1) ? 0 : round(r.between(0.3, 3)),
+      };
+    } else if (roll < 0.78 || choices.length === 0) {
+      clocks[`k${i}`] = {
+        kind: "loop",
+        parent,
+        period: round(r.between(0.3, 2)),
+      };
+    } else {
+      const param = r.pick(choices);
+      const choice = params[param]!;
+      const values = choice.kind === "choice" ? choice.values : [];
+      const base = choice.kind === "choice" ? choice.transition : 0;
+      clocks[`k${i}`] = {
+        kind: "since",
+        param,
+        edge: r.chance(0.5) ? "enter" : "exit",
+        value: r.pick(values),
+        duration: round(r.between(0.2, Math.max(1.5, base + 0.8))),
+      };
+    }
   }
   const tables: Tables = {
     drivers: ["time", "time", ...Object.keys(clocks), ...ranges],
-    choices: Object.keys(params).filter((id) => params[id]!.kind === "choice"),
+    choices,
     params,
   };
   const layers: Record<string, Layer> = {};
@@ -385,13 +407,15 @@ export function arbitrary(seed: number): Arbitrary {
           param: id,
           value: r.pick(param.values),
         });
-        if (param.transition > 0 && r.chance(0.5))
+        if (r.chance(0.5)) {
+          const span = Math.max(param.transition, 0.8);
           events.push({
             kind: "choose",
-            at: round(at + r.between(0, param.transition)),
+            at: round(at + r.between(0, span)),
             param: id,
             value: r.pick(param.values),
           });
+        }
         if (r.chance(0.1))
           events.push({
             kind: "choose",

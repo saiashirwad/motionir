@@ -569,3 +569,31 @@ test("text is justified at its anchor on its baseline and names its faces", () =
   expect(layer.ks.a).toEqual({ a: 0, k: [0, -5.8203, 0] });
   expect(layer.t.d.k[0]!.s).toMatchObject({ f: "Inter-600", j: 1 });
 });
+
+test("since triggers extend horizon and animate on events in Lottie", () => {
+  const s = scene({ size: [200, 200], duration: 1 }, (g) => {
+    const state = g.choice("state", ["off", "on"]);
+    const pop = g.since("pop", state, { enter: "on", duration: 0.6 });
+    g.rect("box", {
+      size: [20, 20],
+      offset: keyframes(pop, [0, [60, 100]], [0.6, [140, 100]]),
+      fill: "#f43f5e",
+    });
+  });
+  const idle = emit(s, { fps: 60 });
+  expect(idle.report.ok).toBe(true);
+  expect(idle.report.capabilities.triggers).toBe(true);
+  expect(findLayer(idle.output, "box").ks.p.a).toBe(0);
+  const fired = emit(s, {
+    fps: 60,
+    events: [{ kind: "choose", at: 1, param: "state", value: "on" }],
+  });
+  validateLottie(fired.output);
+  expect(fired.report.duration).toBeCloseTo(1.6, 9);
+  const pos = findLayer(fired.output, "box").ks.p;
+  expect(pos.a).toBe(1);
+  if (pos.a !== 1) throw new Error("box position is not animated");
+  expect(evalKeyframes(pos.k, 0.5 * 60)[0]).toBeCloseTo(140, 1);
+  expect(evalKeyframes(pos.k, 1.3 * 60)[0]).toBeCloseTo(100, 1);
+  expect(evalKeyframes(pos.k, 1.6 * 60)[0]).toBeCloseTo(140, 1);
+});

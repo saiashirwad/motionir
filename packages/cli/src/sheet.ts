@@ -87,6 +87,32 @@ export const overview = (ir: SceneIR, count: number): ReadonlyArray<Cell> => [
         marks: [],
       })),
   ),
+  ...Object.entries(ir.clocks).flatMap(([id, clock]): ReadonlyArray<Cell> => {
+    if (clock.kind !== "since") return [];
+    const param = ir.params[clock.param];
+    if (param?.kind !== "choice") return [];
+    const other =
+      param.initial !== clock.value
+        ? param.initial
+        : param.values.find((value) => value !== clock.value);
+    if (other === undefined) return [];
+    const [before, after] =
+      clock.edge === "enter" ? [other, clock.value] : [clock.value, other];
+    const fireAt = Math.min(1, ir.duration / 2);
+    return [
+      {
+        label: `${id} (${clock.edge} ${clock.param}=${clock.value})`,
+        trace: {
+          time: fireAt + clock.duration * 0.4,
+          params: before === param.initial ? {} : { [clock.param]: before },
+          events: [
+            { kind: "choose", at: fireAt, param: clock.param, value: after },
+          ],
+        },
+        marks: [],
+      },
+    ];
+  }),
 ];
 
 export const counterexamples = (

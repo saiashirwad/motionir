@@ -1,5 +1,6 @@
 import {
   clamp,
+  clockParam,
   defaults,
   ease,
   isDiscrete,
@@ -7,7 +8,6 @@ import {
   mix,
   own,
   paintChannelRange,
-  rangeDriver,
   sizeOf,
   textBoxOf,
   widthOf,
@@ -277,12 +277,42 @@ export function settledAt(src: Source, id: string, t: number): boolean {
 const wrap = (u: number, period: number): number =>
   ((u % period) + period) % period;
 
+function firesOf(
+  src: Source,
+  clock: Extract<Clock, { kind: "since" }>,
+): ReadonlyArray<number> {
+  const param = own(src.ir.params, clock.param);
+  if (param === undefined) throw new Error(`unknown param ${clock.param}`);
+  if (param.kind !== "choice")
+    throw new Error(`param ${clock.param} is not a choice`);
+  const initial = own(src.base.params, clock.param);
+  let prev = typeof initial === "string" ? initial : param.initial;
+  const out: number[] = [];
+  for (const event of src.events(clock.param)) {
+    if (event.kind !== "choose") continue;
+    const fired =
+      clock.edge === "enter"
+        ? prev !== clock.value && event.value === clock.value
+        : prev === clock.value && event.value !== clock.value;
+    if (fired) out.push(event.at);
+    prev = event.value;
+  }
+  return out;
+}
+
 function clockAt(src: Source, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(src.ir.clocks, id);
   if (clock === undefined) {
     if (own(src.ir.params, id)?.kind === "range") return rangeAt(src, id, t);
     throw new Error(`unknown clock ${id}`);
+  }
+  if (clock.kind === "since") {
+    let last: number | undefined;
+    for (const fire of firesOf(src, clock)) if (fire <= t) last = fire;
+    return last === undefined
+      ? clock.duration
+      : clamp(t - last, 0, clock.duration);
   }
   const parent = clockAt(src, clock.parent, t);
   if (clock.kind === "span")
@@ -295,7 +325,7 @@ interface Step {
   readonly branch: (middle: number) => (u: number) => number;
 }
 
-export function step(clock: Clock): Step {
+export function step(clock: Extract<Clock, { kind: "span" | "loop" }>): Step {
   if (clock.kind === "span") {
     const end = clock.start + clock.duration;
     return {
@@ -375,6 +405,30 @@ function held(src: Source, id: string): ReadonlyArray<Piece<number>> {
   });
 }
 
+function sincePieces(
+  src: Source,
+  clock: Extract<Clock, { kind: "since" }>,
+): ReadonlyArray<Piece<number>> {
+  const { until } = src;
+  const D = clock.duration;
+  const fires = firesOf(src, clock).filter((f) => f <= until);
+  if (fires.length === 0) return [{ from: 0, to: until, start: D, end: D }];
+  const out: Piece<number>[] = [];
+  if (fires[0]! > 0) out.push({ from: 0, to: fires[0]!, start: D, end: D });
+  for (let i = 0; i < fires.length; i++) {
+    const f = fires[i]!;
+    const next = fires[i + 1] ?? Infinity;
+    if (f === next) continue;
+    const rampEnd = Math.min(f + D, next, until);
+    if (rampEnd > f)
+      out.push({ from: f, to: rampEnd, start: 0, end: rampEnd - f });
+    const holdEnd = Math.min(next, until);
+    if (holdEnd > rampEnd)
+      out.push({ from: rampEnd, to: holdEnd, start: D, end: D });
+  }
+  return out.length === 0 ? [{ from: 0, to: 0, start: 0, end: 0 }] : out;
+}
+
 function piecesOf(src: Source, id: string): ReadonlyArray<Piece<number>> {
   if (id === global)
     return [{ from: 0, to: src.until, start: 0, end: src.until }];
@@ -383,6 +437,7 @@ function piecesOf(src: Source, id: string): ReadonlyArray<Piece<number>> {
     if (own(src.ir.params, id)?.kind === "range") return held(src, id);
     throw new Error(`unknown clock ${id}`);
   }
+  if (clock.kind === "since") return sincePieces(src, clock);
   const { cuts, branch } = step(clock);
   return src
     .timing(clock.parent)
@@ -417,7 +472,7 @@ export function timingOf(src: Source, id: string): Timing {
       knot(b, piece.from, at(piece.from), shapeOf(piece));
   if (src.until > b.knots.at(-1)!)
     knot(b, src.until, at(src.until), hold(at(src.until)));
-  return { pieces, line: b, driver: rangeDriver(src.ir, id), at };
+  return { pieces, line: b, driver: clockParam(src.ir, id), at };
 }
 
 interface Context {

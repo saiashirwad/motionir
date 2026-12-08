@@ -1133,3 +1133,94 @@ describe("fits", () => {
     expect(() => run(bad, fits(bad.refs.b, bad.refs.g))).toThrow("has no size");
   });
 });
+
+describe("since triggers", () => {
+  const pulse = (transition: number) =>
+    scene({ size: [200, 100], duration: 1 }, (s) => {
+      const mode = s.choice("mode", ["off", "on"], { transition });
+      const pop = s.since("pop", mode, { enter: "on", duration: 1 });
+      const dot = s.rect("dot", {
+        size: [20, 20],
+        offset: keyframes(
+          pop,
+          [0, [100, 50]],
+          [0.8, [100, 50]],
+          [0.85, [220, 50]],
+          [0.9, [100, 50]],
+          [1, [100, 50]],
+        ),
+      });
+      return { mode, pop, dot };
+    });
+
+  test("catches a late spike when trigger outlives transition, including T = 0", () => {
+    for (const transition of [0.3, 0]) {
+      const target = pulse(transition);
+      const found = failure(target, onStage(target.refs.dot));
+      expect(
+        at(target, found.counterexample.trace).holds(onStage(target.refs.dot)),
+      ).toBe(false);
+    }
+  });
+
+  test("catches an exit trigger failure and proves safe enter/exit triggers", () => {
+    const leaving = scene({ size: [200, 100], duration: 1 }, (s) => {
+      const mode = s.choice("mode", ["a", "b"], { transition: 0.2 });
+      const bye = s.since("bye", mode, { exit: "b", duration: 0.5 });
+      const spark = s.rect("spark", {
+        size: [20, 20],
+        offset: keyframes(
+          bye,
+          [0, [100, 50]],
+          [0.25, [240, 50]],
+          [0.5, [100, 50]],
+        ),
+      });
+      const safe = s.rect("safe", {
+        size: [20, 20],
+        offset: keyframes(
+          bye,
+          [0, [100, 50]],
+          [0.25, [140, 50]],
+          [0.5, [100, 50]],
+        ),
+      });
+      return { mode, bye, spark, safe };
+    });
+    const found = failure(leaving, onStage(leaving.refs.spark));
+    expect(
+      at(leaving, found.counterexample.trace).holds(
+        onStage(leaving.refs.spark),
+      ),
+    ).toBe(false);
+    passes(leaving, onStage(leaving.refs.safe));
+  });
+
+  test("settled interacts cleanly with trigger durations", () => {
+    const target = pulse(0.3);
+    failure(
+      target,
+      settled(target.refs.mode).implies(onStage(target.refs.dot)),
+    );
+    const contained = scene({ size: [200, 100], duration: 1 }, (s) => {
+      const mode = s.choice("mode", ["off", "on"], { transition: 0.5 });
+      const pop = s.since("pop", mode, { enter: "on", duration: 0.5 });
+      const dot = s.rect("dot", {
+        size: [20, 20],
+        visible: pop.active,
+        offset: keyframes(
+          pop,
+          [0, [100, 50]],
+          [0.25, [240, 50]],
+          [0.5, [100, 50]],
+        ),
+      });
+      return { mode, dot };
+    });
+    failure(contained, onStage(contained.refs.dot));
+    passes(
+      contained,
+      settled(contained.refs.mode).implies(onStage(contained.refs.dot)),
+    );
+  });
+});

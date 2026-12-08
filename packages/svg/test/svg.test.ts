@@ -589,3 +589,33 @@ test("text sits on its baseline at its anchor, in the faces it was measured with
     `@font-face{font-family:"Inter";font-weight:600;src:url("${src}")}`,
   );
 });
+
+test("since triggers animate on events and rest quietly without them", () => {
+  const s = scene({ size: [200, 200], duration: 1 }, (g) => {
+    const state = g.choice("state", ["off", "on"]);
+    const pop = g.since("pop", state, { enter: "on", duration: 0.6 });
+    g.ellipse("ring", {
+      size: keyframes(pop, [0, [20, 20]], [0.6, [60, 60]]),
+      offset: [100, 100],
+      stroke: { width: keyframes(pop, [0, 8], [0.6, 0]), color: "#f43f5e" },
+    });
+  });
+  const idle = emit(s);
+  expect(idle.report.ok).toBe(true);
+  expect(idle.report.capabilities.triggers).toBe(true);
+  expect(findAll(parseXml(idle.output), (n) => n.tag === "animate")).toEqual(
+    [],
+  );
+  const fired = emit(s, {
+    events: [{ kind: "choose", at: 1, param: "state", value: "on" }],
+  });
+  expect(fired.report.duration).toBeCloseTo(1.6, 9);
+  const rx = findAll(
+    parseXml(fired.output),
+    (n) => n.tag === "animate" && n.attrs.attributeName === "rx",
+  )[0]!;
+  expect(evalSmilNumber(rx, 0.5)).toBeCloseTo(30, 2);
+  expect(evalSmilNumber(rx, 1)).toBeCloseTo(10, 2);
+  expect(evalSmilNumber(rx, 1.3)).toBeCloseTo(20, 2);
+  expect(evalSmilNumber(rx, 1.6)).toBeCloseTo(30, 2);
+});

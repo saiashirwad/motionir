@@ -92,7 +92,7 @@ const spread = (x: Lin): number => {
 const linear = (cell: Cell, x: Lin): number =>
   Math.abs(x.k) * cell.half + spread(x);
 
-const radius = (cell: Cell, x: Lin): number => linear(cell, x) + x.r;
+export const radius = (cell: Cell, x: Lin): number => linear(cell, x) + x.r;
 
 export function exact(cell: Cell, c: number, k: number): Lin {
   const w = Math.abs(k) * cell.half;

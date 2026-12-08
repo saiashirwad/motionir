@@ -193,11 +193,18 @@ export function initTargetContext(
 ): TargetContext {
   const notes: FeatureNote[] = [];
   const paramNames = Object.keys(ir.params);
+  const triggerNames = Object.entries(ir.clocks)
+    .filter(([, clock]) => clock.kind === "since")
+    .map(([id]) => id);
   if (paramNames.length > 0) {
+    const triggers =
+      triggerNames.length > 0
+        ? ` and triggers (${triggerNames.join(", ")})`
+        : "";
     notes.push({
       feature: "interactive",
       handling: "baked",
-      detail: `interactive params (${paramNames.join(", ")}) baked for the emitted trace`,
+      detail: `interactive params (${paramNames.join(", ")})${triggers} baked for the emitted trace`,
     });
   }
   return {

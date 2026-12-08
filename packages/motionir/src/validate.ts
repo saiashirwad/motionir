@@ -1,4 +1,4 @@
-import { stringsOf } from "./evaluate.ts";
+import { own, stringsOf } from "./evaluate.ts";
 import {
   properties,
   time,
@@ -305,6 +305,23 @@ function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
   const out: Issue[] = [];
   for (const [id, clock] of Object.entries(ir.clocks)) {
     const path = `clocks.${id}`;
+    if (clock.kind === "since") {
+      const param = own(ir.params, clock.param);
+      if (param === undefined)
+        out.push(issue(path, `unknown choice param ${clock.param}`));
+      else if (param.kind !== "choice")
+        out.push(issue(path, `param ${clock.param} is not a choice`));
+      else if (!param.values.includes(clock.value))
+        out.push(
+          issue(
+            path,
+            `value ${JSON.stringify(clock.value)} is not in choice ${clock.param}`,
+          ),
+        );
+      if (!finite(clock.duration) || clock.duration <= 0)
+        out.push(issue(path, "duration must be a finite number > 0"));
+      continue;
+    }
     if (!isDriver(ir, clock.parent))
       out.push(issue(path, `unknown clock or range ${clock.parent}`));
     if (clock.kind === "span") {
@@ -317,7 +334,7 @@ function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
     const seen = new Set<string>([id]);
     for (
       let at = ir.clocks[clock.parent];
-      at !== undefined;
+      at !== undefined && at.kind !== "since";
       at = ir.clocks[at.parent]
     ) {
       if (seen.has(at.parent)) {

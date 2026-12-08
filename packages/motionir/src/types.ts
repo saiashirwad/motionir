@@ -207,6 +207,14 @@ export interface Scope {
     id: string,
     options: { readonly period: number; readonly parent?: Driver },
   ): ClockRef;
+  since<V extends string>(
+    id: string,
+    choice: ChoiceRef<V>,
+    options: (
+      | { readonly enter: NoInfer<V> }
+      | { readonly exit: NoInfer<V> }
+    ) & { readonly duration: number },
+  ): ClockRef;
   choice<const V extends string>(
     id: string,
     values: ReadonlyArray<V>,
@@ -391,6 +399,7 @@ export interface Capabilities {
   readonly animated: boolean;
   readonly interactive: boolean;
   readonly loops: boolean;
+  readonly triggers: boolean;
   readonly holes: boolean;
   readonly images: boolean;
 }

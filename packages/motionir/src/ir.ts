@@ -143,7 +143,14 @@ export type Clock =
       readonly start: number;
       readonly duration: number;
     }
-  | { readonly kind: "loop"; readonly parent: string; readonly period: number };
+  | { readonly kind: "loop"; readonly parent: string; readonly period: number }
+  | {
+      readonly kind: "since";
+      readonly param: string;
+      readonly edge: "enter" | "exit";
+      readonly value: string;
+      readonly duration: number;
+    };
 
 export type Param =
   | {

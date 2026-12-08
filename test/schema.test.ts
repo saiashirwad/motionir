@@ -304,6 +304,7 @@ describe("capabilities", () => {
       animated: true,
       interactive: true,
       loops: true,
+      triggers: false,
       holes: false,
       images: false,
     });
@@ -320,6 +321,7 @@ describe("capabilities", () => {
       animated: false,
       interactive: false,
       loops: false,
+      triggers: false,
       holes: false,
       images: false,
     });
@@ -356,5 +358,37 @@ describe("capabilities", () => {
       r.loop("l", { period: 1 });
     });
     expect(capabilities(s).loops).toBe(false);
+  });
+
+  test("since triggers round-trip through decodeIR and validate", () => {
+    const triggered = scene({ size: [100, 100], duration: 1 }, (s) => {
+      const mode = s.choice("mode", ["off", "on"], { transition: 0.3 });
+      const pop = s.since("pop", mode, { enter: "on", duration: 0.6 });
+      const fade = s.since("fade", mode, { exit: "on", duration: 0.4 });
+      s.rect("r", {
+        size: [20, 20],
+        opacity: keyframes(pop, [0, 1], [0.6, 0]),
+        rotate: keyframes(fade, [0, 0], [0.4, 90]),
+      });
+    });
+    const decoded = decode(JSON.parse(JSON.stringify(triggered.ir)));
+    expect(decoded).toEqual(triggered.ir);
+    expect(capabilities(decoded).triggers).toBe(true);
+    expect(
+      issuesOf({
+        ...triggered.ir,
+        clocks: {
+          bad: {
+            kind: "since",
+            param: "mode",
+            edge: "enter",
+            value: "nope",
+            duration: 0,
+          },
+        },
+      }),
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "clocks.bad" })]),
+    );
   });
 });

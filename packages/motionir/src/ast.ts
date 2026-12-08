@@ -1,4 +1,4 @@
-import { own, rangeDriver } from "./evaluate.ts";
+import { clockParam, own, rangeDriver } from "./evaluate.ts";
 import type {
   Binding,
   Continuous,
@@ -759,7 +759,7 @@ export function referenced(
     case "const":
       return;
     case "keyframes": {
-      const driver = rangeDriver(ir, binding.clock);
+      const driver = clockParam(ir, binding.clock);
       if (driver !== undefined) into.add(driver);
       return;
     }
@@ -923,7 +923,7 @@ export function reads(ir: SceneIR, expr: Num | Bool): Reads {
     pairs.set(`${layer}\u0000${property}`, [layer, property]);
   const found = new Set<string>(params.map((param) => param.id));
   for (const { id } of clocks) {
-    const driver = rangeDriver(ir, id);
+    const driver = clockParam(ir, id);
     if (driver !== undefined) found.add(driver);
   }
   for (const [layer, property] of pairs.values()) {

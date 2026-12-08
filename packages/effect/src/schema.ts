@@ -194,6 +194,13 @@ const Clock: Schema.Codec<Clock> = Schema.Union([
     parent: Schema.String,
     period: Schema.Finite,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("since"),
+    param: Schema.String,
+    edge: Schema.Literals(["enter", "exit"]),
+    value: Schema.String,
+    duration: Schema.Finite,
+  }),
 ]);
 
 const Param: Schema.Codec<Param> = Schema.Union([
@@ -580,6 +587,7 @@ export const EmitReportSchema: Schema.Codec<EmitReport> = Schema.Struct({
     animated: Schema.Boolean,
     interactive: Schema.Boolean,
     loops: Schema.Boolean,
+    triggers: Schema.Boolean,
     holes: Schema.Boolean,
     images: Schema.Boolean,
   }),

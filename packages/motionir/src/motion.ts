@@ -1,4 +1,4 @@
-import { horizon, own, type Base } from "./evaluate.ts";
+import { horizon, memory, own, rangeDriver, type Base } from "./evaluate.ts";
 import { buildFrame } from "./frame.ts";
 import type {
   Binding,
@@ -245,8 +245,8 @@ function collectMoments(
     for (const binding of Object.values(bindings)) {
       if (binding === undefined) continue;
       for (const { clock, keyframes } of keyed(binding as Binding<unknown>)) {
+        if (rangeDriver(ir, clock) !== undefined) continue;
         const timing = src.timing(clock);
-        if (timing.driver !== undefined) continue;
         for (const piece of timing.pieces) {
           marks.push(piece.from, piece.to);
           const low = Math.min(piece.start, piece.end);
@@ -268,8 +268,11 @@ function collectMoments(
   for (const event of src.base.events) {
     const param = own(ir.params, event.param);
     marks.push(event.at);
-    if (param?.kind === "choice" && param.transition > 0)
-      marks.push(event.at + param.transition);
+    if (param?.kind === "choice") {
+      if (param.transition > 0) marks.push(event.at + param.transition);
+      const mem = memory(ir, event.param);
+      if (mem > param.transition) marks.push(event.at + mem);
+    }
   }
   return [...new Set(marks.filter((t) => t >= 0 && t <= until))].sort(
     (a, b) => a - b,

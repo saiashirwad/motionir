@@ -245,12 +245,38 @@ export function paramValue(env: Env, id: string, t: number): string | number {
     : choiceValue(env, id, t);
 }
 
+function fires(
+  env: Env,
+  clock: Extract<SceneIR["clocks"][string], { kind: "since" }>,
+  t: number,
+): ReadonlyArray<number> {
+  const param = choiceOf(env, clock.param);
+  env.track?.param(clock.param);
+  let prev = settled(env, clock.param, param);
+  const out: number[] = [];
+  for (const event of chosen(env, clock.param, t)) {
+    const hit =
+      clock.edge === "enter"
+        ? prev !== clock.value && event.value === clock.value
+        : prev === clock.value && event.value !== clock.value;
+    if (hit) out.push(event.at);
+    prev = event.value;
+  }
+  return out;
+}
+
 export function clockTime(env: Env, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(env.ir.clocks, id);
   if (clock === undefined) {
     if (own(env.ir.params, id)?.kind === "range") return rangeValue(env, id, t);
     throw new Error(`unknown clock ${id}`);
+  }
+  if (clock.kind === "since") {
+    const last = fires(env, clock, t).at(-1);
+    return last === undefined
+      ? clock.duration
+      : clamp(t - last, 0, clock.duration);
   }
   const parent = clockTime(env, clock.parent, t);
   if (clock.kind === "span")
@@ -372,10 +398,12 @@ export function valueOf<P extends Property>(
 export function horizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
   return events.reduce((latest, event) => {
     const param = own(ir.params, event.param);
-    return Math.max(
-      latest,
-      event.at + (param?.kind === "choice" ? param.transition : 0),
-    );
+    if (param?.kind !== "choice") return latest;
+    let longest = param.transition;
+    for (const clock of Object.values(ir.clocks))
+      if (clock.kind === "since" && clock.param === event.param)
+        longest = Math.max(longest, clock.duration);
+    return Math.max(latest, event.at + longest);
   }, ir.duration);
 }
 

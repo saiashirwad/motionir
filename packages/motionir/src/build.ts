@@ -528,7 +528,19 @@ function makeScope(
     const flags =
       clock.kind === "span"
         ? spanBindings(clock.parent, clock.start, clock.duration)
-        : { started: alwaysTrue, active: alwaysTrue };
+        : clock.kind === "since"
+          ? {
+              started: alwaysTrue,
+              active: {
+                kind: "keyframes" as const,
+                clock: id,
+                keyframes: [
+                  { at: 0, value: true, ease: easing.step },
+                  { at: clock.duration, value: false, ease: easing.linear },
+                ],
+              },
+            }
+          : { started: alwaysTrue, active: alwaysTrue };
     return { ref: "clock", id, ...flags };
   };
 
@@ -667,6 +679,28 @@ function makeScope(
           kind: "loop",
           parent: parentId(options.parent),
           period: options.period,
+        },
+        caller(),
+      );
+    },
+    since<V extends string>(
+      id: string,
+      choice: ChoiceRef<V>,
+      options: (
+        | { readonly enter: NoInfer<V> }
+        | { readonly exit: NoInfer<V> }
+      ) & { readonly duration: number },
+    ): ClockRef {
+      const edge = "enter" in options ? "enter" : "exit";
+      const value = "enter" in options ? options.enter : options.exit;
+      return declareClock(
+        full(id),
+        {
+          kind: "since",
+          param: choice.id,
+          edge,
+          value,
+          duration: options.duration,
         },
         caller(),
       );

@@ -178,6 +178,7 @@ const timed = (scene: Scene, id: string): boolean => {
   for (;;) {
     const found = scene.ir.clocks[current];
     if (found === undefined) return current === "time";
+    if (found.kind === "since") return true;
     current = found.parent;
   }
 };
@@ -206,7 +207,9 @@ function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
       const summary =
         found.kind === "loop"
           ? `loop ${trim(found.period)}s`
-          : `${trim(found.start)}–${trim(found.start + found.duration)}s`;
+          : found.kind === "since"
+            ? `${found.edge} ${found.param}=${found.value} (${trim(found.duration)}s)`
+            : `${trim(found.start)}–${trim(found.start + found.duration)}s`;
       return [{ kind: "clock", clock, summary }];
     });
   }
