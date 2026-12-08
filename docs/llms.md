@@ -187,7 +187,7 @@ Shared compiler contract and lowering helpers for target backends:
 
 Dependency-free browser canvas player (zero `effect`, uses `motionir/canvas` and shared transport):
 
-- `createPlayer`: `createPlayer(canvas, sceneOrSerialized, { autoplay?, loop?, params?, fonts?, fontUrl?, now? }?) => Player` (`set`, `play`, `pause`, `seek`, `restart`, `trace`, `playing`, `ready`, `destroy`).
+- `createPlayer`: `createPlayer(canvas, sceneOrSerialized, { autoplay?, loop?, fit?, params?, fonts?, fontUrl?, now? }?) => Player` (`set`, `play`, `pause`, `seek`, `restart`, `trace`, `playing`, `ready`, `destroy`).
 - `loadFonts`: `loadFonts(fonts) => Promise<void>` — loads and caches `FontFace` entries in `document.fonts`.
 - `fontFileName`: `fontFileName(family, weight) => string` — bundled TTF filename (e.g. `Inter-600.ttf`).
 - `fontSpecsOf`: `fontSpecsOf(ir) => ReadonlyArray<FontSpec>` — bundled `(family, weight)` pairs used by text layers.

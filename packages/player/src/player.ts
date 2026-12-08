@@ -20,6 +20,7 @@ export type PlayerScene = SceneLike | SerializedScene;
 export interface PlayerOptions {
   readonly autoplay?: boolean;
   readonly loop?: boolean;
+  readonly fit?: "natural" | "contain";
   readonly params?: Readonly<Record<string, string | number>>;
   readonly fonts?: ReadonlyArray<FontAsset>;
   readonly fontUrl?: (family: string, weight: number) => string;
@@ -114,6 +115,7 @@ export function createPlayer(
   const clockNow = options.now ?? defaultNow;
   const autoplay = options.autoplay ?? true;
   const loop = options.loop ?? false;
+  const fit = options.fit ?? "natural";
   const [width, height] = ir.size;
 
   let state: TransportState = createTransport(clockNow(), {
@@ -126,11 +128,32 @@ export function createPlayer(
   let destroyed = false;
   let rafId: number | undefined;
 
-  const syncSurface = (): number => {
+  const syncSurface = (): {
+    readonly scale: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+  } => {
     const ratio =
       Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
         ? window.devicePixelRatio
         : 1;
+    if (fit === "contain") {
+      const rect = canvas.getBoundingClientRect();
+      const cssW = rect.width > 0 ? rect.width : width;
+      const cssH = rect.height > 0 ? rect.height : height;
+      const pixelW = Math.max(1, Math.round(cssW * ratio));
+      const pixelH = Math.max(1, Math.round(cssH * ratio));
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+      const scale = Math.min(pixelW / width, pixelH / height);
+      return {
+        scale,
+        offsetX: (pixelW - width * scale) / 2,
+        offsetY: (pixelH - height * scale) / 2,
+      };
+    }
     const pixelW = Math.round(width * ratio);
     const pixelH = Math.round(height * ratio);
     if (canvas.width !== pixelW || canvas.height !== pixelH) {
@@ -139,7 +162,7 @@ export function createPlayer(
     }
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
-    return ratio;
+    return { scale: ratio, offsetX: 0, offsetY: 0 };
   };
 
   const currentTrace = (now: number): Trace => {
@@ -149,11 +172,18 @@ export function createPlayer(
 
   const renderAt = (now: number): void => {
     if (destroyed || !loaded) return;
-    const ratio = syncSurface();
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, width, height);
+    const { scale, offsetX, offsetY } = syncSurface();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(scale, 0, 0, scale, offsetX, offsetY);
     draw(context, ir, currentTrace(now), images);
   };
+
+  const observer =
+    fit === "contain"
+      ? new ResizeObserver(() => renderAt(clockNow()))
+      : undefined;
+  observer?.observe(canvas);
 
   const stopLoop = (): void => {
     if (rafId !== undefined) cancelAnimationFrame(rafId);
@@ -279,6 +309,7 @@ export function createPlayer(
     },
     destroy(): void {
       destroyed = true;
+      observer?.disconnect();
       stopLoop();
     },
   };
