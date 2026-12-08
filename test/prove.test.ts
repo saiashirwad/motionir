@@ -14,6 +14,7 @@ import {
 import {
   and,
   apart,
+  clock,
   inside,
   is,
   legible,
@@ -21,6 +22,8 @@ import {
   onStage,
   or,
   readableSize,
+  prop,
+  scaleX,
   shown,
   speedLimit,
   width,
@@ -33,6 +36,7 @@ import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
 
 type Failed = Extract<Outcome, { status: "fail" }>;
+type Undecided = Extract<Outcome, { status: "unknown" }>;
 
 const run = (target: SceneLike, spec: Predicate) =>
   prove(target, [check("c", spec)]);
@@ -40,6 +44,17 @@ const run = (target: SceneLike, spec: Predicate) =>
 const failure = (target: SceneLike, spec: Predicate): Failed => {
   const outcome = run(target, spec).outcomes.at(-1)!;
   if (outcome.status !== "fail") throw new Error("expected a failure");
+  return outcome;
+};
+
+const undecided = (
+  target: SceneLike,
+  spec: Predicate,
+  stop?: () => boolean,
+): Undecided => {
+  const outcome = prove(target, [check("c", spec)], stop && { stop })
+    .outcomes[0]!;
+  if (outcome.status !== "unknown") throw new Error("expected an unknown");
   return outcome;
 };
 
@@ -599,15 +614,21 @@ describe("transitions", () => {
   });
 
   test("an overshooting choice that may be interrupted again and again is undecided, not proved", () => {
-    const report = run(springy, onStage("dot"));
-    expect(report).toMatchObject({ ok: false, proved: false, unknown: 1 });
-    const [outcome] = report.outcomes;
-    expect(outcome).toMatchObject({
-      status: "unknown",
-      reason: { limit: "overlap", depth: 2 },
+    expect(run(springy, onStage("dot"))).toMatchObject({
+      ok: false,
+      proved: false,
+      unknown: 1,
     });
-    if (outcome?.status === "unknown" && outcome.reason.limit === "overlap")
-      expect(outcome.reason.replayed).toBeGreaterThan(0);
+    const outcome = undecided(springy, onStage("dot"));
+    expect(outcome.reason).toMatchObject({
+      limit: "overlap",
+      obligation: "onStage(dot)",
+      causes: [{ layer: "dot", property: "offset", param: "side" }],
+    });
+    expect(outcome.reason.replayed).toBeGreaterThan(0);
+    expect(outcome.message).toStartWith("onStage(dot): ");
+    expect(outcome.message).toContain("past 2 overlapping transitions");
+    expect(outcome.message).toEndWith("loosest: dot.offset driven by side");
   });
 
   test("one undecided obligation leaves its check unknown, a later failure still fails", () => {
@@ -642,6 +663,81 @@ describe("transitions", () => {
       proved: false,
       unknown: 2,
     });
+  });
+});
+
+describe("reasons", () => {
+  test("a stop names the layer and the range still being split", () => {
+    const slider = scene({ size: [400, 200] }, (s) => {
+      const progress = s.range("progress", { min: 0, max: 1 });
+      s.rect("card", {
+        size: [40, 40],
+        offset: keyframes(progress, [0, [100, 50]], [1, [300, 150]]),
+      });
+      s.rect("wall", { size: [40, 40], offset: [250, 60] });
+    });
+    passes(slider, apart("card", "wall"));
+    let polls = 0;
+    expect(
+      undecided(slider, apart("card", "wall"), () => polls++ >= 1),
+    ).toMatchObject({
+      message:
+        "apart(card, wall): 1 region undecided when stopped after 1 region; loosest: card.offset driven by progress",
+      reason: {
+        limit: "stopped",
+        obligation: "apart(card, wall)",
+        regions: 1,
+        undecided: 1,
+        causes: [{ layer: "card", property: "offset", param: "progress" }],
+      },
+    });
+  });
+
+  test("a bound that stays tight at the finest split is unknown at the resolution limit", () => {
+    const dial = scene({ size: [400, 200] }, (s) => {
+      const level = s.range("level", { min: 0, max: 1 });
+      s.rect("knob", {
+        size: [10, 10],
+        scale: keyframes(level, [0, [0, 1]], [1, [1, 1]]),
+      });
+    });
+    const x = prop("knob", "scale.x");
+    expect(
+      undecided(dial, x.mul(x).ge(x.mul(2).sub(1), 0)).reason,
+    ).toMatchObject({
+      limit: "resolution",
+      causes: [{ layer: "knob", property: "scale", param: "level" }],
+    });
+  });
+
+  test("a product of two ranges runs out of regions and names both", () => {
+    const bell = scene({ size: [400, 200] }, (s) => {
+      const zoom = s.range("zoom", { min: 0, max: 1 });
+      const grow = s.range("grow", { min: 0, max: 1 });
+      s.group(
+        "bell",
+        { scale: keyframes(zoom, [0, [0, 0]], [1, [1, 1]]) },
+        (g) => {
+          g.rect("badge", {
+            size: [10, 10],
+            scale: keyframes(grow, [0, [0, 0]], [1, [1, 1]]),
+          });
+        },
+      );
+      return { zoom, grow };
+    });
+    const { zoom, grow } = bell.refs;
+    const found = undecided(
+      bell,
+      scaleX("bell/badge").ge(clock(zoom).add(clock(grow)).sub(1), 0),
+    );
+    expect(found.reason).toMatchObject({ limit: "regions", regions: 20000 });
+    expect(found.reason.causes).toEqual(
+      expect.arrayContaining([
+        { layer: "bell/badge", property: "scale", param: "grow" },
+        { layer: "bell", property: "scale", param: "zoom" },
+      ]),
+    );
   });
 });
 

@@ -39,6 +39,7 @@ import type {
   Vec,
 } from "motionir";
 import type {
+  Cause,
   Check,
   Counterexample,
   Interval,
@@ -504,18 +505,26 @@ const head = {
   check: CheckSchema,
 };
 
-const Reason: Schema.Codec<Reason> = Schema.Union([
-  Schema.Struct({
-    limit: Schema.Literals(["stopped", "regions", "cells"]),
-    regions: Schema.Int,
-  }),
-  Schema.Struct({
-    limit: Schema.Literal("overlap"),
-    regions: Schema.Int,
-    depth: Schema.Int,
-    replayed: Schema.Int,
-  }),
-]);
+const Cause: Schema.Codec<Cause> = Schema.Struct({
+  layer: Schema.optionalKey(Schema.String),
+  property: Schema.optionalKey(Schema.Literals(properties)),
+  param: Schema.optionalKey(Schema.String),
+});
+
+const Reason: Schema.Codec<Reason> = Schema.Struct({
+  limit: Schema.Literals([
+    "stopped",
+    "regions",
+    "cells",
+    "overlap",
+    "resolution",
+  ]),
+  obligation: Schema.String,
+  regions: Schema.Int,
+  undecided: Schema.Int,
+  replayed: Schema.Int,
+  causes: Schema.Array(Cause),
+});
 
 const OutcomeUnion = Schema.Union([
   Schema.Struct({ ...head, status: Schema.Literal("pass") }),

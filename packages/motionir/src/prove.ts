@@ -21,9 +21,10 @@ import {
   type Explanation,
   type Obligation,
 } from "./rules.ts";
-import { holdsAt, solve, type Solved } from "./solve.ts";
+import { absorb, holdsAt, solve, type Causes, type Solved } from "./solve.ts";
 import {
   irOf,
+  type Cause,
   type Check,
   type FrameBase,
   type Head,
@@ -38,6 +39,7 @@ import {
 import { traceView } from "./view.ts";
 
 export type {
+  Cause,
   Check,
   Counterexample,
   Interval,
@@ -99,6 +101,7 @@ const replays = 48;
 const replayBudget = 2e4;
 const cellBudget = 2e5;
 const regionBudget = 2e4;
+const named = 3;
 
 function witnesses(fails: ReadonlyArray<Interval>): ReadonlyArray<number> {
   const ranked = fails.toSorted((a, b) => b.to - b.from - (a.to - a.from));
@@ -177,17 +180,42 @@ function choose(
   return undefined;
 }
 
-function complexity(region: Region): number {
+function depth(state: ChoiceState): number {
   let count = 0;
-  for (const state of Object.values(region.choices)) {
-    for (
-      let at: ChoiceState | Origin = state;
-      at.kind === "moving";
-      at = at.from
-    )
-      count++;
-  }
+  for (let at: ChoiceState | Origin = state; at.kind === "moving"; at = at.from)
+    count++;
   return count;
+}
+
+const complexity = (region: Region): number =>
+  Object.values(region.choices).reduce((sum, state) => sum + depth(state), 0);
+
+export function showCause({ layer, property, param }: Cause): string {
+  if (layer === undefined) return `${param}`;
+  return param === undefined
+    ? `${layer}.${property}`
+    : `${layer}.${property} driven by ${param}`;
+}
+
+const count = (regions: number) =>
+  `${regions} region${regions === 1 ? "" : "s"}`;
+
+function messageOf(reason: Reason): string {
+  const { limit, obligation, regions, undecided, replayed, causes } = reason;
+  const why = {
+    stopped: `when stopped after ${count(regions)}`,
+    regions: `after splitting params into ${count(regions)}`,
+    cells: `after ${cellBudget} solver cells over ${count(regions)}`,
+    overlap: `past ${overlap} overlapping transitions`,
+    resolution: "at the finest split of their params",
+  }[limit];
+  return [
+    `${obligation}: ${count(undecided)} undecided ${why}`,
+    ...(replayed > 0 ? [`${replayed} concrete traces held`] : []),
+    ...(causes.length > 0
+      ? [`loosest: ${causes.map(showCause).join(", ")}`]
+      : []),
+  ].join("; ");
 }
 
 function discharge(
@@ -210,8 +238,10 @@ function discharge(
     for (const level of levels) if (level.length > 0) return level.pop();
     return undefined;
   };
+  const causes: Causes = new Map();
   let regions = 0;
   let terminals = 0;
+  let overlapped = false;
   let spent = 0;
   let replayed = 0;
   const attempt = (trace: Trace): Found | undefined => {
@@ -219,18 +249,26 @@ function discharge(
     replayed++;
     return concrete(ir, obligation, trace, end, stop);
   };
-  const undecided = (
-    limit: "stopped" | "regions" | "cells",
-    message: string,
-  ): Found => ({ status: "unknown", message, reason: { limit, regions } });
+  const halt = (limit: Reason["limit"], undecided: number): Found => {
+    const reason: Reason = {
+      limit,
+      obligation: obligation.name,
+      regions,
+      undecided,
+      replayed,
+      causes: [...causes.values()]
+        .toSorted((a, b) => b[1] - a[1] || 0)
+        .slice(0, named)
+        .map(([cause]) => cause),
+    };
+    return { status: "unknown", message: messageOf(reason), reason };
+  };
+  const left = () =>
+    levels.reduce((sum, level) => sum + level.length, terminals + 1);
   for (let item = next(); item !== undefined; item = next()) {
     const { region, spans } = item;
-    if (stop()) return undecided("stopped", `stopped after ${regions} regions`);
-    if (regions === regionCap)
-      return undecided(
-        "regions",
-        `undecided after splitting params into ${regions} regions`,
-      );
+    if (stop()) return halt("stopped", left());
+    if (regions === regionCap) return halt("regions", left());
     regions++;
     const view = regionView(motion, region);
     const fails: Interval[] = [];
@@ -244,14 +282,9 @@ function discharge(
       spent += solved.cells;
       fails.push(...solved.fails);
       open.push(...solved.unknown);
-      for (const [dim, weight] of solved.blame)
-        blame.set(dim, (blame.get(dim) ?? 0) + weight);
+      absorb(blame, causes, solved);
     }
-    if (spent > cellBudget)
-      return undecided(
-        "cells",
-        `undecided after ${spent} solver cells over ${regions} regions`,
-      );
+    if (spent > cellBudget) return halt("cells", left());
     if (fails.length > 0) {
       for (const time of witnesses(fails)) {
         const found = attempt(witness(ir, region, time));
@@ -260,7 +293,7 @@ function discharge(
       open.push(...fails);
     }
     if (open.length === 0) continue;
-    if (stop()) return undecided("stopped", `stopped after ${regions} regions`);
+    if (stop()) return halt("stopped", left());
     for (const { from, to } of open
       .toSorted((a, b) => b.to - b.from - (a.to - a.from))
       .slice(0, 2)) {
@@ -271,6 +304,9 @@ function discharge(
     }
     const children = choose(ir, region, blame, params);
     if (children === undefined) {
+      overlapped ||= Object.values(region.choices).some(
+        (state) => depth(state) > overlap,
+      );
       if (terminals++ < concretised) {
         for (const time of witnesses(open).slice(0, tries)) {
           for (const trace of variants(ir, region, time, tries * 2)) {
@@ -289,11 +325,7 @@ function discharge(
     }
   }
   return terminals > 0
-    ? {
-        status: "unknown",
-        message: `undecided past ${overlap} overlapping transitions of one param; ${replayed} concrete traces held`,
-        reason: { limit: "overlap", regions, depth: overlap, replayed },
-      }
+    ? halt(overlapped ? "overlap" : "resolution", terminals)
     : { status: "pass" };
 }
 

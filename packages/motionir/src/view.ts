@@ -10,7 +10,7 @@ import {
 } from "./lin.ts";
 import type { Timeline } from "./motion.ts";
 import { locate, type Enclosure, type Timing, type Track } from "./track.ts";
-import type { FrameBase } from "./types.ts";
+import type { Cause, FrameBase } from "./types.ts";
 
 export type Possible<P extends Property> = P extends Discrete
   ? ReadonlyArray<PropertyMap[P]>
@@ -21,6 +21,8 @@ export interface View {
   knots(layer: string, property: Property): ArrayLike<number>;
   over<P extends Property>(layer: string, property: P, cell: Cell): Possible<P>;
   blame(symbol: number): string | undefined;
+  cause(symbol: number): Cause | undefined;
+  loose(): ReadonlyArray<Cause>;
   cell(from: number, to: number): Cell;
   readonly frame: ((time: number) => FrameBase) | undefined;
   clockKnots(id: string): ArrayLike<number>;
@@ -92,6 +94,8 @@ export function traceView(timeline: Timeline): View {
       ) as Possible<P>;
     },
     blame: (symbol) => table.keys[symbol],
+    cause: () => undefined,
+    loose: () => [],
     cell: (from, to) => makeCell(from, to, table),
     frame: (time) => timeline.frame(time),
     clockKnots: (id) => timeline.timing(id).line.knots,

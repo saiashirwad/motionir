@@ -35,7 +35,7 @@ import {
   type Source,
   type Track,
 } from "./track.ts";
-import type { Piece } from "./types.ts";
+import type { Cause, Piece } from "./types.ts";
 import { clockLin, values, type Possible, type View } from "./view.ts";
 
 interface Span {
@@ -81,6 +81,11 @@ const componentLins = (value: unknown, width: number): ReadonlyArray<Lin> =>
   Array.from({ length: width }, (_, i) => componentLin(value, i));
 
 const free: Origin = { kind: "free" };
+
+interface Owner {
+  readonly layer: string;
+  readonly property: Property;
+}
 
 interface Statics {
   readonly end: number;
@@ -474,6 +479,8 @@ export function regionView(motion: Motion, region: Region): View {
   const { ir } = motion;
   const S = staticsOf(ir);
   const table = L.symbols();
+  const sources: Owner[] = [];
+  const loose = new Map<string, Owner>();
   const states = new Map<number, Region>([[0, region]]);
   const minTimes = new Map<number, number>();
   const regionAt = (shift: number): Region => {
@@ -962,7 +969,7 @@ export function regionView(motion: Motion, region: Region): View {
     }
     const found = new Set<string>();
     referenced(ir, binding, found);
-    const made = [...found].sort().map((id) => `param:${id}`);
+    const made = [...found].sort();
     S.culprits.set(key, made);
     return made;
   };
@@ -1003,7 +1010,7 @@ export function regionView(motion: Motion, region: Region): View {
       const keys =
         blamed.length === 0
           ? [`time:size:${layer}:${i}`]
-          : blamed.map((dim) => `${dim}|size:${layer}:${i}`);
+          : blamed.map((id) => `param:${id}|size:${layer}:${i}`);
       const w = (hi - lo) / 2 / keys.length;
       const c = (lo + hi) / 2;
       return keys.reduce((acc, key) => L.attach(acc, cell.symbol(key), w), {
@@ -1038,6 +1045,12 @@ export function regionView(motion: Motion, region: Region): View {
         : binding === undefined
           ? componentLins(defaults[property], widthOf(property))
           : now(cell, r, binding, property);
+      for (const x of xs) {
+        if (!Number.isFinite(x.c))
+          loose.set(`${layer}\u0000${property}`, { layer, property });
+        for (let i = 0; i < x.e.length; i += 2)
+          sources[x.e[i]!] ??= { layer, property };
+      }
       return widthOf(property) === 1 ? xs[0]! : xs;
     }) as Possible<P>;
 
@@ -1071,6 +1084,20 @@ export function regionView(motion: Motion, region: Region): View {
     knots: knotsOf,
     over,
     blame: (symbol) => table.keys[symbol],
+    cause: (symbol) => {
+      const dim = dimOf(table.keys[symbol]!);
+      const param = dim === undefined ? undefined : parseDim(dim)?.id;
+      return param === undefined
+        ? sources[symbol]
+        : { ...sources[symbol], param };
+    },
+    loose: () =>
+      [...loose.values()].flatMap((source): ReadonlyArray<Cause> => {
+        const params = culprits(source.layer, source.property);
+        return params.length === 0
+          ? [source]
+          : params.map((param) => ({ ...source, param }));
+      }),
     cell: (from, to) => L.cell(from, to, table),
     frame: undefined,
     clockKnots: (id) =>

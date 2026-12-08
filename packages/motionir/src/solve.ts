@@ -26,7 +26,7 @@ import { dimOf } from "./region.ts";
 import { signalsOf, type Signals } from "./signal.ts";
 import { covers, pathBounds } from "./space.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
-import type { FrameBase, Interval } from "./types.ts";
+import type { Cause, FrameBase, Interval } from "./types.ts";
 import type { View } from "./view.ts";
 
 export interface Verdict {
@@ -36,13 +36,35 @@ export interface Verdict {
   readonly sf: boolean;
 }
 
-export interface Solved {
+export type Causes = Map<string, readonly [Cause, number]>;
+
+export interface Blame {
+  readonly blame: ReadonlyMap<string, number>;
+  readonly causes: ReadonlyMap<string, readonly [Cause, number]>;
+}
+
+export interface Solved extends Blame {
   readonly fails: ReadonlyArray<Interval>;
   readonly unknown: ReadonlyArray<Interval>;
   readonly precision: number;
   readonly complete: boolean;
   readonly cells: number;
-  readonly blame: ReadonlyMap<string, number>;
+}
+
+function tally(into: Causes, cause: Cause, weight: number): void {
+  const key = JSON.stringify(cause);
+  into.set(key, [cause, (into.get(key)?.[1] ?? 0) + weight]);
+}
+
+export function absorb(
+  blame: Map<string, number>,
+  causes: Causes,
+  from: Blame,
+): void {
+  for (const [dim, weight] of from.blame)
+    blame.set(dim, (blame.get(dim) ?? 0) + weight);
+  for (const [cause, weight] of from.causes.values())
+    tally(causes, cause, weight);
 }
 
 interface SolveOptions {
@@ -733,12 +755,14 @@ function shifted(
   };
 }
 
+type Culprit = Cause & { readonly param: string };
+
 interface Context {
   readonly view: View;
   readonly snaps: ReadonlyMap<number, ReadonlyMap<number, number>>;
   readonly pending: Pending[];
   readonly poison: { nan: boolean };
-  readonly ambiguous: Set<string>;
+  readonly ambiguous: Culprit[];
 }
 
 function linVerdict(
@@ -813,11 +837,13 @@ function cellDomain(
   const S = () => (signals ??= signalsOf(view, cell));
   const noted = <V>(
     found: ReadonlyArray<V>,
-    dims: () => ReadonlyArray<string>,
+    causes: () => ReadonlyArray<Culprit>,
   ): ReadonlyArray<V> => {
-    if (found.length > 1) for (const dim of dims()) ctx.ambiguous.add(dim);
+    if (found.length > 1) ctx.ambiguous.push(...causes());
     return found;
   };
+  const culprits = (layer: string, property: "visible" | "content") => () =>
+    view.culprits(layer, property).map((param) => ({ layer, property, param }));
   const prop = (node: string, property: Continuous, index: number): Lin => {
     const value = view.over(node, property, cell) as Lin | ReadonlyArray<Lin>;
     return Array.isArray(value)
@@ -833,9 +859,7 @@ function cellDomain(
     opacity: (node) => S().opacity(node),
     local: (node) => prop(node, "opacity", 0),
     visible: (node) =>
-      noted(view.over(node, "visible", cell), () =>
-        view.culprits(node, "visible"),
-      ),
+      noted(view.over(node, "visible", cell), culprits(node, "visible")),
     scale: (node, axis) => {
       const m = S().world(node);
       return sqrtLin(
@@ -844,8 +868,9 @@ function cellDomain(
       );
     },
     chars: (node) => {
-      const lengths = noted(view.over(node, "content", cell), () =>
-        view.culprits(node, "content"),
+      const lengths = noted(
+        view.over(node, "content", cell),
+        culprits(node, "content"),
       ).map((content) => content.length);
       const [low, high] = [Math.min(...lengths), Math.max(...lengths)];
       return low === high
@@ -860,10 +885,8 @@ function cellDomain(
           };
     },
     content: (layer) =>
-      noted(view.over(layer, "content", cell), () =>
-        view.culprits(layer, "content"),
-      ),
-    param: (id) => noted(view.choices(id, cell), () => [`param:${id}`]),
+      noted(view.over(layer, "content", cell), culprits(layer, "content")),
+    param: (id) => noted(view.choices(id, cell), () => [{ param: id }]),
     clock: (id) => view.clock(id, cell),
     add: (a, b) =>
       finite(a) && finite(b)
@@ -916,7 +939,7 @@ interface Leaf {
   readonly status: "pass" | "fail" | "unknown";
   readonly sharpFrom: boolean;
   readonly sharpTo: boolean;
-  readonly blame?: ReadonlyMap<string, number>;
+  readonly blame?: Blame;
 }
 
 interface Pane {
@@ -945,22 +968,26 @@ function timely(view: View, d: Lin, half: number): boolean {
   return !(timed < total / 2);
 }
 
-function blameOf(
-  view: View,
-  pending: ReadonlyArray<Pending>,
-  ambiguous: ReadonlySet<string>,
-): ReadonlyMap<string, number> {
-  const out = new Map<string, number>();
-  for (const { d } of pending) {
+function blameOf(view: View, ctx: Context): Blame {
+  const blame = new Map<string, number>();
+  const causes: Causes = new Map();
+  for (const { d } of ctx.pending) {
     for (let i = 0; i < d.e.length; i += 2) {
+      const weight = Math.abs(d.e[i + 1]!);
       const key = view.blame(d.e[i]!);
       const dim = key === undefined ? undefined : dimOf(key);
-      if (dim !== undefined)
-        out.set(dim, (out.get(dim) ?? 0) + Math.abs(d.e[i + 1]!));
+      if (dim !== undefined) blame.set(dim, (blame.get(dim) ?? 0) + weight);
+      const cause = view.cause(d.e[i]!);
+      if (cause !== undefined) tally(causes, cause, weight);
     }
   }
-  for (const dim of ambiguous) out.set(dim, Infinity);
-  return out;
+  for (const cause of ctx.ambiguous) {
+    blame.set(`param:${cause.param}`, Infinity);
+    tally(causes, cause, Infinity);
+  }
+  if (ctx.poison.nan)
+    for (const cause of view.loose()) tally(causes, cause, Infinity);
+  return { blame, causes };
 }
 
 function cutsOf(
@@ -1007,7 +1034,7 @@ export function solve(
     snaps: snapping,
     pending: [],
     poison: { nan: false },
-    ambiguous: new Set(),
+    ambiguous: [],
   });
   const coarse = (a: number, b: number): boolean => {
     if (!spannable || !(b > a) || spent()) return false;
@@ -1038,6 +1065,7 @@ export function solve(
       complete: true,
       cells,
       blame: new Map(),
+      causes: new Map(),
     };
   const { knots, snaps } = partition(view, holds, from, to);
   const { frame } = view;
@@ -1070,7 +1098,7 @@ export function solve(
         status: "unknown",
         sharpFrom: true,
         sharpTo: true,
-        blame: blameOf(view, ctx.pending, ctx.ambiguous),
+        blame: blameOf(view, ctx),
       });
   };
   const gap = (t: number, next: number) => {
@@ -1104,7 +1132,7 @@ export function solve(
           leaves.push({
             ...pane,
             status: "unknown",
-            blame: blameOf(view, tested.ctx.pending, tested.ctx.ambiguous),
+            blame: blameOf(view, tested.ctx),
           });
           continue;
         }
@@ -1114,7 +1142,7 @@ export function solve(
         leaves.push({
           ...pane,
           status: "unknown",
-          blame: blameOf(view, pending, ctx.ambiguous),
+          blame: blameOf(view, ctx),
         });
         continue;
       }
@@ -1130,7 +1158,7 @@ export function solve(
         leaves.push({
           ...pane,
           status: "unknown",
-          blame: blameOf(view, pending, ctx.ambiguous),
+          blame: blameOf(view, ctx),
         });
         continue;
       }
@@ -1195,12 +1223,11 @@ function summarize(
   const fails: Interval[] = [];
   const unknown: Interval[] = [];
   const blame = new Map<string, number>();
+  const causes: Causes = new Map();
   let precision = 0;
   let previous: Leaf | undefined;
   for (const leaf of leaves) {
-    if (leaf.blame !== undefined)
-      for (const [dim, weight] of leaf.blame)
-        blame.set(dim, (blame.get(dim) ?? 0) + weight);
+    if (leaf.blame !== undefined) absorb(blame, causes, leaf.blame);
     if (leaf.status !== "pass") {
       const list = leaf.status === "fail" ? fails : unknown;
       const last = list.at(-1);
@@ -1225,7 +1252,7 @@ function summarize(
     }
     previous = leaf;
   }
-  return { fails, unknown, precision, complete, cells, blame };
+  return { fails, unknown, precision, complete, cells, blame, causes };
 }
 
 function partition(view: View, holds: Bool, from: number, to: number) {

@@ -341,17 +341,20 @@ export interface Counterexample {
   readonly precision: number;
 }
 
-export type Reason =
-  | {
-      readonly limit: "stopped" | "regions" | "cells";
-      readonly regions: number;
-    }
-  | {
-      readonly limit: "overlap";
-      readonly regions: number;
-      readonly depth: number;
-      readonly replayed: number;
-    };
+export interface Cause {
+  readonly layer?: string;
+  readonly property?: Property;
+  readonly param?: string;
+}
+
+export interface Reason {
+  readonly limit: "stopped" | "regions" | "cells" | "overlap" | "resolution";
+  readonly obligation: string;
+  readonly regions: number;
+  readonly undecided: number;
+  readonly replayed: number;
+  readonly causes: ReadonlyArray<Cause>;
+}
 
 export interface Head {
   readonly label: string;
