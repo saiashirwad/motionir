@@ -12,6 +12,7 @@ import {
   FileSystem,
   Option,
   Path,
+  Record,
   Stream,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
@@ -503,14 +504,49 @@ const materialize = Effect.fn("materialize")(function* (
   return target;
 });
 
+const rebaseLoaded = (
+  loaded: LoadedScene,
+  written: string,
+  repoFile: string,
+  path: Path.Path,
+): LoadedScene => {
+  const relWritten = path.relative(path.resolve(), written);
+  const needsRebase = (file: string) => file === relWritten || file === written;
+  const fix = (location: {
+    readonly file: string;
+    readonly line: number;
+    readonly column: number;
+  }) =>
+    needsRebase(location.file) ? { ...location, file: repoFile } : location;
+  const rebasedSources = Object.values(loaded.scene.sources).some((loc) =>
+    needsRebase(loc.file),
+  )
+    ? { ...loaded.scene, sources: Record.map(loaded.scene.sources, fix) }
+    : loaded.scene;
+  return {
+    ...loaded,
+    file: repoFile,
+    scene: rebasedSources,
+    checks: loaded.checks.map((entry) =>
+      entry.source === undefined
+        ? entry
+        : { ...entry, source: fix(entry.source) },
+    ),
+  };
+};
+
 const loadOptional = (
   loader: SceneLoader["Service"],
   target: string,
+  repoFile: string,
   wanted: Option.Option<string>,
   strict: boolean,
+  path: Path.Path,
 ): Effect.Effect<Option.Option<LoadedScene>, SceneLoadError> =>
   loader.load(target, wanted).pipe(
-    Effect.map(Option.some),
+    Effect.map((loaded) =>
+      Option.some(rebaseLoaded(loaded, target, repoFile, path)),
+    ),
     Effect.catchIf(
       (error) => !strict && error.message.startsWith("exports no scene"),
       () => Effect.succeed(Option.none<LoadedScene>()),
@@ -665,7 +701,14 @@ export const diff = Command.make(
                 Effect.flatMap(
                   materialize(tmp, "base", file, source),
                   (written) =>
-                    loadOptional(loader, written, input.scene, explicit),
+                    loadOptional(
+                      loader,
+                      written,
+                      file,
+                      input.scene,
+                      explicit,
+                      path,
+                    ),
                 ),
             });
 
@@ -675,7 +718,14 @@ export const diff = Command.make(
                 Effect.flatMap(
                   materialize(tmp, "head", file, source),
                   (written) =>
-                    loadOptional(loader, written, input.scene, explicit),
+                    loadOptional(
+                      loader,
+                      written,
+                      file,
+                      input.scene,
+                      explicit,
+                      path,
+                    ),
                 ),
             });
 

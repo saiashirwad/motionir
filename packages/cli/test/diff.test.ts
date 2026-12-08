@@ -140,9 +140,9 @@ const makeFakeLayer = (config: {
     >
   >;
 }) => {
-  const outcomesByScene = new Map<Scene, ReadonlyArray<Outcome>>();
+  const outcomesByIr = new Map<Scene["ir"], ReadonlyArray<Outcome>>();
   for (const rev of Object.values(config.revisions)) {
-    outcomesByScene.set(rev.scene, rev.outcomes);
+    outcomesByIr.set(rev.scene.ir, rev.outcomes);
   }
 
   const fakeGit = Layer.succeed(Git, {
@@ -176,7 +176,7 @@ const makeFakeLayer = (config: {
   const fakeProver = Layer.succeed(Prover, {
     outcomes: (target) =>
       Stream.fromIterable(
-        (outcomesByScene.get(target) ?? []).map((outcome) => ({
+        (outcomesByIr.get(target.ir) ?? []).map((outcome) => ({
           outcome,
           ms: 1.5,
         })),
@@ -652,6 +652,9 @@ export const checks = [
           change: "newlyFailing",
           headIndex: 1,
           frameCommand: "motionir frame card.ts --check 1",
+          after: {
+            check: { source: { file: "card.ts" } },
+          },
         });
         expect(failing!.summary).toContain("label fits box: now fails");
         expect(failing!.summary).toContain("active");
