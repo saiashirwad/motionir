@@ -81,7 +81,6 @@ interface Session {
   send(method: string, params?: Record<string, unknown>): Promise<unknown>;
   evalJs(expression: string): Promise<unknown>;
   navigate(url: string): Promise<void>;
-  close(): void;
 }
 
 let shared: Promise<Session> | undefined;
@@ -204,10 +203,6 @@ async function startSession(): Promise<Session> {
     send,
     evalJs,
     navigate,
-    close: () => {
-      ws.close();
-      cleanup();
-    },
   };
 }
 

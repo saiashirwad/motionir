@@ -133,7 +133,7 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
           visible: pop.active,
         },
         (b) => {
-          const ring = b.ellipse("ring", {
+          b.ellipse("ring", {
             size: keyframes(pop, [0, [20, 20], easing.out], [0.6, [66, 66]]),
             stroke: {
               width: keyframes(pop, [0, 16, easing.out], [0.6, 0]),
@@ -166,7 +166,6 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
               },
             );
           }
-          return { ring };
         },
       );
 
