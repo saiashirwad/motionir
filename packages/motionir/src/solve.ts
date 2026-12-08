@@ -633,7 +633,8 @@ function pointDomain(frame: FrameBase): Domain<number> {
           : paint.stops[0]![1][index]!;
       }
       const value = frame.value(layer, property) as
-        number | ReadonlyArray<number>;
+        | number
+        | ReadonlyArray<number>;
       return typeof value === "number" ? value : value[index]!;
     },
     edges: boxes,

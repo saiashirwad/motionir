@@ -1,15 +1,17 @@
 {
   "name": "motionir-workspace",
   "private": true,
-  "type": "module",
   "workspaces": [
     "packages/*"
   ],
+  "type": "module",
   "scripts": {
     "check": "tsc && bun test",
     "playground": "bun --port 4321 examples/playground/index.html",
     "sources": "bun scripts/build-sources.ts",
-    "tour": "bun examples/tour.ts"
+    "tour": "bun examples/tour.ts",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check"
   },
   "dependencies": {
     "@motionir/lottie": "workspace:*",
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "effect": "4.2.0",
+    "oxfmt": "^0.82.0",
     "typescript": "^7.0.2"
   }
 }

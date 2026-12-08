@@ -736,7 +736,8 @@ export function reads(ir: SceneIR, expr: Num | Bool): Reads {
   }
   for (const [layer, property] of pairs.values()) {
     const binding = own(ir.bindings, layer)?.[property] as
-      Binding<unknown> | undefined;
+      | Binding<unknown>
+      | undefined;
     if (binding !== undefined) referenced(ir, binding, found);
   }
   return { pairs: [...pairs.values()], params: [...found].sort() };

@@ -847,7 +847,8 @@ export function compile<P extends Property>(
   if (layer === undefined) throw new Error(`unknown layer ${id}`);
   const ctx: Context = { src, reads: new Map() };
   const binding = own(src.ir.bindings, id)?.[property] as
-    Binding<PropertyMap[P]> | undefined;
+    | Binding<PropertyMap[P]>
+    | undefined;
   if (binding !== undefined)
     return seal(lineOf(ctx, property, binding), property, ctx.reads);
   if (property === "size" && layer.kind === "text") {

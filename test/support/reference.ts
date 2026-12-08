@@ -352,7 +352,8 @@ export function valueOf<P extends Property>(
 ): PropertyMap[P] {
   env.track?.layer(id);
   const binding = own(env.ir.bindings, id)?.[property] as
-    Binding<PropertyMap[P]> | undefined;
+    | Binding<PropertyMap[P]>
+    | undefined;
   if (binding !== undefined) return evalBinding(env, property, binding, t);
   const layer = own(env.ir.layers, id);
   if (property === "size" && layer?.kind === "text") {

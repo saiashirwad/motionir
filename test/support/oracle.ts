@@ -151,7 +151,8 @@ export function oracle(
       return (f) => {
         if (!f.visible(spec.layer)) return true;
         const value = f.value(spec.layer, spec.property) as
-          number | ReadonlyArray<number>;
+          | number
+          | ReadonlyArray<number>;
         const parts = typeof value === "number" ? [value] : value;
         return parts.every(
           (part, i) =>

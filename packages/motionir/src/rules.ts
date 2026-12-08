@@ -319,7 +319,8 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
           layers: [layer],
           explain: (f) => {
             const value = f.value(layer, property) as
-              number | ReadonlyArray<number>;
+              | number
+              | ReadonlyArray<number>;
             const text =
               typeof value === "number"
                 ? `${round(value)}`

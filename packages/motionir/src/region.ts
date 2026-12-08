@@ -537,7 +537,8 @@ export function regionView(motion: Motion, region: Region): View {
         const scratch = L.cell(from, to);
         if (driver === undefined) {
           const x = trackOf(binding, property).over(scratch) as
-            Lin | ReadonlyArray<Lin>;
+            | Lin
+            | ReadonlyArray<Lin>;
           return boundsOf(
             scratch,
             width === 1 ? [x as Lin] : (x as ReadonlyArray<Lin>),
@@ -812,7 +813,8 @@ export function regionView(motion: Motion, region: Region): View {
         const driver = rangeDriver(ir, binding.clock);
         if (driver === undefined) {
           const x = trackOf(binding, property).over(cell) as
-            Lin | ReadonlyArray<Lin>;
+            | Lin
+            | ReadonlyArray<Lin>;
           return width === 1 ? [x as Lin] : (x as ReadonlyArray<Lin>);
         }
         const span = spanOf(r, driver);

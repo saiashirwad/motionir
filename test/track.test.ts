@@ -198,7 +198,8 @@ describe("track enclosures", () => {
               if (!(to > from)) continue;
               const cell = lin.cell(from, to);
               const enclosure = track.over(cell) as
-                lin.Lin | ReadonlyArray<lin.Lin>;
+                | lin.Lin
+                | ReadonlyArray<lin.Lin>;
               const forms = Array.isArray(enclosure)
                 ? enclosure
                 : [enclosure as lin.Lin];
