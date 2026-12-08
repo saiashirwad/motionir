@@ -62,8 +62,68 @@ const CompareResultSchema = Schema.Struct({
   lottie: TargetMetricSchema,
 });
 
+const PlayerMetricSchema = Schema.Struct({
+  mae: Schema.Number,
+  max: Schema.Number,
+  diffFraction: Schema.Number,
+  canvasWidth: Schema.Int,
+  canvasHeight: Schema.Int,
+  trace: Schema.Struct({
+    time: Schema.Number,
+    params: Schema.Record(
+      Schema.String,
+      Schema.Union([Schema.String, Schema.Number]),
+    ),
+    events: Schema.Array(
+      Schema.Union([
+        Schema.Struct({
+          kind: Schema.Literal("choose"),
+          at: Schema.Number,
+          param: Schema.String,
+          value: Schema.String,
+        }),
+        Schema.Struct({
+          kind: Schema.Literal("set"),
+          at: Schema.Number,
+          param: Schema.String,
+          value: Schema.Number,
+        }),
+      ]),
+    ),
+  }),
+});
+
 export type TargetMetric = typeof TargetMetricSchema.Type;
 export type CompareResult = typeof CompareResultSchema.Type;
+export type PlayerMetric = typeof PlayerMetricSchema.Type;
+
+export type PlayerScriptStep =
+  | { readonly op: "play" }
+  | { readonly op: "pause" }
+  | { readonly op: "seek"; readonly time: number }
+  | { readonly op: "restart" }
+  | { readonly op: "advance"; readonly seconds: number }
+  | {
+      readonly op: "set";
+      readonly param: string;
+      readonly value: string | number;
+    };
+
+export interface PlayerCompareInput {
+  readonly scene: {
+    readonly ir: SceneIR;
+    readonly fonts?: ReadonlyArray<{
+      readonly family: string;
+      readonly weight: number;
+      readonly src: string;
+    }>;
+  };
+  readonly autoplay?: boolean;
+  readonly loop?: boolean;
+  readonly params?: Readonly<Record<string, string | number>>;
+  readonly dpr?: number;
+  readonly steps: ReadonlyArray<PlayerScriptStep>;
+}
 
 export interface FidelityFrame {
   readonly ir: SceneIR;
@@ -84,7 +144,7 @@ interface Session {
 }
 
 let shared: Promise<Session> | undefined;
-let activePage: "none" | "measure" | "fidelity" = "none";
+let activePage: "none" | "measure" | "fidelity" | "player" = "none";
 
 async function startSession(): Promise<Session> {
   const dir = mkdtempSync(join(tmpdir(), "motionir-chrome-"));
@@ -421,4 +481,131 @@ export async function compareTargets(
     `window.__compare(${JSON.stringify(shot.data)}, ${w}, ${h}, ${frame.threshold}, ${frame.maxMae}, ${frame.maxDiffFraction})`,
   );
   return Schema.decodeUnknownSync(CompareResultSchema)(rawResult);
+}
+
+async function ensurePlayerPage(): Promise<Session> {
+  const s = await session();
+  if (activePage === "player") return s;
+  const [playerBuilt, canvasBuilt] = await Promise.all([
+    Bun.build({
+      entrypoints: [
+        new URL("../../packages/player/src/index.ts", import.meta.url).pathname,
+      ],
+      target: "browser",
+      minify: true,
+    }),
+    Bun.build({
+      entrypoints: [
+        new URL("../../packages/motionir/src/canvas.ts", import.meta.url)
+          .pathname,
+      ],
+      target: "browser",
+      minify: true,
+    }),
+  ]);
+  const playerFile = join(s.dir, "player.mjs");
+  const canvasFile = join(s.dir, "player-canvas.mjs");
+  const page = join(s.dir, "player.html");
+  writeFileSync(playerFile, await playerBuilt.outputs[0]!.text());
+  writeFileSync(canvasFile, await canvasBuilt.outputs[0]!.text());
+  writeFileSync(
+    page,
+    `<!doctype html><html><head><meta charset="utf-8">
+<style>html, body { margin: 0; padding: 0; background: transparent; }</style>
+</head><body>
+<canvas id="player"></canvas>
+<canvas id="ref"></canvas>
+<script type="module">
+import { createPlayer } from "file://${playerFile}";
+import { draw } from "file://${canvasFile}";
+
+window.__runPlayer = async (spec) => {
+  let clock = 0;
+  const playerCanvas = document.getElementById("player");
+  const refCanvas = document.getElementById("ref");
+  const player = createPlayer(playerCanvas, spec.scene, {
+    autoplay: spec.autoplay ?? false,
+    loop: spec.loop ?? false,
+    params: spec.params,
+    now: () => clock,
+  });
+  await player.ready;
+  for (const step of spec.steps) {
+    if (step.op === "play") player.play();
+    else if (step.op === "pause") player.pause();
+    else if (step.op === "seek") player.seek(step.time);
+    else if (step.op === "restart") player.restart();
+    else if (step.op === "advance") {
+      clock += step.seconds;
+      const t = player.trace;
+      if (player.playing) {
+        const wasPlaying = player.playing;
+        player.pause();
+        if (wasPlaying) player.play();
+      }
+      void t;
+    } else if (step.op === "set") {
+      player.set(step.param, step.value);
+    }
+  }
+  const trace = player.trace;
+  const [w, h] = spec.scene.ir.size;
+  const dpr = window.devicePixelRatio || 1;
+  refCanvas.width = Math.round(w * dpr);
+  refCanvas.height = Math.round(h * dpr);
+  const rctx = refCanvas.getContext("2d");
+  rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  rctx.clearRect(0, 0, w, h);
+  draw(rctx, spec.scene.ir, trace);
+
+  const pctx = playerCanvas.getContext("2d");
+  const pd = pctx.getImageData(0, 0, playerCanvas.width, playerCanvas.height).data;
+  const rd = rctx.getImageData(0, 0, refCanvas.width, refCanvas.height).data;
+  let sum = 0;
+  let max = 0;
+  let bad = 0;
+  const pixels = playerCanvas.width * playerCanvas.height;
+  for (let i = 0; i < pd.length; i += 4) {
+    const dr = Math.abs(pd[i] - rd[i]);
+    const dg = Math.abs(pd[i + 1] - rd[i + 1]);
+    const db = Math.abs(pd[i + 2] - rd[i + 2]);
+    const da = Math.abs(pd[i + 3] - rd[i + 3]);
+    const m = Math.max(dr, dg, db, da);
+    sum += (dr + dg + db + da) / 4;
+    if (m > max) max = m;
+    if (m > 0) bad++;
+  }
+  const result = {
+    mae: sum / pixels,
+    max,
+    diffFraction: bad / pixels,
+    canvasWidth: playerCanvas.width,
+    canvasHeight: playerCanvas.height,
+    trace,
+  };
+  player.destroy();
+  return result;
+};
+window.__ready = true;
+</script></body></html>`,
+  );
+  await s.navigate(`file://${page}`);
+  activePage = "player";
+  return s;
+}
+
+export async function comparePlayer(
+  input: PlayerCompareInput,
+): Promise<PlayerMetric> {
+  const s = await ensurePlayerPage();
+  const [w, h] = input.scene.ir.size;
+  const dpr = input.dpr ?? 1;
+  await s.send("Emulation.setDeviceMetricsOverride", {
+    width: Math.max(w * 2, 600),
+    height: Math.max(h * 2, 400),
+    deviceScaleFactor: dpr,
+    mobile: false,
+  });
+  const raw = await s.evalJs(`window.__runPlayer(${JSON.stringify(input)})`);
+  return Schema.decodeUnknownSync(PlayerMetricSchema)(raw);
 }
