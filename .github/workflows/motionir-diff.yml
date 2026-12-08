@@ -1,0 +1,70 @@
+name: MotionIR Behaviour Diff
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: motionir-diff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run motionir diff
+        id: diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set +e
+          bun run motionir diff "origin/${BASE_REF}" HEAD --markdown > motionir-diff.md
+          status=$?
+          set -e
+          echo "exit_code=${status}" >> "$GITHUB_OUTPUT"
+
+      - name: Post or update sticky PR comment
+        if: always() && hashFiles('motionir-diff.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ ! -s motionir-diff.md ]; then
+            exit 0
+          fi
+          MARKER="<!-- motionir-diff -->"
+          COMMENT_ID=$(gh api \
+            "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --paginate \
+            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1)
+          if [ -n "$COMMENT_ID" ]; then
+            gh api \
+              --method PATCH \
+              "repos/${REPO}/issues/comments/${COMMENT_ID}" \
+              -F body=@motionir-diff.md
+          else
+            gh api \
+              --method POST \
+              "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -F body=@motionir-diff.md
+          fi
+
+      - name: Fail on new error-severity failures
+        if: steps.diff.outputs.exit_code != '0'
+        env:
+          EXIT_CODE: ${{ steps.diff.outputs.exit_code }}
+        run: exit "${EXIT_CODE}"
