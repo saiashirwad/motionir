@@ -363,8 +363,16 @@ describe("capabilities", () => {
   test("since triggers round-trip through decodeIR and validate", () => {
     const triggered = scene({ size: [100, 100], duration: 1 }, (s) => {
       const mode = s.choice("mode", ["off", "on"], { transition: 0.3 });
-      const pop = s.since("pop", mode, { enter: "on", duration: 0.6 });
-      const fade = s.since("fade", mode, { exit: "on", duration: 0.4 });
+      const pop = s.since("pop", mode, {
+        edge: "enter",
+        value: "on",
+        duration: 0.6,
+      });
+      const fade = s.since("fade", mode, {
+        edge: "exit",
+        value: "on",
+        duration: 0.4,
+      });
       s.rect("r", {
         size: [20, 20],
         opacity: keyframes(pop, [0, 1], [0.6, 0]),

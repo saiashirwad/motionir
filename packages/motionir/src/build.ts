@@ -686,20 +686,19 @@ function makeScope(
     since<V extends string>(
       id: string,
       choice: ChoiceRef<V>,
-      options: (
-        | { readonly enter: NoInfer<V> }
-        | { readonly exit: NoInfer<V> }
-      ) & { readonly duration: number },
+      options: {
+        readonly edge: "enter" | "exit";
+        readonly value: NoInfer<V>;
+        readonly duration: number;
+      },
     ): ClockRef {
-      const edge = "enter" in options ? "enter" : "exit";
-      const value = "enter" in options ? options.enter : options.exit;
       return declareClock(
         full(id),
         {
           kind: "since",
           param: choice.id,
-          edge,
-          value,
+          edge: options.edge,
+          value: options.value,
           duration: options.duration,
         },
         caller(),

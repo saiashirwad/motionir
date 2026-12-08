@@ -1138,7 +1138,11 @@ describe("since triggers", () => {
   const pulse = (transition: number) =>
     scene({ size: [200, 100], duration: 1 }, (s) => {
       const mode = s.choice("mode", ["off", "on"], { transition });
-      const pop = s.since("pop", mode, { enter: "on", duration: 1 });
+      const pop = s.since("pop", mode, {
+        edge: "enter",
+        value: "on",
+        duration: 1,
+      });
       const dot = s.rect("dot", {
         size: [20, 20],
         offset: keyframes(
@@ -1166,7 +1170,11 @@ describe("since triggers", () => {
   test("catches an exit trigger failure and proves safe enter/exit triggers", () => {
     const leaving = scene({ size: [200, 100], duration: 1 }, (s) => {
       const mode = s.choice("mode", ["a", "b"], { transition: 0.2 });
-      const bye = s.since("bye", mode, { exit: "b", duration: 0.5 });
+      const bye = s.since("bye", mode, {
+        edge: "exit",
+        value: "b",
+        duration: 0.5,
+      });
       const spark = s.rect("spark", {
         size: [20, 20],
         offset: keyframes(
@@ -1204,7 +1212,11 @@ describe("since triggers", () => {
     );
     const contained = scene({ size: [200, 100], duration: 1 }, (s) => {
       const mode = s.choice("mode", ["off", "on"], { transition: 0.5 });
-      const pop = s.since("pop", mode, { enter: "on", duration: 0.5 });
+      const pop = s.since("pop", mode, {
+        edge: "enter",
+        value: "on",
+        duration: 0.5,
+      });
       const dot = s.rect("dot", {
         size: [20, 20],
         visible: pop.active,

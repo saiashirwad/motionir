@@ -573,7 +573,11 @@ test("text is justified at its anchor on its baseline and names its faces", () =
 test("since triggers extend horizon and animate on events in Lottie", () => {
   const s = scene({ size: [200, 200], duration: 1 }, (g) => {
     const state = g.choice("state", ["off", "on"]);
-    const pop = g.since("pop", state, { enter: "on", duration: 0.6 });
+    const pop = g.since("pop", state, {
+      edge: "enter",
+      value: "on",
+      duration: 0.6,
+    });
     g.rect("box", {
       size: [20, 20],
       offset: keyframes(pop, [0, [60, 100]], [0.6, [140, 100]]),

@@ -210,10 +210,11 @@ export interface Scope {
   since<V extends string>(
     id: string,
     choice: ChoiceRef<V>,
-    options: (
-      | { readonly enter: NoInfer<V> }
-      | { readonly exit: NoInfer<V> }
-    ) & { readonly duration: number },
+    options: {
+      readonly edge: "enter" | "exit";
+      readonly value: NoInfer<V>;
+      readonly duration: number;
+    },
   ): ClockRef;
   choice<const V extends string>(
     id: string,

@@ -90,7 +90,11 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
   const theme = s.choice("theme", ["dark", "light"]);
   const energy = s.range("energy", { min: 0.5, max: 1.5, initial: 1 });
   const nudge = s.loop("nudge", { period: 3 });
-  const pop = s.since("pop", state, { enter: "on", duration: 0.6 });
+  const pop = s.since("pop", state, {
+    edge: "enter",
+    value: "on",
+    duration: 0.6,
+  });
 
   s.rect("backdrop", {
     size: [360, 260],

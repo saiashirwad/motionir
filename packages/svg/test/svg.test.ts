@@ -593,7 +593,11 @@ test("text sits on its baseline at its anchor, in the faces it was measured with
 test("since triggers animate on events and rest quietly without them", () => {
   const s = scene({ size: [200, 200], duration: 1 }, (g) => {
     const state = g.choice("state", ["off", "on"]);
-    const pop = g.since("pop", state, { enter: "on", duration: 0.6 });
+    const pop = g.since("pop", state, {
+      edge: "enter",
+      value: "on",
+      duration: 0.6,
+    });
     g.ellipse("ring", {
       size: keyframes(pop, [0, [20, 20]], [0.6, [60, 60]]),
       offset: [100, 100],

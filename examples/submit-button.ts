@@ -59,7 +59,11 @@ export const submitButton = scene({ size: [360, 220], duration: 4 }, (s) => {
   const roundness = s.range("roundness", { min: 8, max: PILL, initial: 18 });
   const spin = s.loop("spin", { period: 0.9 });
   const sweep = s.loop("sweep", { period: 3 });
-  const shake = s.since("shake", state, { enter: "error", duration: 0.4 });
+  const shake = s.since("shake", state, {
+    edge: "enter",
+    value: "error",
+    duration: 0.4,
+  });
 
   const corner = keyframes(roundness, [8, 8], [PILL, PILL]);
   const shape = {
