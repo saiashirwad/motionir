@@ -1,9 +1,11 @@
 import { SceneLoadError } from "@motionir/effect";
+import { IssueSchema } from "@motionir/effect/schema";
 import { Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
 
 export class InputError extends Schema.TaggedError<InputError>()("InputError", {
   message: Schema.String,
+  issues: Schema.optional(Schema.Array(IssueSchema)),
 }) {
   override readonly [Runtime.errorExitCode] = 2;
   override get [CliError.userMessage]() {

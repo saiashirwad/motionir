@@ -34,13 +34,8 @@ const trip = <T, E>(schema: Schema.Codec<T, E>, value: T): T =>
     JSON.parse(JSON.stringify(Schema.encodeSync(schema)(value))),
   );
 
-const verdict = (scene: Scene, check: Check, trace: Trace) => {
-  try {
-    return at(scene, trace).holds(check.holds);
-  } catch (error) {
-    return String(error);
-  }
-};
+const verdict = (scene: Scene, check: Check, trace: Trace) =>
+  at(scene, trace).holds(check.holds);
 
 const tracesOf = (scene: Scene): ReadonlyArray<Trace> => {
   const duration = scene.ir.duration;

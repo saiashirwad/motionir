@@ -336,7 +336,7 @@ export function arbitrary(seed: number): Arbitrary {
       settled[id] =
         param.kind === "choice"
           ? r.pick(param.values)
-          : round(r.between(param.min - 1, param.max + 1));
+          : round(r.between(param.min, param.max));
     }
     const events: Event[] = [];
     const eventCount = i === 0 ? 0 : r.int(1, 5);
@@ -370,7 +370,7 @@ export function arbitrary(seed: number): Arbitrary {
           kind: "set",
           at,
           param: id,
-          value: round(r.between(param.min - 1, param.max + 1)),
+          value: round(r.between(param.min, param.max)),
         });
     }
     return {

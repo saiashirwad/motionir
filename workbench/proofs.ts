@@ -67,14 +67,8 @@ export const failingNow = (
   scene: Scene,
   item: ProofItem,
   trace: Trace,
-): boolean => {
-  if (item.status !== "fail") return false;
-  try {
-    return !at(scene, trace).holds(item.check.holds);
-  } catch {
-    return false;
-  }
-};
+): boolean =>
+  item.status === "fail" && !at(scene, trace).holds(item.check.holds);
 
 export const liveProofs = (
   scene: Scene,

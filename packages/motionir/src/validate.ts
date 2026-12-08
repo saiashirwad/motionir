@@ -10,6 +10,7 @@ import {
   type Property,
   type PropertyMap,
   type SceneIR,
+  type Trace,
   type Vec,
 } from "./ir.ts";
 import type { Issue } from "./types.ts";
@@ -371,5 +372,69 @@ export function validateIR(ir: SceneIR): ReadonlyArray<Issue> {
     ...clockIssues(ir),
     ...paramIssues(ir),
     ...bindingTableIssues(ir),
+  ];
+}
+
+export function traceIssues(
+  ir: SceneIR,
+  trace: Omit<Trace, "time"> & { readonly time?: number },
+): ReadonlyArray<Issue> {
+  const settle = (
+    path: string,
+    id: string,
+    value: string | number,
+  ): ReadonlyArray<Issue> => {
+    if (!has(ir.params, id))
+      return [
+        issue(
+          path,
+          `unknown param ${id}; the params are ${Object.keys(ir.params).join(", ")}`,
+        ),
+      ];
+    const param = ir.params[id]!;
+    if (param.kind === "choice")
+      return typeof value === "string" && param.values.includes(value)
+        ? []
+        : [
+            issue(
+              path,
+              `${value} is not a value of ${id} (${param.values.join(" | ")})`,
+            ),
+          ];
+    return typeof value === "number" && value >= param.min && value <= param.max
+      ? []
+      : [
+          issue(
+            path,
+            `${value} is not a number within [${param.min}, ${param.max}] for ${id}`,
+          ),
+        ];
+  };
+  return [
+    ...(trace.time === undefined || finite(trace.time)
+      ? []
+      : [issue("time", "time must be a finite number")]),
+    ...Object.entries(trace.params).flatMap(([id, value]) =>
+      settle(`params.${id}`, id, value),
+    ),
+    ...trace.events.flatMap((event, i) => {
+      const path = `events.${i}`;
+      const kind = has(ir.params, event.param)
+        ? ir.params[event.param]!.kind
+        : undefined;
+      return [
+        ...(finite(event.at)
+          ? []
+          : [issue(path, "at must be a finite number")]),
+        ...(kind === (event.kind === "choose" ? "range" : "choice")
+          ? [
+              issue(
+                path,
+                `a ${event.kind} event cannot target ${kind} param ${event.param}`,
+              ),
+            ]
+          : settle(path, event.param, event.value)),
+      ];
+    }),
   ];
 }

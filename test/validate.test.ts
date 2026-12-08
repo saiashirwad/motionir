@@ -9,6 +9,7 @@ import {
   SceneError,
   time,
 } from "motionir";
+import { traceIssues } from "motionir/ir";
 
 const issuesOf = (fn: () => unknown) => {
   try {
@@ -102,4 +103,58 @@ test("gradient paints validate stops and radii", () => {
   expect(badRadius[0]?.message).toBe(
     "radial gradient radius must be a positive finite number",
   );
+});
+
+test("traceIssues reports every way a trace can misuse the scene's params", () => {
+  const { ir } = scene({ size: [10, 10] }, (s) => {
+    s.choice("mode", ["on", "off"]);
+    s.range("level", { min: 0, max: 10 });
+  });
+  expect(
+    traceIssues(ir, {
+      time: 1,
+      params: { mode: "on", level: 4 },
+      events: [
+        { kind: "choose", at: 0.5, param: "mode", value: "off" },
+        { kind: "set", at: 0.5, param: "level", value: 10 },
+      ],
+    }),
+  ).toEqual([]);
+  expect(
+    traceIssues(ir, {
+      time: Number.NaN,
+      params: { mode: 1, level: "high", volume: 2 },
+      events: [
+        { kind: "choose", at: Infinity, param: "level", value: "on" },
+        { kind: "set", at: 0, param: "mode", value: 1 },
+        { kind: "choose", at: 0, param: "mode", value: "dim" },
+        { kind: "set", at: 0, param: "level", value: 11 },
+      ],
+    }),
+  ).toEqual([
+    { path: "time", message: "time must be a finite number" },
+    { path: "params.mode", message: "1 is not a value of mode (on | off)" },
+    {
+      path: "params.level",
+      message: "high is not a number within [0, 10] for level",
+    },
+    {
+      path: "params.volume",
+      message: "unknown param volume; the params are mode, level",
+    },
+    { path: "events.0", message: "at must be a finite number" },
+    {
+      path: "events.0",
+      message: "a choose event cannot target range param level",
+    },
+    {
+      path: "events.1",
+      message: "a set event cannot target choice param mode",
+    },
+    { path: "events.2", message: "dim is not a value of mode (on | off)" },
+    {
+      path: "events.3",
+      message: "11 is not a number within [0, 10] for level",
+    },
+  ]);
 });

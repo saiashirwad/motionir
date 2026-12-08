@@ -1,6 +1,7 @@
-import { Effect, Schema, SchemaTransformation } from "effect";
+import { Effect, Record, Schema, SchemaTransformation } from "effect";
 import { Argument, Flag } from "effect/cli";
 import type { Event, SceneIR } from "motionir";
+import { traceIssues } from "motionir/ir";
 import { InputError } from "./errors.ts";
 
 const Change = Schema.String.pipe(
@@ -61,43 +62,24 @@ export const stateOf = Effect.fn("stateOf")(function* (
     readonly event: ReadonlyArray<typeof Change.Type>;
   },
 ) {
-  const settle = Effect.fn(function* (id: string, raw: string) {
-    const known = ir.params[id];
-    if (known === undefined)
-      return yield* new InputError({
-        message: `no param named ${id}; the params are ${Object.entries(
-          ir.params,
-        )
-          .map(([name, each]) =>
-            each.kind === "choice"
-              ? `${name} (${each.values.join(" | ")})`
-              : `${name} (${each.min} to ${each.max})`,
-          )
-          .join(", ")}`,
-      });
-    const Value: Schema.Codec<string | number, string> =
-      known.kind === "choice"
-        ? Schema.Literals(known.values)
-        : Schema.FiniteFromString.check(
-            Schema.isBetween({ minimum: known.min, maximum: known.max }),
-          );
-    return yield* Effect.mapError(
-      Schema.decodeEffect(Value)(raw),
-      ({ message }) => new InputError({ message: `${id}=${raw}: ${message}` }),
-    );
-  });
-  return {
-    params: Object.fromEntries(
-      yield* Effect.forEach(Object.entries(input.param), ([id, raw]) =>
-        Effect.map(settle(id, raw), (value) => [id, value] as const),
-      ),
-    ),
-    events: yield* Effect.forEach(input.event, ([id, , raw, , at]) =>
-      Effect.map(settle(id, raw), (value): Event =>
-        typeof value === "number"
-          ? { kind: "set", at, param: id, value }
-          : { kind: "choose", at, param: id, value },
-      ),
-    ),
+  const valueOf = (id: string, raw: string) =>
+    ir.params[id]?.kind === "range" ? Number(raw) : raw;
+  const state = {
+    params: Record.map(input.param, (raw, id) => valueOf(id, raw)),
+    events: input.event.map(([param, , raw, , at]): Event => {
+      const value = valueOf(param, raw);
+      return typeof value === "number"
+        ? { kind: "set", at, param, value }
+        : { kind: "choose", at, param, value };
+    }),
   };
+  const issues = traceIssues(ir, state);
+  if (issues.length > 0)
+    return yield* new InputError({
+      message: issues
+        .map(({ path, message }) => `${path}: ${message}`)
+        .join("\n"),
+      issues,
+    });
+  return state;
 });

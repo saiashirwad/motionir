@@ -239,13 +239,11 @@ function rangeAt(src: Source, id: string, t: number): number {
   let last: Event | undefined;
   for (const event of events) if (event.at <= t) last = event;
   const initial = src.base.params[id];
-  const raw =
-    last?.kind === "set"
-      ? last.value
-      : typeof initial === "number"
-        ? initial
-        : param.initial;
-  return clamp(raw, param.min, param.max);
+  return last?.kind === "set"
+    ? last.value
+    : typeof initial === "number"
+      ? initial
+      : param.initial;
 }
 
 function choiceAt(src: Source, id: string, t: number): string {

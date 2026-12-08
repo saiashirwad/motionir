@@ -1,4 +1,4 @@
-import { horizon, own, verify, type Base } from "./evaluate.ts";
+import { horizon, own, type Base } from "./evaluate.ts";
 import { buildFrame } from "./frame.ts";
 import type {
   Binding,
@@ -17,6 +17,7 @@ import {
   type Track,
 } from "./track.ts";
 import type { FrameBase, Piece } from "./types.ts";
+import { traceIssues } from "./validate.ts";
 
 export interface Timeline {
   readonly ir: SceneIR;
@@ -138,9 +139,13 @@ function makeTimeline(
   sharedTimings: Map<string, Timing>,
 ): Timeline {
   const { ir } = motion;
+  const issues = traceIssues(ir, base);
+  if (issues.length > 0)
+    throw new Error(
+      issues.map(({ path, message }) => `${path}: ${message}`).join("\n"),
+    );
   const byParam = new Map<string, Event[]>();
   for (const event of base.events) {
-    verify(ir, event);
     const list = byParam.get(event.param);
     if (list === undefined) byParam.set(event.param, [event]);
     else list.push(event);

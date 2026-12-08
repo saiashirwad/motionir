@@ -288,22 +288,6 @@ export function ease(curve: Ease, p: number): number {
   }
 }
 
-export function verify(ir: SceneIR, event: Event): void {
-  const param = own(ir.params, event.param);
-  if (param === undefined) throw new Error(`unknown param ${event.param}`);
-  if (event.kind === "choose") {
-    if (param.kind !== "choice")
-      throw new Error(
-        `a choose event cannot target range param ${event.param}`,
-      );
-    if (!param.values.includes(event.value))
-      throw new Error(`${event.value} is not a value of param ${event.param}`);
-    return;
-  }
-  if (param.kind !== "range")
-    throw new Error(`a set event cannot target choice param ${event.param}`);
-}
-
 export type Rgb = readonly [number, number, number];
 
 export const srgbThreshold = 0.03928;

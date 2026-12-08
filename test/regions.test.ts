@@ -217,7 +217,7 @@ describe("a pass over every scenario holds on random traces", () => {
               params[id] =
                 param.kind === "choice"
                   ? r.pick(param.values)
-                  : r.between(param.min - 1, param.max + 1);
+                  : r.between(param.min, param.max);
           }
           const events: Event[] = [];
           let last = r.between(0, end);
@@ -240,7 +240,7 @@ describe("a pass over every scenario holds on random traces", () => {
                 kind: "set",
                 at: atTime,
                 param: id,
-                value: r.between(param.min - 1, param.max + 1),
+                value: r.between(param.min, param.max),
               });
           }
           const timeline = motionOf(ir).timeline({ params, events }, end + 1);

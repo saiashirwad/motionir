@@ -28,6 +28,7 @@ import type {
   Continuous,
   Ease,
   Event,
+  Issue,
   Layer,
   Location,
   Paint,
@@ -412,6 +413,11 @@ export const PredicateSchema: Schema.Codec<Predicate, PredicateJson> =
   Schema.Union([BoolSchema, RuleSchema]);
 
 const Severity = Schema.Literals(["error", "warning"]);
+
+export const IssueSchema: Schema.Codec<Issue> = Schema.Struct({
+  path: Schema.String,
+  message: Schema.String,
+});
 
 export const LocationSchema: Schema.Codec<Location> = Schema.Struct({
   file: Schema.String,

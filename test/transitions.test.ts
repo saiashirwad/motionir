@@ -206,10 +206,11 @@ describe("ranges", () => {
     expect(at(ranged, { time: 1, events }).param("r")).toBe(5);
   });
 
-  test("trace params seed the range and values clamp", () => {
+  test("trace params seed the range, and values outside it break the timeline's precondition", () => {
     expect(value(ranged, 0, [], { r: 4 })).toBeCloseTo(0.4, 12);
-    expect(value(ranged, 1, [set(0.5, 20)])).toBe(1);
-    expect(at(ranged, { time: 1, events: [set(0.5, -3)] }).param("r")).toBe(0);
+    expect(() => at(ranged, { time: 1, events: [set(0.5, 20)] })).toThrow(
+      "events.0: 20 is not a number within [0, 10] for r",
+    );
   });
 
   test("the last set at or before the time wins", () => {

@@ -260,14 +260,20 @@ describe("frame", () => {
         yield* Effect.flip(run(["frame", toasts, "--param", "sync=maybe"])),
       ).toMatchObject({
         _tag: "InputError",
-        message: 'sync=maybe: Expected "hidden" | "shown"',
+        message: "params.sync: maybe is not a value of sync (hidden | shown)",
+        issues: [
+          {
+            path: "params.sync",
+            message: "maybe is not a value of sync (hidden | shown)",
+          },
+        ],
       });
       expect(
         yield* Effect.flip(run(["frame", toasts, "--event", "volume=3@1"])),
       ).toMatchObject({
         _tag: "InputError",
         message:
-          "no param named volume; the params are upload (hidden | uploading | done), sync (hidden | shown), theme (dark | light)",
+          "events.0: unknown param volume; the params are upload, sync, theme",
       });
       expect(
         yield* Effect.flip(run(["frame", toasts, "--check", "4"])),

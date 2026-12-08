@@ -16,4 +16,4 @@ export {
   type RuleData,
 } from "./ast.ts";
 export { freeze, properties } from "./ir.ts";
-export { validateIR } from "./validate.ts";
+export { traceIssues, validateIR } from "./validate.ts";
