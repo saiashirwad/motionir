@@ -190,8 +190,9 @@ function depth(state: ChoiceState): number {
 const complexity = (region: Region): number =>
   Object.values(region.choices).reduce((sum, state) => sum + depth(state), 0);
 
-export function showCause({ layer, property, param }: Cause): string {
-  if (layer === undefined) return `${param}`;
+export function showCause(cause: Cause): string {
+  if (cause.kind === "param") return cause.param;
+  const { layer, property, param } = cause;
   return param === undefined
     ? `${layer}.${property}`
     : `${layer}.${property} driven by ${param}`;

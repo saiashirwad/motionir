@@ -207,7 +207,7 @@ const detailFields = (
             h,
             "Causes",
             ...causes.map((cause) =>
-              cause.layer === undefined
+              cause.kind === "param"
                 ? h.span.class("value").children(showCause(cause))
                 : action(
                     h,

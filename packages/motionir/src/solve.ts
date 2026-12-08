@@ -843,7 +843,9 @@ function cellDomain(
     return found;
   };
   const culprits = (layer: string, property: "visible" | "content") => () =>
-    view.culprits(layer, property).map((param) => ({ layer, property, param }));
+    view
+      .culprits(layer, property)
+      .map((param): Culprit => ({ kind: "property", layer, property, param }));
   const prop = (node: string, property: Continuous, index: number): Lin => {
     const value = view.over(node, property, cell) as Lin | ReadonlyArray<Lin>;
     return Array.isArray(value)
@@ -886,7 +888,8 @@ function cellDomain(
     },
     content: (layer) =>
       noted(view.over(layer, "content", cell), culprits(layer, "content")),
-    param: (id) => noted(view.choices(id, cell), () => [{ param: id }]),
+    param: (id) =>
+      noted(view.choices(id, cell), () => [{ kind: "param", param: id }]),
     clock: (id) => view.clock(id, cell),
     add: (a, b) =>
       finite(a) && finite(b)

@@ -734,8 +734,13 @@ describe("reasons", () => {
     expect(found.reason).toMatchObject({ limit: "regions", regions: 20000 });
     expect(found.reason.causes).toEqual(
       expect.arrayContaining([
-        { layer: "bell/badge", property: "scale", param: "grow" },
-        { layer: "bell", property: "scale", param: "zoom" },
+        {
+          kind: "property",
+          layer: "bell/badge",
+          property: "scale",
+          param: "grow",
+        },
+        { kind: "property", layer: "bell", property: "scale", param: "zoom" },
       ]),
     );
   });

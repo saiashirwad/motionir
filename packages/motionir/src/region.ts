@@ -82,10 +82,7 @@ const componentLins = (value: unknown, width: number): ReadonlyArray<Lin> =>
 
 const free: Origin = { kind: "free" };
 
-interface Owner {
-  readonly layer: string;
-  readonly property: Property;
-}
+type Owner = Extract<Cause, { readonly kind: "property" }>;
 
 interface Statics {
   readonly end: number;
@@ -1047,9 +1044,13 @@ export function regionView(motion: Motion, region: Region): View {
           : now(cell, r, binding, property);
       for (const x of xs) {
         if (!Number.isFinite(x.c))
-          loose.set(`${layer}\u0000${property}`, { layer, property });
+          loose.set(`${layer}\u0000${property}`, {
+            kind: "property",
+            layer,
+            property,
+          });
         for (let i = 0; i < x.e.length; i += 2)
-          sources[x.e[i]!] ??= { layer, property };
+          sources[x.e[i]!] ??= { kind: "property", layer, property };
       }
       return widthOf(property) === 1 ? xs[0]! : xs;
     }) as Possible<P>;
@@ -1087,9 +1088,11 @@ export function regionView(motion: Motion, region: Region): View {
     cause: (symbol) => {
       const dim = dimOf(table.keys[symbol]!);
       const param = dim === undefined ? undefined : parseDim(dim)?.id;
-      return param === undefined
-        ? sources[symbol]
-        : { ...sources[symbol], param };
+      const source = sources[symbol];
+      if (param === undefined) return source;
+      return source === undefined
+        ? { kind: "param", param }
+        : { ...source, param };
     },
     loose: () =>
       [...loose.values()].flatMap((source): ReadonlyArray<Cause> => {

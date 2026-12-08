@@ -341,11 +341,14 @@ export interface Counterexample {
   readonly precision: number;
 }
 
-export interface Cause {
-  readonly layer?: string;
-  readonly property?: Property;
-  readonly param?: string;
-}
+export type Cause =
+  | { readonly kind: "param"; readonly param: string }
+  | {
+      readonly kind: "property";
+      readonly layer: string;
+      readonly property: Property;
+      readonly param?: string;
+    };
 
 export interface Reason {
   readonly limit: "stopped" | "regions" | "cells" | "overlap" | "resolution";

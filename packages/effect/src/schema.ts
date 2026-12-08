@@ -505,11 +505,15 @@ const head = {
   check: CheckSchema,
 };
 
-const Cause: Schema.Codec<Cause> = Schema.Struct({
-  layer: Schema.optionalKey(Schema.String),
-  property: Schema.optionalKey(Schema.Literals(properties)),
-  param: Schema.optionalKey(Schema.String),
-});
+const Cause: Schema.Codec<Cause> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("param"), param: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("property"),
+    layer: Schema.String,
+    property: Schema.Literals(properties),
+    param: Schema.optionalKey(Schema.String),
+  }),
+]);
 
 const Reason: Schema.Codec<Reason> = Schema.Struct({
   limit: Schema.Literals([
