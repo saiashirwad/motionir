@@ -11,8 +11,11 @@ import {
   and,
   inside,
   legible,
+  not,
   onStage,
   readableSize,
+  settled,
+  shown,
   within,
 } from "motionir/expr";
 import { check } from "motionir/prove";
@@ -87,6 +90,7 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
   const theme = s.choice("theme", ["dark", "light"]);
   const energy = s.range("energy", { min: 0.5, max: 1.5, initial: 1 });
   const nudge = s.loop("nudge", { period: 3 });
+  const pop = s.since("pop", state, { enter: "on", duration: 0.6 });
 
   s.rect("backdrop", {
     size: [360, 260],
@@ -122,13 +126,13 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
         {
           offset: [ICON_X, 0],
           scale: keyframes(energy, [0.5, [0.5, 0.5]], [1.5, [1.5, 1.5]]),
-          visible: state.is("on"),
+          visible: pop.active,
         },
         (b) => {
-          b.ellipse("ring", {
-            size: state.match({ off: [20, 20], on: [66, 66] }),
+          const ring = b.ellipse("ring", {
+            size: keyframes(pop, [0, [20, 20], easing.out], [0.6, [66, 66]]),
             stroke: {
-              width: state.match({ off: 16, on: 0 }),
+              width: keyframes(pop, [0, 16, easing.out], [0.6, 0]),
               color: tone.match(tones),
             },
           });
@@ -137,22 +141,28 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
             b.group(
               `spark-${i}`,
               {
-                offset: state.match({
-                  off: [x * 18, y * 18],
-                  on: [x * spark.reach, y * spark.reach],
-                }),
-                scale: state.match({ off: [1, 1], on: [0, 0] }),
+                offset: keyframes(
+                  pop,
+                  [0, [x * 18, y * 18], easing.out],
+                  [0.6, [x * spark.reach, y * spark.reach]],
+                ),
+                scale: keyframes(
+                  pop,
+                  [0, [1, 1]],
+                  [0.35, [1.25, 1.25], easing.in],
+                  [0.6, [0, 0]],
+                ),
               },
               (k) => {
                 k.ellipse("dot", {
                   size: [spark.size, spark.size],
-                  scale: state.match({ off: [1, 1], on: [2, 2] }),
                   fill:
                     i % 2 === 0 ? tone.match(tones) : tone.match(sparkTones),
                 });
               },
             );
           }
+          return { ring };
         },
       );
 
@@ -226,13 +236,17 @@ export const likeButton = scene({ size: [360, 260], duration: 3 }, (s) => {
   return { button, state, reaction, tone, theme, energy };
 });
 
-const { button } = likeButton.refs;
+const { button, state } = likeButton.refs;
 
 export const likeButtonChecks = [
   check("Button stays on stage through its pop-in", onStage(button.pill)),
   check(
     "Burst never leaves the stage, even at full energy",
     onStage(button.burst),
+  ),
+  check(
+    "Burst is hidden once settled",
+    settled(state).implies(not(shown(button.burst))),
   ),
   check(
     "Icon stays inside the pill while it wiggles, for every reaction",

@@ -59,6 +59,7 @@ export const submitButton = scene({ size: [360, 220], duration: 4 }, (s) => {
   const roundness = s.range("roundness", { min: 8, max: PILL, initial: 18 });
   const spin = s.loop("spin", { period: 0.9 });
   const sweep = s.loop("sweep", { period: 3 });
+  const shake = s.since("shake", state, { enter: "error", duration: 0.4 });
 
   const corner = keyframes(roundness, [8, 8], [PILL, PILL]);
   const shape = {
@@ -105,145 +106,169 @@ export const submitButton = scene({ size: [360, 220], duration: 4 }, (s) => {
     }),
   });
 
-  const button = s.clip(
-    "button",
+  const shaker = s.group(
+    "shaker",
     {
-      ...shape,
-      offset: keyframes(time, [0, [180, 112], easing.back], [0.55, [180, 96]]),
-      opacity: keyframes(time, [0, 0], [0.25, 1]),
+      offset: keyframes(
+        shake,
+        [0, [0, 0]],
+        [0.08, [-8, 0]],
+        [0.16, [7, 0]],
+        [0.24, [-5, 0]],
+        [0.32, [3, 0]],
+        [0.4, [0, 0]],
+      ),
     },
-    (g) => {
-      const surface = g.rect("surface", { ...shape, fill: accent });
-
-      const spinner = g.group(
-        "spinner",
+    (sh) => {
+      const button = sh.clip(
+        "button",
         {
-          rotate: keyframes(spin, [0, 0], [0.9, 360]),
-          opacity: state.match({ loading: 1 }, { default: 0 }),
+          ...shape,
+          offset: keyframes(
+            time,
+            [0, [180, 112], easing.back],
+            [0.55, [180, 96]],
+          ),
+          opacity: keyframes(time, [0, 0], [0.25, 1]),
         },
-        (r) => {
-          r.ellipse("rail", {
-            size: [24, 24],
-            stroke: { width: STROKE, color: "#ffffff40" },
-          });
-          r.path("arc", {
-            segments: path().arc([0, 0], 12, -90, 20),
-            stroke: { width: STROKE, color: INK },
-          });
-          r.ellipse("tail", {
-            size: [STROKE, STROKE],
-            offset: [0, -12],
-            fill: INK,
-          });
-          r.ellipse("head", {
-            size: [STROKE, STROKE],
-            offset: [12 * Math.cos(Math.PI / 9), 12 * Math.sin(Math.PI / 9)],
-            fill: INK,
-          });
-        },
-      );
+        (g) => {
+          const surface = g.rect("surface", { ...shape, fill: accent });
 
-      const ready = g.group(
-        "ready",
-        { opacity: state.match({ idle: 1 }, { default: 0 }) },
-        (f) => {
-          const face = f.rect("face", { ...shape, fill: accent });
-          f.rect("sheen", {
-            size: [70, 120],
-            rotate: 18,
-            fill: linear(
-              [0, 0],
-              [1, 0],
-              [
-                [0, "#ffffff00"],
-                [0.5, "#ffffff33"],
-                [1, "#ffffff00"],
-              ],
-            ),
-            offset: keyframes(
-              sweep,
-              [0.6, [-160, 0], easing.inOut],
-              [1.5, [160, 0]],
-            ),
-          });
-          const label = f.text("label", {
-            ...labelStyle,
-            content: action.match({
-              pay: "Pay $48.00",
-              subscribe: "Subscribe",
-              send: "Send invite",
-            }),
-          });
-          return { face, label };
-        },
-      );
-
-      const passed = g.group(
-        "passed",
-        { opacity: state.match({ success: 1 }, { default: 0 }) },
-        (f) => {
-          const face = f.rect("face", { ...shape, fill: SUCCESS });
-          const tick = f.group("tick", { offset: [-30, 2] }, (t) => {
-            t.group("short", { offset: [-7, 0], rotate: 45 }, (leg) => {
-              leg.rect("stroke", {
-                size: [9, STROKE],
-                radius: STROKE / 2,
-                offset: [4.5 - STROKE / 2, 0],
-                fill: INK,
-              });
-            });
-            t.group("long", { offset: [-2.3, 4.7], rotate: -50 }, (leg) => {
-              leg.rect("stroke", {
-                size: [16, STROKE],
-                radius: STROKE / 2,
-                offset: [8 - STROKE / 2, 0],
-                fill: INK,
-              });
-            });
-          });
-          const label = f.text("label", {
-            ...labelStyle,
-            content: "Done",
-            offset: [14, 0],
-          });
-          return { face, tick, label };
-        },
-      );
-
-      const failed = g.group(
-        "failed",
-        { opacity: state.match({ error: 1 }, { default: 0 }) },
-        (f) => {
-          const face = f.rect("face", { ...shape, fill: ERROR });
-          const cross = f.group(
-            "cross",
+          const spinner = g.group(
+            "spinner",
             {
-              offset: [-50, 0],
-              rotate: state.match({ error: 45 }, { default: -45 }),
+              rotate: keyframes(spin, [0, 0], [0.9, 360]),
+              opacity: state.match({ loading: 1 }, { default: 0 }),
             },
-            (c) => {
-              c.rect("down", {
-                size: [STROKE, 16],
-                radius: STROKE / 2,
+            (r) => {
+              r.ellipse("rail", {
+                size: [24, 24],
+                stroke: { width: STROKE, color: "#ffffff40" },
+              });
+              r.path("arc", {
+                segments: path().arc([0, 0], 12, -90, 20),
+                stroke: { width: STROKE, color: INK },
+              });
+              r.ellipse("tail", {
+                size: [STROKE, STROKE],
+                offset: [0, -12],
                 fill: INK,
               });
-              c.rect("across", {
-                size: [16, STROKE],
-                radius: STROKE / 2,
+              r.ellipse("head", {
+                size: [STROKE, STROKE],
+                offset: [
+                  12 * Math.cos(Math.PI / 9),
+                  12 * Math.sin(Math.PI / 9),
+                ],
                 fill: INK,
               });
             },
           );
-          const label = f.text("label", {
-            ...labelStyle,
-            content: "Try again",
-            offset: [12, 0],
-          });
-          return { face, cross, label };
+
+          const ready = g.group(
+            "ready",
+            { opacity: state.match({ idle: 1 }, { default: 0 }) },
+            (f) => {
+              const face = f.rect("face", { ...shape, fill: accent });
+              f.rect("sheen", {
+                size: [70, 120],
+                rotate: 18,
+                fill: linear(
+                  [0, 0],
+                  [1, 0],
+                  [
+                    [0, "#ffffff00"],
+                    [0.5, "#ffffff33"],
+                    [1, "#ffffff00"],
+                  ],
+                ),
+                offset: keyframes(
+                  sweep,
+                  [0.6, [-160, 0], easing.inOut],
+                  [1.5, [160, 0]],
+                ),
+              });
+              const label = f.text("label", {
+                ...labelStyle,
+                content: action.match({
+                  pay: "Pay $48.00",
+                  subscribe: "Subscribe",
+                  send: "Send invite",
+                }),
+              });
+              return { face, label };
+            },
+          );
+
+          const passed = g.group(
+            "passed",
+            { opacity: state.match({ success: 1 }, { default: 0 }) },
+            (f) => {
+              const face = f.rect("face", { ...shape, fill: SUCCESS });
+              const tick = f.group("tick", { offset: [-30, 2] }, (t) => {
+                t.group("short", { offset: [-7, 0], rotate: 45 }, (leg) => {
+                  leg.rect("stroke", {
+                    size: [9, STROKE],
+                    radius: STROKE / 2,
+                    offset: [4.5 - STROKE / 2, 0],
+                    fill: INK,
+                  });
+                });
+                t.group("long", { offset: [-2.3, 4.7], rotate: -50 }, (leg) => {
+                  leg.rect("stroke", {
+                    size: [16, STROKE],
+                    radius: STROKE / 2,
+                    offset: [8 - STROKE / 2, 0],
+                    fill: INK,
+                  });
+                });
+              });
+              const label = f.text("label", {
+                ...labelStyle,
+                content: "Done",
+                offset: [14, 0],
+              });
+              return { face, tick, label };
+            },
+          );
+
+          const failed = g.group(
+            "failed",
+            { opacity: state.match({ error: 1 }, { default: 0 }) },
+            (f) => {
+              const face = f.rect("face", { ...shape, fill: ERROR });
+              const cross = f.group(
+                "cross",
+                {
+                  offset: [-50, 0],
+                  rotate: keyframes(shake, [0, -45, easing.out], [0.3, 45]),
+                },
+                (c) => {
+                  c.rect("down", {
+                    size: [STROKE, 16],
+                    radius: STROKE / 2,
+                    fill: INK,
+                  });
+                  c.rect("across", {
+                    size: [16, STROKE],
+                    radius: STROKE / 2,
+                    fill: INK,
+                  });
+                },
+              );
+              const label = f.text("label", {
+                ...labelStyle,
+                content: "Try again",
+                offset: [12, 0],
+              });
+              return { face, cross, label };
+            },
+          );
+
+          return { surface, spinner, ready, passed, failed };
         },
       );
-
-      return { surface, spinner, ready, passed, failed };
+      return { button };
     },
   );
 
@@ -264,7 +289,15 @@ export const submitButton = scene({ size: [360, 220], duration: 4 }, (s) => {
     fill: theme.match({ dark: "#a1a1aa", light: "#52525b" }),
   });
 
-  return { backdrop, button, caption, state, action, theme, roundness };
+  return {
+    backdrop,
+    button: shaker.button,
+    caption,
+    state,
+    action,
+    theme,
+    roundness,
+  };
 });
 
 const { backdrop, button, caption, state } = submitButton.refs;
