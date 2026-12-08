@@ -10,7 +10,6 @@ import {
   time,
 } from "motionir";
 import { at } from "motionir/query";
-import { TargetError } from "motionir/target";
 import { emit, supports, target } from "@motionir/svg";
 import { checkout } from "../../../test/fixtures/checkout.ts";
 import { deploy } from "../../../test/fixtures/deploy.ts";
@@ -330,7 +329,7 @@ describe("@motionir/svg", () => {
     }
   });
 
-  test("reports approximated conic gradient and dropped holes, and enforces strict mode", () => {
+  test("reports approximated conic gradient and dropped holes", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
         size: [80, 80],
@@ -358,8 +357,6 @@ describe("@motionir/svg", () => {
       ),
     ).toBe(true);
     expect(output).toContain('data-motionir-hole="slot"');
-
-    expect(() => emit(s, { strict: true })).toThrow(TargetError);
   });
 
   test("lowers animated text content to discrete visibility-switched elements", () => {
@@ -409,7 +406,6 @@ describe("@motionir/svg", () => {
   test("compiles all three real demos and agrees with at() on animated properties", () => {
     const launchRes = emit(launch, {
       params: { locale: "ja", theme: "dark" },
-      strict: true,
     });
     expect(launchRes.report.ok).toBe(true);
     const launchXml = parseXml(launchRes.output);
@@ -438,7 +434,6 @@ describe("@motionir/svg", () => {
 
     const checkoutRes = emit(checkout, {
       params: { screen: "paying", theme: "light", promo: "applied" },
-      strict: true,
     });
     expect(checkoutRes.report.ok).toBe(true);
     const checkoutXml = parseXml(checkoutRes.output);

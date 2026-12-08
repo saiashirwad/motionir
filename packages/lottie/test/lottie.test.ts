@@ -10,7 +10,6 @@ import {
   time,
 } from "motionir";
 import { at } from "motionir/query";
-import { TargetError } from "motionir/target";
 import {
   emit,
   supports,
@@ -269,7 +268,7 @@ describe("@motionir/lottie", () => {
       );
     });
 
-    const { output, report } = emit(s, { name: "Card", strict: true });
+    const { output, report } = emit(s, { name: "Card" });
     expect(report.ok).toBe(true);
     expect(report.counts.dropped).toBe(0);
     expect(report.counts.approximated).toBe(0);
@@ -314,7 +313,7 @@ describe("@motionir/lottie", () => {
       });
     });
 
-    const { output, report } = emit(s, { fps: 60, strict: true });
+    const { output, report } = emit(s, { fps: 60 });
     expect(report.ok).toBe(true);
     expect(report.notes.some((n) => n.feature === "easing.overshoot")).toBe(
       false,
@@ -354,7 +353,7 @@ describe("@motionir/lottie", () => {
       );
     });
 
-    const { output, report } = emit(s, { fps: 60, strict: true });
+    const { output, report } = emit(s, { fps: 60 });
     expect(report.ok).toBe(true);
     validateLottie(output);
 
@@ -384,7 +383,7 @@ describe("@motionir/lottie", () => {
       });
     });
 
-    const { output, report } = emit(s, { fps: 60, strict: true });
+    const { output, report } = emit(s, { fps: 60 });
     expect(report.ok).toBe(true);
     validateLottie(output);
 
@@ -414,7 +413,7 @@ describe("@motionir/lottie", () => {
       { kind: "choose", at: 0.45, param: "mode", value: "c" },
     ] as const;
 
-    const { output, report } = emit(s, { events, fps: 60, strict: true });
+    const { output, report } = emit(s, { events, fps: 60 });
     expect(report.ok).toBe(true);
     validateLottie(output);
 
@@ -427,7 +426,7 @@ describe("@motionir/lottie", () => {
     }
   });
 
-  test("reports approximated conic/text gradients and dropped holes, and enforces strict mode", () => {
+  test("reports approximated conic/text gradients and dropped holes", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
         size: [80, 80],
@@ -473,14 +472,12 @@ describe("@motionir/lottie", () => {
         (n) => n.feature === "layer.hole" && n.handling === "dropped",
       ),
     ).toBe(true);
-    expect(() => emit(s, { strict: true })).toThrow(TargetError);
   });
 
   test("compiles all three real demos, passes structural validation, and agrees with at()", () => {
     const launchRes = emit(launch, {
       params: { locale: "ja", theme: "dark" },
       fps: 60,
-      strict: true,
     });
     expect(launchRes.report.ok).toBe(true);
     validateLottie(launchRes.output);
@@ -502,7 +499,6 @@ describe("@motionir/lottie", () => {
     const checkoutRes = emit(checkout, {
       params: { screen: "paying", theme: "light", promo: "applied" },
       fps: 60,
-      strict: true,
     });
     expect(checkoutRes.report.ok).toBe(true);
     validateLottie(checkoutRes.output);

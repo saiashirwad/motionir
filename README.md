@@ -11,7 +11,7 @@ An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez
   - `motionir/prove`: `prove`, `proveCheck`, `summarize`, `check`
   - `motionir/ir`: what boundaries need to check and rebuild plain data: `validateIR`, `traceIssues`, `freeze`, `properties` (every property name), and the expression constructors and guards (`mkNum`, `mkBool`, `mkRule`, `isNum`, `isBool`, `isPredicate`, `channels`)
   - `motionir/canvas`: `draw` to a Canvas 2D context
-  - `motionir/target`: shared compiler contract (`Target`, `EmitOptions`, `EmitReport`, `EmitResult`, `Handling`, `FeatureNote`, `TargetError`)
+  - `motionir/target`: shared compiler contract (`Target`, `EmitOptions`, `EmitReport`, `EmitResult`, `Handling`, `FeatureNote`)
 - `@motionir/svg` (`packages/svg`): declarative SVG + SMIL compiler (`emit`, `target`, `supports`)
 - `@motionir/lottie` (`packages/lottie`): Lottie / Bodymovin v5 JSON compiler (`emit`, `target`, `supports`)
 - `@motionir/effect` (`packages/effect`): the core's boundary with `effect`
@@ -78,15 +78,11 @@ intervals(card, overlaps("tag", "panel")).during;
 
 const report = prove(card, checks);
 
-const svg = emitSvg(card, { params: { mode: "wide" }, strict: true });
-const lottie = emitLottie(card, {
-  params: { mode: "wide" },
-  fps: 60,
-  strict: true,
-});
+const svg = emitSvg(card, { params: { mode: "wide" } });
+const lottie = emitLottie(card, { params: { mode: "wide" }, fps: 60 });
 ```
 
-Each target implements the `motionir/target` contract: every lowered feature is either drawn natively (`native`), baked to samples (`baked`), approximated (`approximated`), or dropped (`dropped`), and reported in `result.report`. Pass `{ strict: true }` to throw `TargetError` when any feature would be dropped.
+Each target implements the `motionir/target` contract: every lowered feature is either drawn natively (`native`), baked to samples (`baked`), approximated (`approximated`), or dropped (`dropped`), and reported in `result.report`, whose `ok` is false when any feature was dropped.
 
 Checks are composable expressions over time, not sampled predicates. `prove` lowers each check to obligations and works out which params each one reads. It then proves each obligation over regions of param state rather than enumerated scenarios: a choice starts free (any value, any history), and a region splits it by value, into settled or in-flight, by how long ago it was chosen, and by what it was moving from; a range starts as its whole `[min, max]` span and is bisected. An interval solver bounds the expression over spans of time within each region and splits time only where that helps, so a pass holds at every instant (to within 1e-6), not just at samples.
 

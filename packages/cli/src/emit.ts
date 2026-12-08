@@ -103,19 +103,23 @@ export const emit = Command.make(
         chosen,
         Effect.fn(function* (target) {
           const { extension, emit } = targets[target];
-          const { text, report } = yield* Effect.try({
-            try: () =>
-              emit(scene, name, {
-                ...state,
-                fps: input.fps,
-                strict: input.strict,
-              }),
-            catch: (cause) =>
-              new EmitError({
-                target,
-                message: cause instanceof Error ? cause.message : String(cause),
-              }),
+          const { text, report } = emit(scene, name, {
+            ...state,
+            fps: input.fps,
           });
+          const dropped = report.notes.filter(
+            ({ handling }) => handling === "dropped",
+          );
+          if (input.strict && !report.ok)
+            return yield* new EmitError({
+              target,
+              message: `${target} dropped ${dropped.length} feature${dropped.length === 1 ? "" : "s"}: ${dropped
+                .map(
+                  ({ layer, feature, detail }) =>
+                    `${layer === undefined ? "" : `${layer}: `}${feature} (${detail})`,
+                )
+                .join("; ")}`,
+            });
           const written = path.join(directory, `${name}.${extension}`);
           yield* save(written, `${text}\n`);
           return { path: written, report };

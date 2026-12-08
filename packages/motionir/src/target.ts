@@ -64,7 +64,6 @@ export interface EmitOptions {
   readonly until?: number;
   readonly fps?: number;
   readonly precision?: number;
-  readonly strict?: boolean;
 }
 
 export interface EmitReport {
@@ -135,27 +134,6 @@ export interface AtomizeOptions<A, B> {
 const linearEase: Ease = { kind: "linear" };
 const stepEase: Ease = { kind: "step" };
 
-export class TargetError extends Error {
-  readonly target: string;
-  readonly report: EmitReport;
-
-  constructor(target: string, report: EmitReport) {
-    const dropped = report.notes.filter((note) => note.handling === "dropped");
-    const summary = dropped
-      .map(
-        (note) =>
-          `${note.layer === undefined ? "" : `${note.layer}: `}${note.feature} (${note.detail})`,
-      )
-      .join("; ");
-    super(
-      `${target} dropped ${dropped.length} feature${dropped.length === 1 ? "" : "s"}: ${summary}`,
-    );
-    this.name = "TargetError";
-    this.target = target;
-    this.report = report;
-  }
-}
-
 export function resolveDuration(ir: SceneIR, options?: EmitOptions): number {
   return options?.until ?? horizon(ir, options?.events ?? []);
 }
@@ -165,7 +143,6 @@ export function createReport(
   ir: SceneIR,
   duration: number,
   notes: ReadonlyArray<FeatureNote>,
-  strict = false,
 ): EmitReport {
   let native = 0;
   let baked = 0;
@@ -177,7 +154,7 @@ export function createReport(
     else if (note.handling === "approximated") approximated += 1;
     else dropped += 1;
   }
-  const report: EmitReport = {
+  return {
     target,
     duration,
     size: ir.size,
@@ -186,8 +163,6 @@ export function createReport(
     notes,
     ok: dropped === 0,
   };
-  if (strict && !report.ok) throw new TargetError(target, report);
-  return report;
 }
 
 export function createTarget<Out, Opts extends EmitOptions = EmitOptions>(
@@ -206,14 +181,7 @@ export function createTarget<Out, Opts extends EmitOptions = EmitOptions>(
       const ir = irOf(scene);
       const duration = resolveDuration(ir, options);
       const { output, notes } = render(ir, duration, options);
-      const report = createReport(
-        name,
-        ir,
-        duration,
-        notes,
-        options.strict ?? false,
-      );
-      return { output, report };
+      return { output, report: createReport(name, ir, duration, notes) };
     },
   };
 }
