@@ -1,3 +1,5 @@
+@import "./tokens.css";
+
 @font-face {
   font-family: "Inter";
   font-weight: 400;
@@ -32,38 +34,6 @@
   font-family: "Noto Sans JP";
   font-weight: 700;
   src: url("../packages/motionir/fonts/NotoSansJP-700.ttf");
-}
-
-:root {
-  --bg: #ffffff;
-  --surface: #fafafa;
-  --border: #eaeaea;
-  --stripe: #f2f2f2;
-  --hover: #f7f7f7;
-  --selected: #efefef;
-  --text: #171717;
-  --muted: #666666;
-  --accent: #0070f3;
-  --second: #f5a623;
-  --danger: #e5484d;
-  --success: #29a383;
-  --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --mono: "Geist Mono", ui-monospace, monospace;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0a0a0a;
-    --surface: #111111;
-    --border: #242424;
-    --stripe: #181818;
-    --hover: #161616;
-    --selected: #232323;
-    --text: #ededed;
-    --muted: #a1a1a1;
-    --accent: #3291ff;
-  }
 }
 
 * {
