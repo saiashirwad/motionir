@@ -92,6 +92,8 @@ interface Statics {
   readonly ids: Map<Any, number>;
   readonly knots: Map<string, ArrayLike<number>>;
   readonly culprits: Map<string, ReadonlyArray<string>>;
+  readonly pastRange: Map<string, Bounds>;
+  readonly pastSetRange: Map<string, ReadonlyArray<unknown>>;
 }
 
 const tables = new WeakMap<SceneIR, Statics>();
@@ -119,6 +121,8 @@ function staticsOf(ir: SceneIR): Statics {
     ids: new Map(),
     knots: new Map(),
     culprits: new Map(),
+    pastRange: new Map(),
+    pastSetRange: new Map(),
   };
   tables.set(ir, made);
   return made;
@@ -481,6 +485,9 @@ export function regionView(motion: Motion, region: Region): View {
   const loose = new Map<string, Owner>();
   const states = new Map<number, Region>([[0, region]]);
   const minTimes = new Map<number, number>();
+  const rangeNowCache = new Map<string, ReadonlyArray<Lin>>();
+  const rangePastCache = new Map<string, Bounds>();
+  const progressCache = new Map<string, readonly [number, number]>();
   const regionAt = (shift: number): Region => {
     const found = states.get(shift);
     if (found !== undefined) return found;
@@ -554,8 +561,17 @@ export function regionView(motion: Motion, region: Region): View {
           lens === undefined
             ? { lo: param.min, hi: param.max }
             : spanOf(lens, driver);
+        const cache = lens === undefined ? S.pastRange : rangePastCache;
+        const key = `${idOf(binding)}\u0000${property}\u0000${span.lo}\u0000${span.hi}`;
+        const cached = cache.get(key);
+        if (cached !== undefined) return cached;
         const rc = rangeCell(scratch, driver, "past", span);
-        return boundsOf(rc, rangeLins(ir, binding, property, driver, span, rc));
+        const made = boundsOf(
+          rc,
+          rangeLins(ir, binding, property, driver, span, rc),
+        );
+        cache.set(key, made);
+        return made;
       }
       case "match": {
         const param = choiceOf(ir, binding.param);
@@ -608,11 +624,16 @@ export function regionView(motion: Motion, region: Region): View {
           return;
         }
         const param = rangeOf(ir, driver);
-        for (const value of rangeSet(ir, binding, property, driver, {
-          lo: param.min,
-          hi: param.max,
-        }))
-          into.add(value);
+        const key = `${idOf(binding)}\u0000${property}`;
+        let vals = S.pastSetRange.get(key);
+        if (vals === undefined) {
+          vals = rangeSet(ir, binding, property, driver, {
+            lo: param.min,
+            hi: param.max,
+          });
+          S.pastSetRange.set(key, vals);
+        }
+        for (const value of vals) into.add(value);
         return;
       }
       case "match": {
@@ -679,9 +700,14 @@ export function regionView(motion: Motion, region: Region): View {
     depth: number,
     age: Span,
   ): Lin => {
-    const choice = choiceOf(ir, input);
-    const [lo, hi] = progressSpan(choice.ease, choice.transition, age);
-    return L.interval(lo, hi, cell.symbol(`age:${input}:${depth}|`));
+    const key = `${input}\u0000${age.lo}\u0000${age.hi}`;
+    let span = progressCache.get(key);
+    if (span === undefined) {
+      const choice = choiceOf(ir, input);
+      span = progressSpan(choice.ease, choice.transition, age);
+      progressCache.set(key, span);
+    }
+    return L.interval(span[0], span[1], cell.symbol(`age:${input}:${depth}|`));
   };
 
   const blend = (
@@ -823,10 +849,16 @@ export function regionView(motion: Motion, region: Region): View {
           return width === 1 ? [x as Lin] : (x as ReadonlyArray<Lin>);
         }
         const span = spanOf(r, driver);
-        const rc = rangeCell(cell, driver, String(idOf(binding)), span);
-        return rangeLins(ir, binding, property, driver, span, rc).map((x) =>
-          lift(cell, driver, rc, x),
+        const id = idOf(binding);
+        const key = `${id}\u0000${property}\u0000${span.lo}\u0000${span.hi}`;
+        const cached = rangeNowCache.get(key);
+        if (cached !== undefined) return cached;
+        const rc = rangeCell(cell, driver, String(id), span);
+        const made = rangeLins(ir, binding, property, driver, span, rc).map(
+          (x) => lift(cell, driver, rc, x),
         );
+        rangeNowCache.set(key, made);
+        return made;
       }
       case "match": {
         const state = stateOf(r, binding.param);
@@ -1128,8 +1160,10 @@ export function regionView(motion: Motion, region: Region): View {
     empty: (cell) => minTimeAt(cell.shift) > cell.to,
     culprits,
     textBox: (layer, cell) =>
-      sidesOf(textBoxes(cell, layer), (lo, hi, side) =>
-        spread(cell, lo, hi, layer, `box:${layer}:${side}`),
+      remember(cell, `${layer}\u0000textBox`, () =>
+        sidesOf(textBoxes(cell, layer), (lo, hi, side) =>
+          spread(cell, lo, hi, layer, `box:${layer}:${side}`),
+        ),
       ),
   };
   return view;

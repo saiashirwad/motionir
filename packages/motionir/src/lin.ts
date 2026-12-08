@@ -112,14 +112,16 @@ function merge(
   sa: number,
   sb: number,
 ): ReadonlyArray<number> {
-  if (b.length === 0 || sb === 0) return sa === 1 ? a : scaled(a, sa);
-  if (a.length === 0 || sa === 0) return sb === 1 ? b : scaled(b, sb);
+  const aLen = a.length;
+  const bLen = b.length;
+  if (bLen === 0 || sb === 0) return sa === 1 ? a : scaled(a, sa);
+  if (aLen === 0 || sa === 0) return sb === 1 ? b : scaled(b, sb);
   const out: number[] = [];
   let i = 0;
   let j = 0;
-  while (i < a.length || j < b.length) {
-    const ka = i < a.length ? a[i]! : Infinity;
-    const kb = j < b.length ? b[j]! : Infinity;
+  while (i < aLen && j < bLen) {
+    const ka = a[i]!;
+    const kb = b[j]!;
     if (ka === kb) {
       const v = sa * a[i + 1]! + sb * b[j + 1]!;
       if (v !== 0) out.push(ka, v);
@@ -133,17 +135,32 @@ function merge(
       j += 2;
     }
   }
+  while (i < aLen) {
+    out.push(a[i]!, sa * a[i + 1]!);
+    i += 2;
+  }
+  while (j < bLen) {
+    out.push(b[j]!, sb * b[j + 1]!);
+    j += 2;
+  }
   return out;
 }
 
 function scaled(a: ReadonlyArray<number>, s: number): ReadonlyArray<number> {
-  if (s === 0) return none;
-  const out = a.slice();
-  for (let i = 1; i < out.length; i += 2) out[i] = out[i]! * s;
+  const len = a.length;
+  if (len === 0 || s === 0) return none;
+  if (s === 1) return a;
+  const out = new Array<number>(len);
+  for (let i = 0; i < len; i += 2) {
+    out[i] = a[i]!;
+    out[i + 1] = a[i + 1]! * s;
+  }
   return out;
 }
 
 export function add(a: Lin, b: Lin): Lin {
+  if (b.c === 0 && isConstant(b)) return a;
+  if (a.c === 0 && isConstant(a)) return b;
   return make(
     a.c + b.c,
     a.k + b.k,
@@ -155,6 +172,14 @@ export function add(a: Lin, b: Lin): Lin {
 }
 
 export function scale(a: Lin, s: number): Lin {
+  if (s === 1) return a;
+  if (
+    s === 0 &&
+    Number.isFinite(a.c) &&
+    Number.isFinite(a.lo) &&
+    Number.isFinite(a.hi)
+  )
+    return lit(0);
   const [lo, hi] = s >= 0 ? [a.lo * s, a.hi * s] : [a.hi * s, a.lo * s];
   return make(
     a.c * s,
@@ -168,8 +193,10 @@ export function scale(a: Lin, s: number): Lin {
 
 export const neg = (a: Lin): Lin => scale(a, -1);
 
-export const sub = (a: Lin, b: Lin): Lin =>
-  make(
+export function sub(a: Lin, b: Lin): Lin {
+  if (b.c === 0 && isConstant(b)) return a;
+  if (a.c === 0 && isConstant(a)) return neg(b);
+  return make(
     a.c - b.c,
     a.k - b.k,
     merge(a.e, b.e, 1, -1),
@@ -177,6 +204,7 @@ export const sub = (a: Lin, b: Lin): Lin =>
     a.lo - b.hi,
     a.hi - b.lo,
   );
+}
 
 const product = (
   a: readonly [number, number],
@@ -282,17 +310,20 @@ export const max = (cell: Cell, a: Lin, b: Lin): Lin => extreme(cell, a, b, 1);
 
 export function hull(cell: Cell, a: Lin, b: Lin): Lin {
   if (a === b) return a;
+  if (a.c === b.c && isConstant(a) && isConstant(b)) return a;
   const [al, ah] = range(cell, a);
   const [bl, bh] = range(cell, b);
   const ae = a.e;
   const be = b.e;
+  const aLen = ae.length;
+  const bLen = be.length;
   const half: number[] = [];
   let diffSpread = 0;
   let i = 0;
   let j = 0;
-  while (i < ae.length || j < be.length) {
-    const ka = i < ae.length ? ae[i]! : Infinity;
-    const kb = j < be.length ? be[j]! : Infinity;
+  while (i < aLen && j < bLen) {
+    const ka = ae[i]!;
+    const kb = be[j]!;
     if (ka === kb) {
       const va = ae[i + 1]!;
       const vb = be[j + 1]!;
@@ -312,6 +343,18 @@ export function hull(cell: Cell, a: Lin, b: Lin): Lin {
       half.push(kb, 0.5 * vb);
       j += 2;
     }
+  }
+  while (i < aLen) {
+    const va = ae[i + 1]!;
+    diffSpread += Math.abs(va);
+    half.push(ae[i]!, 0.5 * va);
+    i += 2;
+  }
+  while (j < bLen) {
+    const vb = be[j + 1]!;
+    diffSpread += Math.abs(vb);
+    half.push(be[j]!, 0.5 * vb);
+    j += 2;
   }
   const reach =
     Math.abs(a.c - b.c) + Math.abs(a.k - b.k) * cell.half + diffSpread;
@@ -430,46 +473,22 @@ export function fresh(cell: Cell, x: Lin, key: string): Lin {
   return make(x.c, x.k, insertTerm(x.e, cell.symbol(key), x.r), 0, x.lo, x.hi);
 }
 
-const bez = (a: number, b: number, s: number) =>
-  3 * a * (1 - s) ** 2 * s + 3 * b * (1 - s) * s ** 2 + s ** 3;
+const bez = (a: number, b: number, s: number): number => {
+  const t = 1 - s;
+  return ((3 * a * t + 3 * b * s) * t + s * s) * s;
+};
 
 function solve(curve: Cubic, p: number, upper: boolean): number {
   if (p <= 0) return 0;
   if (p >= 1) return 1;
   let low = 0;
   let high = 1;
-  for (let i = 0; i < 60; i++) {
-    const middle = (low + high) / 2;
+  for (let i = 0; i < 54; i++) {
+    const middle = (low + high) * 0.5;
     if (bez(curve.x1, curve.x2, middle) < p) low = middle;
     else high = middle;
   }
   return upper ? high : low;
-}
-
-type Point = readonly [number, number];
-type Quad = readonly [Point, Point, Point, Point];
-
-const lerpPoint = (a: Point, b: Point, s: number): Point => [
-  a[0] + (b[0] - a[0]) * s,
-  a[1] + (b[1] - a[1]) * s,
-];
-
-function halves(q: Quad, s: number): readonly [Quad, Quad] {
-  const a = lerpPoint(q[0], q[1], s);
-  const b = lerpPoint(q[1], q[2], s);
-  const c = lerpPoint(q[2], q[3], s);
-  const d = lerpPoint(a, b, s);
-  const e = lerpPoint(b, c, s);
-  const f = lerpPoint(d, e, s);
-  return [
-    [q[0], a, d, f],
-    [f, e, c, q[3]],
-  ];
-}
-
-function split(q: Quad, s0: number, s1: number): Quad {
-  const head = s1 >= 1 ? q : halves(q, s1)[0];
-  return s0 <= 0 || s1 <= 0 ? head : halves(head, s0 / s1)[1];
 }
 
 export function eased(
@@ -484,22 +503,58 @@ export function eased(
   const pc = (cell.mid - t0) * pk;
   const pa = Math.max(0, Math.min(1, (from - t0) * pk));
   const pb = Math.max(0, Math.min(1, (to - t0) * pk));
+  if (pa === 0 && pb === 0) return lit(0);
+  if (pa === 1 && pb === 1) return lit(1);
   const s0 = solve(curve, pa, false);
   const s1 = solve(curve, pb, true);
-  const q = split(
-    [
-      [0, 0],
-      [curve.x1, curve.y1],
-      [curve.x2, curve.y2],
-      [1, 1],
-    ],
-    s0,
-    s1,
-  );
-  const ys = q.map((point) => point[1]);
-  const lo = Math.min(...ys);
-  const hi = Math.max(...ys);
-  const dx = q[3][0] - q[0][0];
+  let x0 = 0;
+  let y0 = 0;
+  let x1 = curve.x1;
+  let y1 = curve.y1;
+  let x2 = curve.x2;
+  let y2 = curve.y2;
+  let x3 = 1;
+  let y3 = 1;
+  if (s1 < 1) {
+    const ax = x1 * s1;
+    const ay = y1 * s1;
+    const bx = x1 + (x2 - x1) * s1;
+    const by = y1 + (y2 - y1) * s1;
+    const cx = x2 + (1 - x2) * s1;
+    const cy = y2 + (1 - y2) * s1;
+    const dx = ax + (bx - ax) * s1;
+    const dy = ay + (by - ay) * s1;
+    const ex = bx + (cx - bx) * s1;
+    const ey = by + (cy - by) * s1;
+    x1 = ax;
+    y1 = ay;
+    x2 = dx;
+    y2 = dy;
+    x3 = dx + (ex - dx) * s1;
+    y3 = dy + (ey - dy) * s1;
+  }
+  if (s0 > 0 && s1 > 0) {
+    const u = s0 / s1;
+    const ax = x0 + (x1 - x0) * u;
+    const ay = y0 + (y1 - y0) * u;
+    const bx = x1 + (x2 - x1) * u;
+    const by = y1 + (y2 - y1) * u;
+    const cx = x2 + (x3 - x2) * u;
+    const cy = y2 + (y3 - y2) * u;
+    const dx = ax + (bx - ax) * u;
+    const dy = ay + (by - ay) * u;
+    const ex = bx + (cx - bx) * u;
+    const ey = by + (cy - by) * u;
+    x0 = dx + (ex - dx) * u;
+    y0 = dy + (ey - dy) * u;
+    x1 = ex;
+    y1 = ey;
+    x2 = cx;
+    y2 = cy;
+  }
+  const lo = Math.min(y0, y1, y2, y3);
+  const hi = Math.max(y0, y1, y2, y3);
+  const dx = x3 - x0;
   if (!(dx > 1e-300) || !Number.isFinite(pk)) {
     const key = `time:ease:${t0}:${t1}:${curve.x1}:${curve.y1}:${curve.x2}:${curve.y2}:${from}:${to}`;
     return make(
@@ -511,11 +566,12 @@ export function eased(
       hi,
     );
   }
-  const m = (q[3][1] - q[0][1]) / dx;
-  const devs = q.map(([x, y]) => y - (q[0][1] + (x - q[0][0]) * m));
-  const dlo = Math.min(...devs);
-  const dhi = Math.max(...devs);
-  const c = q[0][1] + (pc - q[0][0]) * m + (dlo + dhi) / 2;
+  const m = (y3 - y0) / dx;
+  const d1 = y1 - (y0 + (x1 - x0) * m);
+  const d2 = y2 - (y0 + (x2 - x0) * m);
+  const dlo = Math.min(0, d1, d2);
+  const dhi = Math.max(0, d1, d2);
+  const c = y0 + (pc - x0) * m + (dlo + dhi) / 2;
   const key = `time:ease:${t0}:${t1}:${curve.x1}:${curve.y1}:${curve.x2}:${curve.y2}:${from}:${to}`;
   const e = dhi > dlo ? [cell.symbol(key), (dhi - dlo) / 2] : none;
   return make(c, m * pk, e, 0, lo, hi);
