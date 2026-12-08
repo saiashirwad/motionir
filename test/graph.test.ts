@@ -91,7 +91,9 @@ const importsOf = (path: string, includeTypes = false): ReadonlyArray<string> =>
 const rel = (path: string) => relative(root, path);
 const read = (path: string) => readFileSync(path, "utf8");
 
+const core = packages.filter((pkg) => pkg.name !== "@motionir/cli");
 const packageSrc = packages.flatMap((pkg) => sources(join(pkg.dir, "src")));
+const coreSrc = core.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const packageTests = packages.flatMap((pkg) => sources(join(pkg.dir, "test")));
 const examples = sources(join(root, "examples"));
 const scripts = sources(join(root, "scripts"));
@@ -116,8 +118,8 @@ test("runtime imports in packages, examples and scripts have no cycles", () => {
   expect([...new Set(cycles)]).toEqual([]);
 });
 
-test("package sources have no UI or DOM dependencies", () => {
-  const offenders = packageSrc.flatMap((path) => {
+test("core package sources have no UI or DOM dependencies", () => {
+  const offenders = coreSrc.flatMap((path) => {
     const text = read(path);
     const found: string[] = [];
     if (text.includes("effect/ui")) found.push(`${rel(path)}: effect/ui`);
@@ -155,8 +157,8 @@ test("canvas only uses the 2D context and image types", () => {
   expect(used).toEqual([]);
 });
 
-test("effect is imported only by packages/motionir/src/schema.ts", () => {
-  const offenders = packageSrc.filter(
+test("in the core, effect is imported only by packages/motionir/src/schema.ts", () => {
+  const offenders = coreSrc.filter(
     (path) =>
       rel(path) !== "packages/motionir/src/schema.ts" &&
       specifiersOf(path, true).some(
@@ -166,10 +168,10 @@ test("effect is imported only by packages/motionir/src/schema.ts", () => {
   expect(offenders.map(rel)).toEqual([]);
 });
 
-test("public non-schema entrypoints never reach schema or effect", () => {
+test("public non-schema core entrypoints never reach schema or effect", () => {
   const schema = join(root, "packages/motionir/src/schema.ts");
   const leaks: string[] = [];
-  for (const pkg of packages) {
+  for (const pkg of core) {
     for (const [key, target] of Object.entries(pkg.exports)) {
       const start = resolve(pkg.dir, target);
       if (start === schema) continue;

@@ -7,12 +7,14 @@
   "type": "module",
   "scripts": {
     "check": "tsc && bun test",
+    "motionir": "bun packages/cli/src/bin.ts",
     "emit": "bun scripts/emit.ts",
     "workbench": "bun workbench/serve.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check"
   },
   "dependencies": {
+    "@motionir/cli": "workspace:*",
     "@motionir/lottie": "workspace:*",
     "@motionir/svg": "workspace:*",
     "motionir": "workspace:*"

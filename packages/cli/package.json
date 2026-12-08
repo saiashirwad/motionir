@@ -1,0 +1,19 @@
+{
+  "name": "@motionir/cli",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "motionir": "./src/bin.ts"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.0",
+    "@motionir/lottie": "workspace:*",
+    "@motionir/svg": "workspace:*",
+    "effect": "4.2.0",
+    "motionir": "workspace:*"
+  }
+}
