@@ -4,9 +4,9 @@ import {
   type Handling,
   type Target,
 } from "motionir/target";
-import { renderSvg, type SvgOptions } from "./render.ts";
+import { renderSvg, type SvgFont, type SvgOptions } from "./render.ts";
 
-export type { SvgOptions };
+export type { SvgFont, SvgOptions };
 export type SvgResult = EmitResult<string>;
 
 export const supports: Readonly<Record<string, Handling>> = {

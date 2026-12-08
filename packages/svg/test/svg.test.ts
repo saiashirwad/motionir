@@ -566,3 +566,26 @@ describe("@motionir/svg", () => {
     expect(evalSmilNumber(clipW, 1)).toBeCloseTo(110, 2);
   });
 });
+
+test("text sits on its baseline at its anchor, in the faces it was measured with", () => {
+  const s = scene({ size: [200, 100] }, (g) => {
+    g.text("total", { content: "12 €", weight: 600, anchor: "end" });
+  });
+  const src = "data:font/ttf;base64,AAEAAAA=";
+  const xml = parseXml(
+    emit(s, { fonts: [{ family: "Inter", weight: 600, src }] }).output,
+  );
+  const [text] = findAll(xml, (n) => n.attrs["data-layer"] === "total");
+  expect(text!.attrs).toMatchObject({
+    x: "0",
+    y: "5.8203",
+    "text-anchor": "end",
+    "font-family": "Inter",
+    "font-weight": "600",
+    style:
+      'font-kerning:none;font-variant-ligatures:none;font-feature-settings:"kern" 0,"liga" 0,"calt" 0;text-rendering:optimizeSpeed;white-space:pre',
+  });
+  expect(findAll(xml, (n) => n.tag === "style")[0]!.text).toBe(
+    `@font-face{font-family:"Inter";font-weight:600;src:url("${src}")}`,
+  );
+});

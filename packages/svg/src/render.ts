@@ -25,7 +25,14 @@ import {
   type SmilTrack,
 } from "./lower.ts";
 
+export interface SvgFont {
+  readonly family: string;
+  readonly weight: number;
+  readonly src: string;
+}
+
 export interface SvgOptions extends EmitOptions {
+  readonly fonts?: ReadonlyArray<SvgFont>;
   readonly idPrefix?: string;
   readonly repeatCount?: number | "indefinite";
   readonly title?: string;
@@ -44,6 +51,9 @@ interface AttrBundle {
   readonly attrs: ReadonlyArray<string>;
   readonly anims: ReadonlyArray<string>;
 }
+
+const plainText =
+  'font-kerning:none;font-variant-ligatures:none;font-feature-settings:"kern" 0,"liga" 0,"calt" 0;text-rendering:optimizeSpeed;white-space:pre';
 
 const escapeXml = (value: string): string =>
   value
@@ -756,12 +766,12 @@ function renderLayer(
           const contentTrack = lowerDiscrete(contentCurve, (s) => s, ctx);
           const fontAttrs = [
             attr("x", "0"),
-            attr("y", "0"),
-            attr("text-anchor", "middle"),
-            attr("dominant-baseline", "central"),
+            attr("y", formatNumber(layer.baseline, ctx.precision)),
+            attr("text-anchor", layer.anchor),
             attr("font-family", layer.font),
             attr("font-size", formatNumber(layer.fontSize, ctx.precision)),
             attr("font-weight", String(layer.weight)),
+            attr("style", plainText),
           ];
 
           if (!contentTrack.animated) {
@@ -884,6 +894,14 @@ export function renderSvg(
     defs: [],
     nextId: 0,
   };
+  const faces = (options.fonts ?? []).map(
+    ({ family, weight, src }) =>
+      `@font-face{font-family:${JSON.stringify(family)};font-weight:${weight};src:url(${JSON.stringify(src)})}`,
+  );
+  if (faces.length > 0)
+    ctx.defs.push(
+      indent(`<style>${escapeXml(faces.join(""))}</style>`, 2, ctx.pretty),
+    );
 
   const body = renderLayer(ir.root, 1, ctx);
   const children: string[] = [];
