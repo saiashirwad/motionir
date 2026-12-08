@@ -143,7 +143,7 @@ export interface LottieTextDocument {
   readonly s: number;
   readonly f: string;
   readonly t: string;
-  readonly j: 2;
+  readonly j: 0 | 1 | 2;
   readonly tr: 0;
   readonly lh: number;
   readonly ls: 0;
@@ -233,6 +233,7 @@ export interface LottieFont {
   readonly fName: string;
   readonly fFamily: string;
   readonly fStyle: string;
+  readonly fWeight: string;
   readonly ascent: number;
 }
 

@@ -85,6 +85,8 @@ const identityShapeTransform: LottieShapeTransform = {
 
 const sameVec = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
 
+const justification = { start: 0, end: 1, middle: 2 } as const;
+
 const weightStyle = (weight: number): string =>
   weight >= 700
     ? "Bold"
@@ -99,10 +101,15 @@ function registerFont(
   family: string,
   weight: number,
 ): string {
-  const style = weightStyle(weight);
-  const fName = `${family}-${style}`;
+  const fName = `${family}-${weight}`;
   if (!ctx.fonts.has(fName))
-    ctx.fonts.set(fName, { fName, fFamily: family, fStyle: style, ascent: 75 });
+    ctx.fonts.set(fName, {
+      fName,
+      fFamily: family,
+      fStyle: weightStyle(weight),
+      fWeight: String(weight),
+      ascent: 75,
+    });
   return fName;
 }
 
@@ -459,7 +466,7 @@ function buildTextDocuments(
       s: round(layer.fontSize, ctx.precision),
       f: fontName,
       t: contentCurve.at(t),
-      j: 2,
+      j: justification[layer.anchor],
       tr: 0,
       lh: round(layer.fontSize * 1.25, ctx.precision),
       ls: 0,
@@ -762,12 +769,7 @@ function emitSubtree(
         ...layerBase(
           scope.nextInd++,
           layerId,
-          buildTransform(
-            layerId,
-            textOpacity,
-            [0, -layer.fontSize * 0.35, 0],
-            ctx,
-          ),
+          buildTransform(layerId, textOpacity, [0, -layer.baseline, 0], ctx),
           ctx,
           parentInd,
         ),

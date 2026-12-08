@@ -549,3 +549,23 @@ describe("@motionir/lottie", () => {
     ).toBe(true);
   });
 });
+
+test("text is justified at its anchor on its baseline and names its faces", () => {
+  const s = scene({ size: [200, 100] }, (g) => {
+    g.text("total", { content: "12 €", weight: 600, anchor: "end" });
+  });
+  const { output } = emit(s);
+  expect(output.fonts?.list).toEqual([
+    {
+      fName: "Inter-600",
+      fFamily: "Inter",
+      fStyle: "SemiBold",
+      fWeight: "600",
+      ascent: 75,
+    },
+  ]);
+  const layer = findLayer(output, "total");
+  if (layer.ty !== 5) throw new Error("total is not a text layer");
+  expect(layer.ks.a).toEqual({ a: 0, k: [0, -5.8203, 0] });
+  expect(layer.t.d.k[0]!.s).toMatchObject({ f: "Inter-600", j: 1 });
+});
