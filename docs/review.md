@@ -4,13 +4,13 @@ Written after building the eight showcase examples and three bug examples in `ex
 
 ## Top 5, by impact over effort
 
-| #   | Change                                                                        | Why                                                                                                                                                    | Effort                               |
-| --- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| 1   | A `motionir` CLI with `prove`, `frame` and `emit`, all with `--json`          | An agent currently has to write its own prove script, its own SVG-to-PNG harness and its own per-check timeout before it can see or trust anything     | Medium                               |
-| 2   | Text anchoring (`anchor: "start" \| "middle" \| "end"`) and real font metrics | Centre-only text makes every list row, label and left-aligned layout a hand-tuned guess, and the checks reason about widths the renderer does not draw | Small for anchor, medium for metrics |
-| 3   | **Done.** A prove budget, progress, and a reason for every non-proof          | One `prove` call ran for nine minutes with no output; "bounded" and "unknown" say nothing about which construct caused them                            | Small to medium                      |
-| 4   | Enter/exit and one-shot triggers on choices                                   | A choice can only interpolate between states, so bursts, shakes and draw-ons need nested-group tricks or cannot be built at all                        | Large                                |
-| 5   | A `settled(choice)` predicate and a `fits(text, box, padding)` rule           | The two checks designers ask for most ("fits when at rest", "label has padding") have no direct spelling today                                         | Small                                |
+| #   | Change                                                                          | Why                                                                                                                                                    | Effort                               |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| 1   | A `motionir` CLI with `prove`, `frame` and `emit`, all with `--json`            | An agent currently has to write its own prove script, its own SVG-to-PNG harness and its own per-check timeout before it can see or trust anything     | Medium                               |
+| 2   | **Done.** Text anchoring (`"start" \| "middle" \| "end"`) and real font metrics | Centre-only text makes every list row, label and left-aligned layout a hand-tuned guess, and the checks reason about widths the renderer does not draw | Small for anchor, medium for metrics |
+| 3   | **Done.** A prove budget, progress, and a reason for every non-proof            | One `prove` call ran for nine minutes with no output; "bounded" and "unknown" say nothing about which construct caused them                            | Small to medium                      |
+| 4   | Enter/exit and one-shot triggers on choices                                     | A choice can only interpolate between states, so bursts, shakes and draw-ons need nested-group tricks or cannot be built at all                        | Large                                |
+| 5   | A `settled(choice)` predicate and a `fits(text, box, padding)` rule             | The two checks designers ask for most ("fits when at rest", "label has padding") have no direct spelling today                                         | Small                                |
 
 The rest of the document expands these and lists the smaller items.
 
@@ -18,7 +18,7 @@ The rest of the document expands these and lists the smaller items.
 
 ### Footguns hit while writing examples
 
-**Text is always centre-anchored.** `packages/svg/src/render.ts` hard-codes `text-anchor="middle"` and `TextProps` has no alignment. The old checkout example shows the cost: "Runner 2" and "Qty 1" are meant to share a left edge and do not. All eight new examples are centred compositions because of this.
+**Text is always centre-anchored.** `packages/svg/src/render.ts` hard-codes `text-anchor="middle"` and `TextProps` has no alignment. The old checkout example shows the cost: "Runner 2" and "Qty 1" are meant to share a left edge and do not. All eight new examples are centred compositions because of this. **Done**: `text(id, { anchor })`, in every target and in the proved box.
 
 ```ts
 g.text("name", { content: "Runner 2", offset: [-74, 62] });
@@ -28,7 +28,7 @@ g.text("name", { content: "Runner 2", offset: [-74, 62] });
 g.text("name", { content: "Runner 2", offset: [-120, 62], anchor: "start" });
 ```
 
-**Text width is `0.56 × fontSize` per character** (`estimateTextSize` in `evaluate.ts`). Proofs about fit and collision are proofs about that estimate. `scene({ measureText })` exists but nothing ships a measurer. Ship one backed by real font tables, and record in the IR which measurer produced the baked `metrics`.
+**Text width is `0.56 × fontSize` per character** (`estimateTextSize` in `evaluate.ts`). Proofs about fit and collision are proofs about that estimate. `scene({ measureText })` exists but nothing ships a measurer. Ship one backed by real font tables, and record in the IR which measurer produced the baked `metrics`. **Done**: widths are summed glyph advances of the bundled Inter and Noto Sans JP, and each text layer records its family stack, baseline and a box per content. Digits are proportional, so a counter's width now changes with its value; tabular numerals are not offered.
 
 **Group bodies must return a plain object.** Returning a layer ref from an arrow body throws `group return key "ref" collides with LayerRef` at build time. It happened twice (`like-button`, `thermostat`). Either accept a single ref as the return value or make the type reject it; today it type-checks as `never` only at the use site.
 
@@ -125,7 +125,7 @@ motionir watch examples/lamp.ts
 ### Errors
 
 - `SceneError` paths are IR paths (`layers.button/icon/heart`). Add the recorded source location (`examples/like-button.ts:164:62`), which `caller()` already captures.
-- Failure messages should carry numbers. The bug examples report `condition is false` for `width(label).le(width(pill).sub(32))`; it should say `251 ≤ 184 is false`. `legible` already does this well ("contrast 2.75, needs 4.5"). **Done**: `width(pill) - 32 >= width(label) is false: 184 < 250.88`.
+- Failure messages should carry numbers. The bug examples report `condition is false` for `width(label).le(width(pill).sub(32))`; it should say `251 ≤ 184 is false`. `legible` already does this well ("contrast 2.75, needs 4.5"). **Done**: `width(pill) - 32 >= width(label) is false: 184 < 234.688`.
 - `Outcome` should include the check's own source location so an agent can jump to it.
 - Validation should catch what currently renders wrong silently: non-square radial fills, negative sizes from overshoot eases, a body returning a ref.
 
