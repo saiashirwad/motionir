@@ -108,8 +108,31 @@ export const sanitizePathForBaseline = Effect.fn("sanitizePathForBaseline")(
 export const buildPrompt = (
   task: BenchmarkTask,
   condition: Condition,
-): string =>
-  condition === "baseline"
+): string => {
+  if (task.track === "fix") {
+    return condition === "baseline"
+      ? [
+          "An existing 2D motion scene is already in `scene.ts`. It may look fine in static states, but it has subtle animation, layout, range, or legibility bugs.",
+          "Read `docs/llms.md` and `scene.ts`, then fix `scene.ts` so it satisfies every requirement in the brief below while keeping the existing parameters and layers.",
+          "Do not look outside this workspace directory.",
+          "",
+          "Task brief:",
+          task.brief,
+        ].join("\n")
+      : [
+          "An existing 2D motion scene is already in `scene.ts`. It may look fine in static states, but it has subtle animation, layout, range, or legibility bugs.",
+          "First read `skills/motionir/SKILL.md`, `docs/llms.md`, and `scene.ts`, then follow the full feedback loop:",
+          "1. Add an exported array of `check(...)` invariants to `scene.ts` covering every constraint in the brief.",
+          "2. Run `bun run motionir prove scene.ts --json` (or `motionir prove scene.ts --json`) to find every counterexample.",
+          "3. Render failing counterexamples with `bun run motionir frame scene.ts --check <index> --json` and inspect the PNG; also run `bun run motionir sheet scene.ts --json` and inspect the contact sheet PNG.",
+          "4. Fix every bug in `scene.ts` and repeat until `prove --json` reports `ok: true` and `proved: true` and the visuals look right.",
+          "Do not look outside this workspace directory.",
+          "",
+          "Task brief:",
+          task.brief,
+        ].join("\n");
+  }
+  return condition === "baseline"
     ? [
         "You are authoring a 2D motion scene with the `motionir` library in this workspace.",
         "Read `docs/llms.md` for the exact API reference and semantics.",
@@ -131,6 +154,7 @@ export const buildPrompt = (
         "Task brief:",
         task.brief,
       ].join("\n");
+};
 
 const baselineMotionirPackageJson = `${JSON.stringify(
   {
@@ -310,9 +334,16 @@ export class WorkspaceManager extends Context.Service<
             hostPath.length > 0 ? `${binDir}${delimiter}${hostPath}` : binDir;
         }
 
+        const sceneFile = path.join(dir, "scene.ts");
+        if (task.initialScene !== undefined) {
+          yield* fs
+            .writeFileString(sceneFile, task.initialScene)
+            .pipe(mapErr(sceneFile));
+        }
+
         return {
           dir,
-          sceneFile: path.join(dir, "scene.ts"),
+          sceneFile,
           prompt: buildPrompt(task, condition),
           env: { PATH: envPath },
         };

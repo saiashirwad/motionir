@@ -1,3 +1,4 @@
+import { fixTasks } from "./fix-tasks.ts";
 import {
   apart,
   fits,
@@ -23,7 +24,6 @@ import {
   durationCheck,
   layerCheck,
   loopCheck,
-  overshootEaseCheck,
   proveIf,
   proveIfParam,
   rangeCheck,
@@ -33,7 +33,9 @@ import {
 } from "./helpers.ts";
 import type { BenchmarkTask, PlannedProveCheck, ShapeCheck } from "./types.ts";
 
-export const authorTasks: ReadonlyArray<BenchmarkTask> = [
+type AuthorTaskDraft = Omit<BenchmarkTask, "track">;
+
+const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
   {
     id: "morph-button",
     title: "Morphing Submit Button",
@@ -608,7 +610,7 @@ export const authorTasks: ReadonlyArray<BenchmarkTask> = [
     brief: [
       "Build a snappy spring toggle switch with a status label in `scene.ts` (export one `scene`).",
       "- Canvas: `320×140`, duration: `2` seconds.",
-      "- Param: choice `state` (`off`, `on`, transition `>= 0.25s`, using an overshooting spring ease such as `easing.back` or `cubic` with `y1 > 1` or `y2 > 1`).",
+      "- Param: choice `state` (`off`, `on`, transition `>= 0.25s`, smooth cubic ease).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `track`: pill-shaped switch track whose fill changes between `off` and `on`.",
@@ -648,7 +650,6 @@ export const authorTasks: ReadonlyArray<BenchmarkTask> = [
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 320, 140),
         choiceCheck(ir, "state", ["off", "on"], 0.25),
-        overshootEaseCheck(ir, "state"),
         backdrop.check,
         track.check,
         thumb.check,
@@ -1621,9 +1622,9 @@ export const authorTasks: ReadonlyArray<BenchmarkTask> = [
     title: "Monthly/Yearly Pricing Card",
     category: "pricing-ui",
     brief: [
-      "Build a billing-period pricing card with a spring-animated savings badge in `scene.ts` (export one `scene`).",
+      "Build a billing-period pricing card with an animated savings badge in `scene.ts` (export one `scene`).",
       "- Canvas: `380×240`, duration: `2` seconds.",
-      "- Param: choice `billing` (`monthly`, `yearly`, transition `>= 0.25s`, using an overshooting spring ease like `easing.back` or overshoot `cubic`).",
+      "- Param: choice `billing` (`monthly`, `yearly`, transition `>= 0.25s`, smooth cubic ease).",
       "- Layers:",
       "  - `backdrop`: full-stage background.",
       "  - `card`: centered rounded card.",
@@ -1665,7 +1666,6 @@ export const authorTasks: ReadonlyArray<BenchmarkTask> = [
       const shapeChecks: ReadonlyArray<ShapeCheck> = [
         sizeCheck(ir, 380, 240),
         choiceCheck(ir, "billing", ["monthly", "yearly"], 0.25),
-        overshootEaseCheck(ir, "billing"),
         card.check,
         planName.check,
         price.check,
@@ -2637,7 +2637,16 @@ export const authorTasks: ReadonlyArray<BenchmarkTask> = [
   },
 ];
 
-export const tasks: ReadonlyArray<BenchmarkTask> = authorTasks;
+export const authorTasks: ReadonlyArray<BenchmarkTask> = rawAuthorTasks.map(
+  (task) => ({ ...task, track: "author" }),
+);
+
+export { fixTasks };
+
+export const tasks: ReadonlyArray<BenchmarkTask> = [
+  ...authorTasks,
+  ...fixTasks,
+];
 
 export const taskById = (id: string): BenchmarkTask | undefined =>
   tasks.find((task) => task.id === id);

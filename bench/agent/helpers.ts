@@ -83,28 +83,6 @@ export const choiceCheck = (
   };
 };
 
-export const overshootEaseCheck = (ir: SceneIR, id: string): ShapeCheck => {
-  const param = ir.params[id];
-  if (param?.kind !== "choice") {
-    return {
-      label: `Choice "${id}" uses an overshooting cubic spring ease`,
-      pass: false,
-      message: `missing choice param "${id}"`,
-    };
-  }
-  const pass =
-    param.ease.kind === "cubic" &&
-    (param.ease.y1 > 1 ||
-      param.ease.y2 > 1 ||
-      param.ease.y1 < 0 ||
-      param.ease.y2 < 0);
-  return {
-    label: `Choice "${id}" uses an overshooting cubic spring ease`,
-    pass,
-    ...(pass ? {} : { message: `ease is ${JSON.stringify(param.ease)}` }),
-  };
-};
-
 export const rangeCheck = (
   ir: SceneIR,
   id: string,

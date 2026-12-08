@@ -11,7 +11,7 @@ import {
 import { Grader } from "./grade.ts";
 import { renderMarkdownSummary } from "./report.ts";
 import { benchLayer, runBenchmark } from "./run.ts";
-import { taskById, tasks } from "./tasks.ts";
+import { authorTasks, fixTasks, taskById, tasks } from "./tasks.ts";
 import { BenchmarkReportSchema } from "./types.ts";
 import {
   baselineDocsFrom,
@@ -27,9 +27,10 @@ const runWithLayer = <A, E>(
 
 const emptyScene = scene({ size: [1, 1], duration: 0 }, () => ({}));
 
-test("benchmark defines 15 to 20 unique tasks with well-formed hidden graders", () => {
-  expect(tasks.length).toBeGreaterThanOrEqual(15);
-  expect(tasks.length).toBeLessThanOrEqual(20);
+test("benchmark defines 20 authoring tasks and 7 bug-fixing tasks with unique IDs and well-formed hidden graders", () => {
+  expect(authorTasks.length).toBe(20);
+  expect(fixTasks.length).toBe(7);
+  expect(tasks.length).toBe(27);
   const ids = new Set(tasks.map((task) => task.id));
   expect(ids.size).toBe(tasks.length);
   for (const task of tasks) {
@@ -38,6 +39,40 @@ test("benchmark defines 15 to 20 unique tasks with well-formed hidden graders", 
     expect(plan.shapeChecks.length).toBeGreaterThanOrEqual(3);
     expect(plan.proveChecks.length).toBeGreaterThanOrEqual(3);
   }
+});
+
+test("every bug-fixing starter scene loads, passes all shape checks, and fails hidden prove checks", async () => {
+  await runWithLayer(
+    Effect.forEach(fixTasks, (task) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const workspaces = yield* WorkspaceManager;
+          const grader = yield* Grader;
+          const fs = yield* FileSystem.FileSystem;
+
+          expect(task.initialScene).toBeDefined();
+          const ws = yield* workspaces.prepare(task, "baseline");
+          expect(yield* fs.exists(ws.sceneFile)).toBe(true);
+
+          const graded = yield* grader.grade(
+            task,
+            ws.sceneFile,
+            Duration.seconds(5),
+          );
+          expect(graded.sceneLoaded).toBe(true);
+          const shapeFailures = graded.checks.filter(
+            (item) => item.kind === "shape" && item.status !== "pass",
+          );
+          expect(shapeFailures).toEqual([]);
+          const proveFailures = graded.checks.filter(
+            (item) => item.kind === "prove" && item.status === "fail",
+          );
+          expect(proveFailures.length).toBeGreaterThanOrEqual(2);
+          expect(graded.passed).toBe(false);
+        }),
+      ),
+    ),
+  );
 });
 
 test("buildArgv handles default agy command, placeholders, and custom commands", () => {

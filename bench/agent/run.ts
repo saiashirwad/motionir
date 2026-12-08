@@ -84,6 +84,7 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
           return {
             taskId: task.id,
             taskTitle: task.title,
+            track: task.track,
             condition,
             passed: graded.passed,
             sceneLoaded: graded.sceneLoaded,

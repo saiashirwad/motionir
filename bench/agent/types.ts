@@ -6,6 +6,9 @@ import type { Check } from "motionir/prove";
 export const ConditionSchema = Schema.Literals(["baseline", "loop"]);
 export type Condition = typeof ConditionSchema.Type;
 
+export const TrackSchema = Schema.Literals(["author", "fix"]);
+export type Track = typeof TrackSchema.Type;
+
 export const CheckStatusSchema = Schema.Literals(["pass", "fail", "unknown"]);
 export type CheckStatus = typeof CheckStatusSchema.Type;
 
@@ -29,6 +32,7 @@ export type TokenUsage = typeof TokenUsageSchema.Type;
 export const TaskRunResultSchema = Schema.Struct({
   taskId: Schema.String,
   taskTitle: Schema.String,
+  track: TrackSchema,
   condition: ConditionSchema,
   passed: Schema.Boolean,
   sceneLoaded: Schema.Boolean,
@@ -119,7 +123,9 @@ export interface HiddenPlan {
 export interface BenchmarkTask {
   readonly id: string;
   readonly title: string;
+  readonly track: Track;
   readonly category: string;
   readonly brief: string;
+  readonly initialScene?: string;
   readonly grade: (scene: Scene) => HiddenPlan;
 }
