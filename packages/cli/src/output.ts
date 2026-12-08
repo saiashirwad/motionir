@@ -1,5 +1,6 @@
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import type { Trace } from "motionir";
+import { showCause } from "motionir/prove";
 import {
   EmitReportSchema,
   LocationSchema,
@@ -113,6 +114,9 @@ export const describe = (
             ? [`at     ${at(outcome.check.source)}`]
             : []),
           `why    ${outcome.message}`,
+          ...(outcome.status === "unknown"
+            ? outcome.reason.causes.map((cause) => `cause  ${showCause(cause)}`)
+            : []),
           ...Object.entries(sources).map(
             ([id, source]) => `layer  ${id} at ${at(source)}`,
           ),

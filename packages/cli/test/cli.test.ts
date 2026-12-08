@@ -69,6 +69,7 @@ const printed = <S extends Schema.Codec<any, any>>(schema: S) =>
 
 const toasts = "examples/bug-toast-overlap.ts";
 const launch = "test/fixtures/launch.ts";
+const springy = "packages/cli/test/fixtures/springy.ts";
 
 describe("prove", () => {
   effect(
@@ -127,6 +128,41 @@ describe("prove", () => {
           counterexample: { trace: { params: { upload: "uploading" } } },
         },
         sources: { "transfer/label": { file: toasts } },
+      });
+    }),
+  );
+
+  effect(
+    "says which obligation, limit and layers leave a check unknown",
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(run(["prove", springy]));
+      expect(error).toMatchObject({ _tag: "ChecksFailed", unknown: 1 });
+      expect(String((yield* TestConsole.logLines)[0]).split("\n")).toEqual([
+        expect.stringMatching(
+          /^\? 1 dot stays on stage  \(onStage, [\d.]+ ms\)$/,
+        ),
+        "    at     packages/cli/test/fixtures/springy.ts:16:24",
+        "    why    onStage(dot): 8 regions undecided past 2 overlapping transitions; 32 concrete traces held; loosest: dot.offset driven by side",
+        "    cause  dot.offset driven by side",
+        "    layer  dot at packages/cli/test/fixtures/springy.ts:10:5",
+      ]);
+    }),
+  );
+
+  effect(
+    "--json carries the reason of an unknown check",
+    Effect.gen(function* () {
+      yield* Effect.flip(run(["prove", springy, "--json"]));
+      const report = yield* printed(ProveOutput);
+      expect(report).toMatchObject({ ok: false, proved: false });
+      expect(report.outcomes[0]!.outcome).toMatchObject({
+        status: "unknown",
+        reason: {
+          limit: "overlap",
+          obligation: "onStage(dot)",
+          undecided: 8,
+          causes: [{ layer: "dot", property: "offset", param: "side" }],
+        },
       });
     }),
   );

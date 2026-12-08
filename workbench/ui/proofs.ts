@@ -1,5 +1,6 @@
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import { showCause } from "motionir/prove";
 import { playheadAt, type Tick } from "../ticks.ts";
 import { primitives, seconds, span, type ProofItem } from "../proofs.ts";
 import { revealChild } from "../mounts/observe.ts";
@@ -186,11 +187,39 @@ const detailFields = (
     ...field(h, "Kind", h.span.class("value").children(item.kind)),
     ...field(h, "Severity", h.span.class("value").children(item.severity)),
   ];
-  if (item.status === "unknown")
+  if (item.status === "unknown") {
+    const { obligation, limit, regions, undecided, causes } = item.reason;
     return [
       ...field(h, "Status", h.span.class("value").children("Unknown")),
       ...head,
+      ...field(h, "Obligation", h.span.class("value").children(obligation)),
+      ...field(
+        h,
+        "Limit",
+        h.span
+          .class("value")
+          .children(
+            `${limit} after ${regions} regions, ${undecided} undecided`,
+          ),
+      ),
+      ...(causes.length > 0
+        ? field(
+            h,
+            "Causes",
+            ...causes.map((cause) =>
+              cause.layer === undefined
+                ? h.span.class("value").children(showCause(cause))
+                : action(
+                    h,
+                    showCause(cause),
+                    Message.FocusedNode({ node: cause.layer }),
+                    cause.layer,
+                  ),
+            ),
+          )
+        : []),
     ];
+  }
   const found = item.counterexample;
   const settled = Object.entries(found.trace.params);
   const fields: ReadonlyArray<Content>[] = [
