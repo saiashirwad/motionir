@@ -1,21 +1,22 @@
 import {
   time,
   type Binding,
-  type ClipShape,
+  type Bindings,
+  type Color,
   type Ease,
   type Paint,
   type PathSeg,
   type Property,
+  type PropertyMap,
   type SceneIR,
+  type Vec,
 } from "./ir.ts";
 import type { Issue } from "./types.ts";
 
 const has = (table: object, key: string): boolean => Object.hasOwn(table, key);
-const finite = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
 const issue = (path: string, message: string): Issue => ({ path, message });
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const finite = (...values: ReadonlyArray<number>): boolean =>
+  values.every(Number.isFinite);
 
 const properties: ReadonlyArray<Property> = [
   "offset",
@@ -31,145 +32,96 @@ const properties: ReadonlyArray<Property> = [
   "content",
 ];
 
-const vector = (
-  value: unknown,
-  length: number,
-): value is ReadonlyArray<number> =>
-  Array.isArray(value) && value.length === length && value.every(finite);
-
-function stopsMessage(stops: unknown): string | undefined {
-  if (!Array.isArray(stops) || stops.length < 2)
-    return "gradient paint needs at least two stops";
-  let prev = -Infinity;
-  for (const stop of stops) {
-    if (
-      !Array.isArray(stop) ||
-      stop.length !== 2 ||
-      !finite(stop[0]) ||
-      stop[0] < 0 ||
-      stop[0] > 1 ||
-      !vector(stop[1], 4)
-    ) {
-      return "gradient paint stops must be [offset, color] pairs in [0, 1]";
-    }
-    if (stop[0] < prev) return "gradient stops must be sorted by at";
-    prev = stop[0];
-  }
-  return undefined;
+function stopsMessage(
+  stops: Extract<Paint, { stops: unknown }>["stops"],
+): string | undefined {
+  if (stops.length < 2) return "gradient paint needs at least two stops";
+  if (stops.some(([at, color]) => !finite(at, ...color) || at < 0 || at > 1))
+    return "gradient paint stops must be [offset, color] pairs in [0, 1]";
+  return stops.some(([at], i) => i > 0 && at < stops[i - 1]![0])
+    ? "gradient stops must be sorted by at"
+    : undefined;
 }
 
-function paintMessage(value: unknown): string | undefined {
-  if (!isRecord(value)) return "fill must be a paint object";
-  const paint = value as unknown as Paint;
+function paintMessage(paint: Paint): string | undefined {
   switch (paint.kind) {
     case "solid":
-      return vector(paint.color, 4)
+      return finite(...paint.color)
         ? undefined
         : "solid paint color must be four finite numbers";
     case "linear":
-      return !vector(paint.from, 2) || !vector(paint.to, 2)
-        ? "linear paint needs finite from and to vectors"
-        : stopsMessage(paint.stops);
+      return finite(...paint.from, ...paint.to)
+        ? stopsMessage(paint.stops)
+        : "linear paint needs finite from and to vectors";
     case "radial":
-      if (!vector(paint.center, 2))
+      if (!finite(...paint.center))
         return "radial paint needs a finite center vector";
       if (!finite(paint.radius) || paint.radius <= 0)
         return "radial gradient radius must be a positive finite number";
       return stopsMessage(paint.stops);
     case "conic":
-      return !vector(paint.center, 2) || !finite(paint.angle)
-        ? "conic paint needs finite center and angle"
-        : stopsMessage(paint.stops);
-    default:
-      return "unknown paint kind";
+      return finite(...paint.center, paint.angle)
+        ? stopsMessage(paint.stops)
+        : "conic paint needs finite center and angle";
   }
 }
+
+const pair =
+  (name: string) =>
+  (value: Vec): string | undefined =>
+    finite(...value) ? undefined : `${name} must be two finite numbers`;
+
+const scalar =
+  (name: string) =>
+  (value: number): string | undefined =>
+    finite(value) ? undefined : `${name} must be a finite number`;
+
+const valueMessage: {
+  readonly [P in Property]: (value: PropertyMap[P]) => string | undefined;
+} = {
+  offset: pair("offset"),
+  rotate: scalar("rotate"),
+  scale: pair("scale"),
+  opacity: scalar("opacity"),
+  size: (value) =>
+    pair("size")(value) ??
+    (value.some((side) => side < 0)
+      ? "size components must not be negative"
+      : undefined),
+  fill: paintMessage,
+  radius: scalar("radius"),
+  strokeWidth: scalar("strokeWidth"),
+  strokeColor: (value: Color) =>
+    finite(...value) ? undefined : "strokeColor must be four finite numbers",
+  visible: () => undefined,
+  content: () => undefined,
+};
 
 function segmentIssues(
   path: string,
   segments: ReadonlyArray<PathSeg>,
 ): ReadonlyArray<Issue> {
-  if (!Array.isArray(segments))
-    return [issue(path, "segments must be an array")];
-  const out: Issue[] = [];
-  segments.forEach((seg, i) => {
+  return segments.flatMap((seg, i) => {
     const at = `${path}.segments.${i}`;
-    if (!isRecord(seg)) {
-      out.push(issue(at, "segment must be an object"));
-      return;
-    }
     switch (seg.kind) {
       case "move":
       case "line":
-        if (!vector(seg.to, 2))
-          out.push(issue(at, `${seg.kind} segment needs a finite to vector`));
-        break;
+        return finite(...seg.to)
+          ? []
+          : [issue(at, `${seg.kind} segment needs a finite to vector`)];
       case "cubic":
-        if (!vector(seg.c1, 2) || !vector(seg.c2, 2) || !vector(seg.to, 2))
-          out.push(
-            issue(at, "cubic segment needs finite c1, c2 and to vectors"),
-          );
-        break;
+        return finite(...seg.c1, ...seg.c2, ...seg.to)
+          ? []
+          : [issue(at, "cubic segment needs finite c1, c2 and to vectors")];
       case "close":
-        break;
-      default:
-        out.push(issue(at, "unknown path segment kind"));
+        return [];
     }
   });
-  return out;
 }
 
-function clipShapeIssues(path: string, shape: ClipShape): ReadonlyArray<Issue> {
-  if (!isRecord(shape)) return [issue(path, "clip shape must be an object")];
-  switch (shape.kind) {
-    case "rect":
-    case "ellipse":
-      return [];
-    case "path":
-      return segmentIssues(`${path}.shape`, shape.segments);
-    default:
-      return [issue(path, "unknown clip shape kind")];
-  }
-}
-
-function valueMessage(property: Property, value: unknown): string | undefined {
-  switch (property) {
-    case "offset":
-    case "scale":
-      return vector(value, 2)
-        ? undefined
-        : `${property} must be two finite numbers`;
-    case "size":
-      return !vector(value, 2)
-        ? "size must be two finite numbers"
-        : value.some((n) => n < 0)
-          ? "size components must not be negative"
-          : undefined;
-    case "fill":
-      return paintMessage(value);
-    case "strokeColor":
-      return vector(value, 4)
-        ? undefined
-        : "strokeColor must be four finite numbers";
-    case "visible":
-      return typeof value === "boolean"
-        ? undefined
-        : "visible must be a boolean";
-    case "content":
-      return typeof value === "string" ? undefined : "content must be a string";
-    default:
-      return finite(value) ? undefined : `${property} must be a finite number`;
-  }
-}
-
-function easeIssues(
-  path: string,
-  ease: Ease | undefined,
-): ReadonlyArray<Issue> {
-  if (!isRecord(ease)) return [issue(path, "ease must be an object")];
-  if (ease.kind === "linear" || ease.kind === "step") return [];
-  if (ease.kind !== "cubic") return [issue(path, "unknown ease kind")];
-  if (![ease.x1, ease.y1, ease.x2, ease.y2].every(finite))
+function easeIssues(path: string, ease: Ease): ReadonlyArray<Issue> {
+  if (ease.kind !== "cubic") return [];
+  if (!finite(ease.x1, ease.y1, ease.x2, ease.y2))
     return [issue(path, "cubic ease needs four finite numbers")];
   return ease.x1 >= 0 && ease.x1 <= 1 && ease.x2 >= 0 && ease.x2 <= 1
     ? []
@@ -179,40 +131,40 @@ function easeIssues(
 const isDriver = (ir: SceneIR, id: string): boolean =>
   id === time || has(ir.clocks, id) || ir.params[id]?.kind === "range";
 
-function bindingIssues(
+function bindingIssues<P extends Property>(
   ir: SceneIR,
   path: string,
-  property: Property,
-  binding: Binding<unknown>,
+  property: P,
+  binding: Binding<PropertyMap[P]>,
 ): ReadonlyArray<Issue> {
-  if (!isRecord(binding)) return [issue(path, "binding must be an object")];
   switch (binding.kind) {
     case "const": {
-      const message = valueMessage(property, binding.value);
+      const message = valueMessage[property](binding.value);
       return message === undefined ? [] : [issue(path, message)];
     }
     case "keyframes": {
-      const out: Issue[] = [];
-      if (typeof binding.clock !== "string" || !isDriver(ir, binding.clock))
-        out.push(
-          issue(path, `unknown clock or range ${String(binding.clock)}`),
-        );
-      if (!Array.isArray(binding.keyframes) || binding.keyframes.length === 0)
+      const out = isDriver(ir, binding.clock)
+        ? []
+        : [issue(path, `unknown clock or range ${binding.clock}`)];
+      if (binding.keyframes.length === 0)
         return [...out, issue(path, "keyframes must not be empty")];
-      binding.keyframes.forEach((kf, i) => {
-        const at = `${path}.keyframes.${i}`;
-        if (!finite(kf?.at)) out.push(issue(at, "at must be a finite number"));
-        else if (
-          i > 0 &&
-          finite(binding.keyframes[i - 1]?.at) &&
-          kf.at < binding.keyframes[i - 1]!.at
-        )
-          out.push(issue(at, "keyframes must be sorted by at"));
-        const message = valueMessage(property, kf?.value);
-        if (message !== undefined) out.push(issue(at, message));
-        out.push(...easeIssues(at, kf?.ease));
-      });
-      return out;
+      return [
+        ...out,
+        ...binding.keyframes.flatMap((kf, i) => {
+          const at = `${path}.keyframes.${i}`;
+          const before = binding.keyframes[i - 1];
+          const message = valueMessage[property](kf.value);
+          return [
+            ...(!finite(kf.at)
+              ? [issue(at, "at must be a finite number")]
+              : before !== undefined && kf.at < before.at
+                ? [issue(at, "keyframes must be sorted by at")]
+                : []),
+            ...(message === undefined ? [] : [issue(at, message)]),
+            ...easeIssues(at, kf.ease),
+          ];
+        }),
+      ];
     }
     case "match": {
       const param = ir.params[binding.param];
@@ -220,39 +172,35 @@ function bindingIssues(
         return [issue(path, `unknown param ${binding.param}`)];
       if (param.kind !== "choice")
         return [issue(path, `match param ${binding.param} is not a choice`)];
-      const cases = isRecord(binding.cases)
-        ? Object.entries(binding.cases)
-        : [];
-      const out = cases.flatMap(([value, each]) => [
-        ...(param.values.includes(value)
+      return [
+        ...Object.entries(binding.cases).flatMap(([value, each]) => [
+          ...(param.values.includes(value)
+            ? []
+            : [
+                issue(
+                  `${path}.cases.${value}`,
+                  `${value} is not a value of ${binding.param}`,
+                ),
+              ]),
+          ...bindingIssues(ir, `${path}.cases.${value}`, property, each),
+        ]),
+        ...(binding.default === undefined
           ? []
-          : [
-              issue(
-                `${path}.cases.${value}`,
-                `${value} is not a value of ${binding.param}`,
-              ),
-            ]),
-        ...bindingIssues(ir, `${path}.cases.${value}`, property, each),
-      ]);
-      return binding.default === undefined
-        ? out
-        : [
-            ...out,
-            ...bindingIssues(ir, `${path}.default`, property, binding.default),
-          ];
+          : bindingIssues(ir, `${path}.default`, property, binding.default)),
+      ];
     }
-    default:
-      return [issue(path, "unknown binding kind")];
   }
 }
 
 function headerIssues(ir: SceneIR): ReadonlyArray<Issue> {
-  const out: Issue[] = [];
-  if (!vector(ir.size, 2) || ir.size.some((n) => n <= 0))
-    out.push(issue("size", "size must be two positive finite numbers"));
-  if (!finite(ir.duration) || ir.duration < 0)
-    out.push(issue("duration", "duration must be a finite number >= 0"));
-  return out;
+  return [
+    ...(finite(...ir.size) && ir.size.every((side) => side > 0)
+      ? []
+      : [issue("size", "size must be two positive finite numbers")]),
+    ...(finite(ir.duration) && ir.duration >= 0
+      ? []
+      : [issue("duration", "duration must be a finite number >= 0")]),
+  ];
 }
 
 function idIssues(ir: SceneIR): ReadonlyArray<Issue> {
@@ -312,32 +260,31 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
     ([id, layer]): ReadonlyArray<Issue> => {
       const path = `layers.${id}`;
       switch (layer.kind) {
-        case "text": {
-          const out: Issue[] = [
+        case "text":
+          return [
             ...(finite(layer.fontSize) && layer.fontSize > 0
               ? []
               : [issue(path, "fontSize must be a positive finite number")]),
             ...(finite(layer.weight)
               ? []
               : [issue(path, "weight must be a finite number")]),
+            ...Object.entries(layer.metrics ?? {}).flatMap(([text, size]) =>
+              finite(...size) && size.every((side) => side >= 0)
+                ? []
+                : [
+                    issue(
+                      `${path}.metrics.${text}`,
+                      "metric size must be two non-negative finite numbers",
+                    ),
+                  ],
+            ),
           ];
-          if (layer.metrics !== undefined) {
-            for (const [text, size] of Object.entries(layer.metrics)) {
-              if (!vector(size, 2) || size.some((n) => n < 0))
-                out.push(
-                  issue(
-                    `${path}.metrics.${text}`,
-                    "metric size must be two non-negative finite numbers",
-                  ),
-                );
-            }
-          }
-          return out;
-        }
         case "path":
           return segmentIssues(path, layer.segments);
         case "clip":
-          return clipShapeIssues(path, layer.shape);
+          return layer.shape.kind === "path"
+            ? segmentIssues(`${path}.shape`, layer.shape.segments)
+            : [];
         default:
           return [];
       }
@@ -350,7 +297,7 @@ function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
   for (const [id, clock] of Object.entries(ir.clocks)) {
     const path = `clocks.${id}`;
     if (!isDriver(ir, clock.parent))
-      out.push(issue(path, `unknown clock or range ${String(clock.parent)}`));
+      out.push(issue(path, `unknown clock or range ${clock.parent}`));
     if (clock.kind === "span") {
       if (!finite(clock.start))
         out.push(issue(path, "start must be a finite number"));
@@ -380,7 +327,7 @@ function paramIssues(ir: SceneIR): ReadonlyArray<Issue> {
     ([id, param]): ReadonlyArray<Issue> => {
       const path = `params.${id}`;
       if (param.kind === "range") {
-        if (![param.min, param.max, param.initial].every(finite))
+        if (!finite(param.min, param.max, param.initial))
           return [issue(path, "min, max and initial must be finite numbers")];
         return [
           ...(param.min > param.max
@@ -391,38 +338,40 @@ function paramIssues(ir: SceneIR): ReadonlyArray<Issue> {
             : []),
         ];
       }
-      const out: Issue[] = [];
-      if (param.values.length === 0)
-        out.push(issue(path, "values must not be empty"));
-      if (new Set(param.values).size !== param.values.length)
-        out.push(issue(path, "values must be unique"));
-      if (!param.values.includes(param.initial))
-        out.push(
-          issue(path, `initial ${param.initial} is not one of the values`),
-        );
-      if (!finite(param.transition) || param.transition < 0)
-        out.push(issue(path, "transition must be a finite number >= 0"));
-      return [...out, ...easeIssues(path, param.ease)];
+      return [
+        ...(param.values.length === 0
+          ? [issue(path, "values must not be empty")]
+          : []),
+        ...(new Set(param.values).size === param.values.length
+          ? []
+          : [issue(path, "values must be unique")]),
+        ...(param.values.includes(param.initial)
+          ? []
+          : [issue(path, `initial ${param.initial} is not one of the values`)]),
+        ...(finite(param.transition) && param.transition >= 0
+          ? []
+          : [issue(path, "transition must be a finite number >= 0")]),
+        ...easeIssues(path, param.ease),
+      ];
     },
   );
 }
 
 function bindingTableIssues(ir: SceneIR): ReadonlyArray<Issue> {
-  return Object.entries(ir.bindings).flatMap(
-    ([id, bindings]): ReadonlyArray<Issue> => {
-      if (!has(ir.layers, id))
-        return [issue(`bindings.${id}`, "binding for unknown layer")];
-      return Object.entries(bindings).flatMap(([property, binding]) =>
-        properties.includes(property as Property)
-          ? bindingIssues(
-              ir,
-              `bindings.${id}.${property}`,
-              property as Property,
-              binding as Binding<unknown>,
-            )
-          : [issue(`bindings.${id}.${property}`, "unknown property")],
-      );
-    },
+  const own = <P extends Property>(
+    id: string,
+    table: Bindings,
+    property: P,
+  ) => {
+    const binding: Binding<PropertyMap[P]> | undefined = table[property];
+    return binding === undefined
+      ? []
+      : bindingIssues(ir, `bindings.${id}.${property}`, property, binding);
+  };
+  return Object.entries(ir.bindings).flatMap(([id, table]) =>
+    has(ir.layers, id)
+      ? properties.flatMap((property) => own(id, table, property))
+      : [issue(`bindings.${id}`, "binding for unknown layer")],
   );
 }
 
