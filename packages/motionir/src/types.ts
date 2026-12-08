@@ -1,6 +1,7 @@
 import type { Predicate, RuleKind } from "./ast.ts";
 import type {
   Binding,
+  Box,
   Color,
   Ease,
   LayerKind,
@@ -14,6 +15,8 @@ import type {
   Vec,
 } from "./ir.ts";
 
+export type { Box } from "./ir.ts";
+
 export type Matrix = readonly [
   a: number,
   b: number,
@@ -22,11 +25,6 @@ export type Matrix = readonly [
   e: number,
   f: number,
 ];
-
-export interface Box {
-  readonly min: Vec;
-  readonly max: Vec;
-}
 
 export interface LayerRef<K extends LayerKind = LayerKind> {
   readonly ref: "layer";
@@ -143,7 +141,6 @@ export type PathProps = ShapeProps &
 
 export interface TextProps extends TransformProps {
   readonly content: Prop<"content">;
-  readonly size?: Prop<"size">;
   readonly fill?: Prop<"fill">;
   readonly font?: string;
   readonly fontSize?: number;

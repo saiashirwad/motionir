@@ -1,4 +1,4 @@
-import { own } from "./evaluate.ts";
+import { own, textBoxOf } from "./evaluate.ts";
 import type { Property, PropertyMap, SceneIR, Vec } from "./ir.ts";
 import type { Timeline } from "./motion.ts";
 import {
@@ -124,6 +124,8 @@ export function buildFrame(
         return undefined;
       case "path":
         return pathBounds(layer.segments);
+      case "text":
+        return textBoxOf(ir, id, value(id, "content"));
       default:
         return centered(value(id, "size"));
     }

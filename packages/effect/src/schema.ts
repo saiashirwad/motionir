@@ -157,7 +157,10 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
     font: Schema.String,
     fontSize: Schema.Finite,
     weight: Schema.Finite,
-    metrics: Schema.optionalKey(Schema.Record(Schema.String, Vec)),
+    metrics: Schema.Record(
+      Schema.String,
+      Schema.Struct({ min: Vec, max: Vec }),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal("image"), src: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("hole") }),

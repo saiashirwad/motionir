@@ -347,7 +347,7 @@ describe("props", () => {
       font: "system-ui, sans-serif",
       fontSize: 16,
       weight: 400,
-      metrics: { hi: [32, 19.2] },
+      metrics: { hi: { min: [-16, -9.6], max: [16, 9.6] } },
     });
     expect(s.ir.layers.p).toEqual({
       kind: "path",

@@ -9,7 +9,7 @@ import {
   SceneError,
   time,
 } from "motionir";
-import { traceIssues } from "motionir/ir";
+import { traceIssues, validateIR } from "motionir/ir";
 
 const issuesOf = (fn: () => unknown) => {
   try {
@@ -156,5 +156,24 @@ test("traceIssues reports every way a trace can misuse the scene's params", () =
       path: "events.3",
       message: "11 is not a number within [0, 10] for level",
     },
+  ]);
+});
+
+test("text metrics are well-formed boxes for every reachable content", () => {
+  const { ir } = scene({ size: [10, 10] }, (s) => {
+    const mode = s.choice("mode", ["a", "b"]);
+    s.text("t", { content: mode.match({ a: "A", b: "B" }) });
+  });
+  const text = ir.layers.t!;
+  if (text.kind !== "text") throw new Error("t is not a text layer");
+  const metrics = { A: { min: [2, 0], max: [1, 1] } } as const;
+  expect(
+    validateIR({ ...ir, layers: { ...ir.layers, t: { ...text, metrics } } }),
+  ).toEqual([
+    {
+      path: "layers.t.metrics.A",
+      message: "metric box must be finite with min not above max",
+    },
+    { path: "layers.t.metrics", message: 'no metrics for content "B"' },
   ]);
 });

@@ -14,7 +14,6 @@ import type {
 } from "../../packages/motionir/src/ir.ts";
 import {
   mixPaint,
-  textSizeOf,
   transparentPaint,
 } from "../../packages/motionir/src/evaluate.ts";
 import type {
@@ -357,8 +356,8 @@ export function valueOf<P extends Property>(
   if (binding !== undefined) return evalBinding(env, property, binding, t);
   const layer = own(env.ir.layers, id);
   if (property === "size" && layer?.kind === "text") {
-    const content = valueOf(env, id, "content", t);
-    return textSizeOf(layer, content) as unknown as PropertyMap[P];
+    const { min, max } = layer.metrics[valueOf(env, id, "content", t)]!;
+    return [max[0] - min[0], max[1] - min[1]] as unknown as PropertyMap[P];
   }
   return defaults[property];
 }
@@ -481,6 +480,8 @@ export function referenceFrame(
         return undefined;
       case "path":
         return pathBounds(layer.segments);
+      case "text":
+        return layer.metrics[value(id, "content")];
       default:
         return centered(value(id, "size"));
     }

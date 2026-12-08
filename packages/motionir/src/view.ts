@@ -1,8 +1,9 @@
-import { isDiscrete } from "./evaluate.ts";
-import type { Discrete, Property, PropertyMap, SceneIR } from "./ir.ts";
+import { isDiscrete, textBoxOf } from "./evaluate.ts";
+import type { Box, Discrete, Property, PropertyMap, SceneIR } from "./ir.ts";
 import {
   cell as makeCell,
   exact,
+  interval,
   lit,
   symbols,
   type Cell,
@@ -32,6 +33,26 @@ export interface View {
   marks(): ArrayLike<number>;
   empty(cell: Cell): boolean;
   culprits(layer: string, property: Property): ReadonlyArray<string>;
+  textBox(layer: string, cell: Cell): Sides;
+}
+
+export type Sides = readonly [left: Lin, top: Lin, right: Lin, bottom: Lin];
+
+export function sidesOf(
+  boxes: ReadonlyArray<Box>,
+  spread: (lo: number, hi: number, side: number) => Lin,
+): Sides {
+  const side = (i: number, pick: (box: Box) => number): Lin => {
+    const values = boxes.map(pick);
+    const [lo, hi] = [Math.min(...values), Math.max(...values)];
+    return lo === hi ? lit(lo) : spread(lo, hi, i);
+  };
+  return [
+    side(0, (box) => box.min[0]),
+    side(1, (box) => box.min[1]),
+    side(2, (box) => box.max[0]),
+    side(3, (box) => box.max[1]),
+  ];
 }
 
 export function clockLin(timing: Timing, cell: Cell): Lin {
@@ -113,6 +134,14 @@ export function traceView(timeline: Timeline): View {
     marks: () => none,
     empty: () => false,
     culprits: () => nobody,
+    textBox: (layer, cell) =>
+      sidesOf(
+        values(timeline.track(layer, "content"), cell).map((content) =>
+          textBoxOf(timeline.ir, layer, content),
+        ),
+        (lo, hi, side) =>
+          interval(lo, hi, cell.symbol(`time:box:${layer}:${side}`)),
+      ),
   };
   views.set(timeline, made);
   return made;

@@ -1,6 +1,11 @@
 export type Vec = readonly [x: number, y: number];
 export type Color = readonly [r: number, g: number, b: number, a: number];
 
+export interface Box {
+  readonly min: Vec;
+  readonly max: Vec;
+}
+
 export type PaintStop = readonly [at: number, color: Color];
 
 export type Paint =
@@ -120,7 +125,7 @@ export type Layer =
       readonly font: string;
       readonly fontSize: number;
       readonly weight: number;
-      readonly metrics?: Readonly<Record<string, Vec>>;
+      readonly metrics: Readonly<Record<string, Box>>;
     }
   | { readonly kind: "image"; readonly src: string }
   | { readonly kind: "hole" };

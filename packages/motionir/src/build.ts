@@ -1,5 +1,5 @@
 import { caller } from "./caller.ts";
-import { estimateTextSize } from "./evaluate.ts";
+import { estimateTextSize, stringsOf } from "./evaluate.ts";
 import {
   freeze,
   time as timeId,
@@ -18,6 +18,7 @@ import {
   type SceneIR,
   type Vec,
 } from "./ir.ts";
+import { centered } from "./space.ts";
 import {
   SceneError,
   type ChoiceRef,
@@ -602,6 +603,7 @@ function makeScope(
           font: props.font ?? "system-ui, sans-serif",
           fontSize: props.fontSize ?? 16,
           weight: props.weight ?? 400,
+          metrics: {},
         },
         props,
         caller(),
@@ -686,26 +688,6 @@ function makeScope(
   return self;
 }
 
-function collectStrings(
-  binding: Binding<string> | undefined,
-  out: Set<string>,
-): void {
-  if (binding === undefined) return;
-  switch (binding.kind) {
-    case "const":
-      out.add(binding.value);
-      return;
-    case "keyframes":
-      for (const kf of binding.keyframes) out.add(kf.value);
-      return;
-    case "match":
-      for (const each of Object.values(binding.cases))
-        collectStrings(each, out);
-      collectStrings(binding.default, out);
-      return;
-  }
-}
-
 const rootId = "root";
 
 export function scene<R>(
@@ -739,22 +721,18 @@ export function scene<R>(
           },
         ];
       if (layer.kind === "text") {
-        const strings = new Set<string>();
-        collectStrings(
-          state.bindings[id]?.content as Binding<string> | undefined,
-          strings,
+        const style = {
+          font: layer.font,
+          fontSize: layer.fontSize,
+          weight: layer.weight,
+        };
+        const metrics = Object.fromEntries(
+          stringsOf(
+            state.params,
+            state.bindings[id]?.content as Binding<string> | undefined,
+          ).map((text) => [text, centered(measure(text, style))]),
         );
-        if (strings.size > 0) {
-          const style = {
-            font: layer.font,
-            fontSize: layer.fontSize,
-            weight: layer.weight,
-          };
-          const metrics = Object.fromEntries(
-            [...strings].map((text) => [text, measure(text, style)]),
-          );
-          return [id, { ...layer, metrics }];
-        }
+        return [id, { ...layer, metrics }];
       }
       return [id, layer];
     }),

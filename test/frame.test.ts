@@ -23,6 +23,7 @@ import {
   prop,
   says,
 } from "motionir/expr";
+import { validateIR } from "motionir/ir";
 import { at, intervals, track } from "motionir/query";
 
 const lit = <T>(value: T): Binding<T> => ({ kind: "const", value });
@@ -65,7 +66,16 @@ const layers: Readonly<Record<string, Layer>> = {
   g2: { kind: "rect" },
   hid: { kind: "group", children: ["hc"] },
   hc: { kind: "rect" },
-  label: { kind: "text", font: "sans", fontSize: 10, weight: 400 },
+  label: {
+    kind: "text",
+    font: "sans",
+    fontSize: 10,
+    weight: 400,
+    metrics: {
+      hi: { min: [0, -6], max: [11, 6] },
+      bonjour: { min: [-2, -6], max: [40, 7] },
+    },
+  },
   a: { kind: "rect" },
   b: { kind: "rect" },
   c: { kind: "rect" },
@@ -237,15 +247,15 @@ describe("matrices and bounds", () => {
 });
 
 describe("text, paths, clips and gradients", () => {
-  test("size is estimated from the current content", () => {
+  test("size and bounds follow the metrics box of the current content", () => {
     const en = at(ir, 0);
     expect(en.layer("label").content).toBe("hi");
-    expect(en.value("label", "size")[0]).toBeCloseTo(2 * 10 * 0.56, 9);
-    expect(en.value("label", "size")[1]).toBeCloseTo(12.5, 9);
+    expect(en.value("label", "size")).toEqual([11, 12]);
+    near(en.bounds("label"), [100, 4], [111, 16]);
     const fr = at(ir, { params: { lang: "fr" } });
     expect(fr.layer("label").content).toBe("bonjour");
-    expect(fr.value("label", "size")[0]).toBeCloseTo(7 * 10 * 0.56, 9);
-    near(fr.bounds("label"), [100 - 19.6, 10 - 6.25], [100 + 19.6, 10 + 6.25]);
+    expect(fr.value("label", "size")).toEqual([42, 13]);
+    near(fr.bounds("label"), [98, 4], [140, 17]);
   });
 
   test("CJK characters use wide metrics and custom measureText overrides estimates", () => {
@@ -272,7 +282,7 @@ describe("text, paths, clips and gradients", () => {
     expect(at(custom, 0).value(custom.refs.t, "size")).toEqual([30, 30]);
   });
 
-  test("a size binding overrides the estimate", () => {
+  test("a text layer rejects a size binding", () => {
     const sized: SceneIR = {
       ...ir,
       bindings: {
@@ -280,7 +290,12 @@ describe("text, paths, clips and gradients", () => {
         label: { ...ir.bindings.label, size: lit<Vec>([50, 20]) },
       },
     };
-    expect(at(sized, 0).value("label", "size")).toEqual([50, 20]);
+    expect(validateIR(sized)).toEqual([
+      {
+        path: "bindings.label.size",
+        message: "a text layer's size comes from its metrics",
+      },
+    ]);
   });
 
   test("clip layer clips child bounds and hit testing", () => {

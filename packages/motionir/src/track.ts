@@ -8,7 +8,8 @@ import {
   own,
   paintChannelRange,
   rangeDriver,
-  textSizeOf,
+  sizeOf,
+  textBoxOf,
   widthOf,
   type Base,
   type Mix,
@@ -20,7 +21,6 @@ import type {
   Ease,
   Event,
   Keyframe,
-  Layer,
   Paint,
   Property,
   PropertyMap,
@@ -627,16 +627,19 @@ function lineOf<P extends Property>(
 
 function textSize(
   line: Line<string>,
-  layer: Extract<Layer, { readonly kind: "text" }>,
+  ir: SceneIR,
+  id: string,
 ): Line<PropertyMap["size"]> {
   const size = (content: string): PropertyMap["size"] =>
-    textSizeOf(layer, content);
+    sizeOf(textBoxOf(ir, id, content));
   const b: Builder<PropertyMap["size"]> = {
     knots: [...line.knots],
     points: line.points.map(size),
-    shapes: line.shapes.map((s) =>
-      hold(size(s.kind === "hold" ? s.value : "")),
-    ),
+    shapes: line.shapes.map((s) => {
+      if (s.kind !== "hold")
+        throw new Error(`${id} content is not piecewise constant`);
+      return hold(size(s.value));
+    }),
   };
   return simplify(b);
 }
@@ -856,7 +859,7 @@ export function compile<P extends Property>(
         ? constant(defaults.content)
         : lineOf(ctx, "content", content);
     return seal(
-      textSize(line, layer) as Line<PropertyMap[P]>,
+      textSize(line, src.ir, id) as Line<PropertyMap[P]>,
       property,
       ctx.reads,
     );

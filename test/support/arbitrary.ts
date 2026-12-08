@@ -16,6 +16,17 @@ import { validateIR } from "../../packages/motionir/src/validate.ts";
 import * as E from "../../packages/motionir/src/ast.ts";
 import type { Base } from "../../packages/motionir/src/evaluate.ts";
 
+const contents = (
+  binding: Binding<string> | undefined,
+): ReadonlyArray<string> =>
+  binding === undefined
+    ? [""]
+    : binding.kind === "const"
+      ? [binding.value]
+      : binding.kind === "keyframes"
+        ? binding.keyframes.map((key) => key.value)
+        : [...Object.values(binding.cases), binding.default].flatMap(contents);
+
 export interface Random {
   next(): number;
   between(lo: number, hi: number): number;
@@ -258,6 +269,7 @@ export function arbitrary(seed: number): Arbitrary {
                 font: "sans",
                 fontSize: r.int(8, 24),
                 weight: 400,
+                metrics: {},
               }
             : {
                 kind: "path",
@@ -298,8 +310,7 @@ export function arbitrary(seed: number): Arbitrary {
       )
         continue;
       if (property === "content" && layer.kind !== "text") continue;
-      if (property === "size" && layer.kind === "text" && r.chance(0.7))
-        continue;
+      if (property === "size" && layer.kind === "text") continue;
       if (layer.kind === "clip" && property === "size") {
         own[property] = {
           kind: "const",
@@ -314,6 +325,26 @@ export function arbitrary(seed: number): Arbitrary {
       }
     }
     bindings[id] = own;
+    if (layer.kind === "text")
+      layers[id] = {
+        ...layer,
+        metrics: Object.fromEntries(
+          contents(own.content as Binding<string> | undefined).map((text) => {
+            const left = round(r.between(-60, 10));
+            const top = round(r.between(-20, 0));
+            return [
+              text,
+              {
+                min: [left, top],
+                max: [
+                  left + round(r.between(0, 80)),
+                  top + round(r.between(4, 30)),
+                ],
+              },
+            ];
+          }),
+        ),
+      };
   }
   const ir: SceneIR = {
     size: [400, 300],

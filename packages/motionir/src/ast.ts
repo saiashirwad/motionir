@@ -787,8 +787,7 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
     }
     up(id, ["offset", "rotate", "scale"], shift);
     if (layer.kind === "path") return;
-    if (layer.kind === "text" && own(ir.bindings, id)?.size === undefined)
-      read(id, "content", shift);
+    if (layer.kind === "text") read(id, "content", shift);
     else read(id, "size", shift);
   };
   const numeric = (n: Num, shift: number): void => {

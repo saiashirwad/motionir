@@ -1,3 +1,4 @@
+import { stringsOf } from "./evaluate.ts";
 import {
   properties,
   time,
@@ -256,16 +257,33 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
             ...(finite(layer.weight)
               ? []
               : [issue(path, "weight must be a finite number")]),
-            ...Object.entries(layer.metrics ?? {}).flatMap(([text, size]) =>
-              finite(...size) && size.every((side) => side >= 0)
+            ...Object.entries(layer.metrics).flatMap(([text, { min, max }]) =>
+              finite(...min, ...max) && min[0] <= max[0] && min[1] <= max[1]
                 ? []
                 : [
                     issue(
                       `${path}.metrics.${text}`,
-                      "metric size must be two non-negative finite numbers",
+                      "metric box must be finite with min not above max",
                     ),
                   ],
             ),
+            ...new Set(stringsOf(ir.params, ir.bindings[id]?.content))
+              .values()
+              .filter((text) => !has(layer.metrics, text))
+              .map((text) =>
+                issue(
+                  `${path}.metrics`,
+                  `no metrics for content ${JSON.stringify(text)}`,
+                ),
+              ),
+            ...(ir.bindings[id]?.size === undefined
+              ? []
+              : [
+                  issue(
+                    `bindings.${id}.size`,
+                    "a text layer's size comes from its metrics",
+                  ),
+                ]),
           ];
         case "path":
           return segmentIssues(path, layer.segments);

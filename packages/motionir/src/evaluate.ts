@@ -1,8 +1,9 @@
 import type {
+  Binding,
+  Box,
   Color,
   Ease,
   Event,
-  Layer,
   Paint,
   PaintStop,
   Property,
@@ -194,16 +195,40 @@ export function estimateTextSize(content: string, fontSize: number): Vec {
   return [units * fontSize, fontSize * 1.25];
 }
 
-export function textSizeOf(
-  layer: Extract<Layer, { readonly kind: "text" }>,
-  content: string,
-): Vec {
-  const baked =
-    layer.metrics !== undefined && Object.hasOwn(layer.metrics, content)
-      ? layer.metrics[content]
-      : undefined;
-  return baked ?? estimateTextSize(content, layer.fontSize);
+export function stringsOf(
+  params: SceneIR["params"],
+  binding: Binding<string> | undefined,
+): ReadonlyArray<string> {
+  if (binding === undefined) return [defaults.content];
+  switch (binding.kind) {
+    case "const":
+      return [binding.value];
+    case "keyframes":
+      return binding.keyframes.map((key) => key.value);
+    case "match": {
+      const param = own(params, binding.param);
+      return param?.kind !== "choice"
+        ? []
+        : param.values.flatMap((value) =>
+            stringsOf(params, own(binding.cases, value) ?? binding.default),
+          );
+    }
+  }
 }
+
+export function textBoxOf(ir: SceneIR, id: string, content: string): Box {
+  const layer = own(ir.layers, id);
+  if (layer?.kind !== "text") throw new Error(`${id} is not a text layer`);
+  const box = own(layer.metrics, content);
+  if (box === undefined)
+    throw new Error(`${id} has no metrics for ${JSON.stringify(content)}`);
+  return box;
+}
+
+export const sizeOf = ({ min, max }: Box): Vec => [
+  max[0] - min[0],
+  max[1] - min[1],
+];
 
 export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   offset: lerpVec,

@@ -181,7 +181,14 @@ export function signalsOf(view: View, cell: Cell): Signals {
   const corners = (id: string): ReadonlyArray<readonly [Lin, Lin]> => {
     const layer = layerOf(id);
     if (layer.kind === "path") return boxCorners(pathBounds(layer.segments));
-    return sizeCorners(id);
+    if (layer.kind !== "text") return sizeCorners(id);
+    const [left, top, right, bottom] = view.textBox(id, cell);
+    return [
+      [left, top],
+      [right, top],
+      [right, bottom],
+      [left, bottom],
+    ];
   };
   const arc = (
     id: string,

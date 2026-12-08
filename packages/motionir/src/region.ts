@@ -7,7 +7,8 @@ import {
   mix,
   own,
   rangeDriver,
-  textSizeOf,
+  sizeOf,
+  textBoxOf,
   widthOf,
   type Mix,
 } from "./evaluate.ts";
@@ -35,8 +36,8 @@ import {
   type Source,
   type Track,
 } from "./track.ts";
-import type { Cause, Piece } from "./types.ts";
-import { clockLin, values, type Possible, type View } from "./view.ts";
+import type { Box, Cause, Piece } from "./types.ts";
+import { clockLin, sidesOf, values, type Possible, type View } from "./view.ts";
 
 interface Span {
   readonly lo: number;
@@ -942,11 +943,7 @@ export function regionView(motion: Motion, region: Region): View {
   const derived = (layer: string, property: Property): boolean => {
     const found = own(ir.layers, layer);
     if (found === undefined) throw new Error(`unknown layer ${layer}`);
-    return (
-      property === "size" &&
-      found.kind === "text" &&
-      bindingOf(layer, "size") === undefined
-    );
+    return property === "size" && found.kind === "text";
   };
 
   const culprits = (
@@ -993,33 +990,41 @@ export function regionView(motion: Motion, region: Region): View {
       return [...into] as ReadonlyArray<string>;
     });
 
+  const textBoxes = (cell: Cell, layer: string): ReadonlyArray<Box> =>
+    contentOf(cell, layer).map((content) => textBoxOf(ir, layer, content));
+
+  const spread = (
+    cell: Cell,
+    lo: number,
+    hi: number,
+    layer: string,
+    tag: string,
+  ): Lin => {
+    const blamed = culprits(layer, "content");
+    const keys =
+      blamed.length === 0
+        ? [`time:${tag}`]
+        : blamed.map((id) => `param:${id}|${tag}`);
+    const w = (hi - lo) / 2 / keys.length;
+    return keys.reduce<Lin>((acc, key) => L.attach(acc, cell.symbol(key), w), {
+      c: (lo + hi) / 2,
+      k: 0,
+      e: [],
+      r: 0,
+      lo,
+      hi,
+    });
+  };
+
   const textSize = (cell: Cell, layer: string): ReadonlyArray<Lin> => {
-    const found = own(ir.layers, layer);
-    const sizes =
-      found?.kind === "text"
-        ? contentOf(cell, layer).map((content) => textSizeOf(found, content))
-        : [[0, 0] as const];
-    const axis = (i: 0 | 1): Lin => {
-      const vals = sizes.map((s) => s[i]);
+    const sizes = textBoxes(cell, layer).map(sizeOf);
+    return [0, 1].map((i) => {
+      const vals = sizes.map((size) => size[i]!);
       const [lo, hi] = [Math.min(...vals), Math.max(...vals)];
-      if (lo === hi) return L.lit(lo);
-      const blamed = culprits(layer, "content");
-      const keys =
-        blamed.length === 0
-          ? [`time:size:${layer}:${i}`]
-          : blamed.map((id) => `param:${id}|size:${layer}:${i}`);
-      const w = (hi - lo) / 2 / keys.length;
-      const c = (lo + hi) / 2;
-      return keys.reduce((acc, key) => L.attach(acc, cell.symbol(key), w), {
-        c,
-        k: 0,
-        e: [],
-        r: 0,
-        lo,
-        hi,
-      } as Lin);
-    };
-    return [axis(0), axis(1)];
+      return lo === hi
+        ? L.lit(lo)
+        : spread(cell, lo, hi, layer, `size:${layer}:${i}`);
+    });
   };
 
   const over = <P extends Property>(
@@ -1122,6 +1127,10 @@ export function regionView(motion: Motion, region: Region): View {
     marks: () => thresholds,
     empty: (cell) => minTimeAt(cell.shift) > cell.to,
     culprits,
+    textBox: (layer, cell) =>
+      sidesOf(textBoxes(cell, layer), (lo, hi, side) =>
+        spread(cell, lo, hi, layer, `box:${layer}:${side}`),
+      ),
   };
   return view;
 }

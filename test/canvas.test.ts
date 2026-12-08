@@ -61,7 +61,16 @@ const layers: Readonly<Record<string, Layer>> = {
   },
   box: { kind: "rect" },
   ghost: { kind: "rect" },
-  label: { kind: "text", font: "serif", fontSize: 20, weight: 700 },
+  label: {
+    kind: "text",
+    font: "serif",
+    fontSize: 20,
+    weight: 700,
+    metrics: {
+      hello: { min: [-28, -12.5], max: [28, 12.5] },
+      salut: { min: [-28, -12.5], max: [28, 12.5] },
+    },
+  },
   ring: { kind: "ellipse" },
   shape: {
     kind: "path",
