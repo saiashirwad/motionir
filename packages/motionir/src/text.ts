@@ -1,5 +1,5 @@
 import type { Face } from "./font.ts";
-import type { Anchor, Box } from "./ir.ts";
+import type { Anchor, Box, SceneIR } from "./ir.ts";
 
 function advanceOf(face: Face, codePoint: number): number | undefined {
   let [low, high] = [0, face.advances.length - 1];
@@ -95,4 +95,27 @@ export function boxOf(
     min: [origin + left, baseline - up],
     max: [origin + Math.max(right, pen), baseline + down],
   };
+}
+
+export function facesOf(
+  ir: SceneIR,
+  faces: ReadonlyArray<Face>,
+): ReadonlyArray<Face> {
+  const drawn = new Set<Face>();
+  for (const layer of Object.values(ir.layers)) {
+    if (layer.kind !== "text") continue;
+    const families = layer.font.split(", ");
+    const stack = stackOf(
+      faces.filter((face) => families.includes(face.family)),
+      layer.weight,
+    ).toSorted(
+      (a, b) => families.indexOf(a.family) - families.indexOf(b.family),
+    );
+    for (const text of Object.keys(layer.metrics))
+      for (const char of text) {
+        const glyph = glyphOf(stack, char.codePointAt(0)!);
+        if (glyph !== undefined) drawn.add(glyph.face);
+      }
+  }
+  return [...drawn];
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { scene, SceneError, type Anchor, type SceneOptions } from "motionir";
-import { inter, notoSansJP } from "motionir/fonts";
+import { facesOf, inter, notoSansJP } from "motionir/fonts";
 import { at } from "motionir/query";
 
 const boxOf = (
@@ -62,4 +62,18 @@ test("content with no glyph in the stack fails the build", () => {
       { path: "layers.t", message: 'Inter has no glyph for "分"' },
     ]),
   );
+});
+
+test("a scene draws with the faces its glyphs fall back to", () => {
+  const fonts = [...inter, ...notoSansJP];
+  const { ir } = scene({ size: [10, 10], fonts }, (s) => {
+    s.text("latin", { content: "Pro plan", weight: 600 });
+    s.text("mixed", { content: "¥1,800 / 月", weight: 600 });
+  });
+  expect(
+    facesOf(ir, fonts).map(({ family, weight }) => [family, weight]),
+  ).toEqual([
+    ["Inter", 600],
+    ["Noto Sans JP", 700],
+  ]);
 });
