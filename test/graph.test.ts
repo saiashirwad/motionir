@@ -95,11 +95,12 @@ const packageSrc = packages.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const packageTests = packages.flatMap((pkg) => sources(join(pkg.dir, "test")));
 const examples = sources(join(root, "examples"));
 const scripts = sources(join(root, "scripts"));
+const workbench = sources(join(root, "workbench"));
 const rootTests = sources(join(root, "test"));
 const allTests = [...rootTests, ...packageTests];
 
 test("runtime imports in packages, examples and scripts have no cycles", () => {
-  const files = [...packageSrc, ...examples, ...scripts];
+  const files = [...packageSrc, ...examples, ...workbench, ...scripts];
   const edges = new Map(files.map((path) => [path, importsOf(path)]));
   const cycles: string[] = [];
   const visit = (path: string, trail: ReadonlyArray<string>) => {
@@ -205,7 +206,12 @@ test("examples, scripts and sibling packages import motionir only through packag
   const siblings = packages
     .filter((pkg) => pkg.name !== "motionir")
     .flatMap((pkg) => sources(join(pkg.dir, "src")));
-  const offenders = [...examples, ...scripts, ...siblings].flatMap((path) =>
+  const offenders = [
+    ...examples,
+    ...workbench,
+    ...scripts,
+    ...siblings,
+  ].flatMap((path) =>
     specifiersOf(path, true)
       .filter((s) => /^(\.\.\/)+(packages\/[^/]+\/)?src(\/|$)/.test(s))
       .map((s) => `${rel(path)}: ${s}`),
@@ -236,7 +242,13 @@ test("test support helpers may reach into packages/motionir/src directly", () =>
 });
 
 test("source files contain no comments", () => {
-  const files = [...packageSrc, ...examples, ...scripts, ...allTests];
+  const files = [
+    ...packageSrc,
+    ...examples,
+    ...workbench,
+    ...scripts,
+    ...allTests,
+  ];
   const offenders = files.flatMap((path) =>
     read(path)
       .split("\n")

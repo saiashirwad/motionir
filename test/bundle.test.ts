@@ -31,7 +31,11 @@ const coreEntries = [
 ] as const;
 
 describe("entrypoints bundle for the browser", () => {
-  for (const entry of [...coreEntries, "packages/motionir/src/schema.ts"]) {
+  for (const entry of [
+    ...coreEntries,
+    "packages/motionir/src/schema.ts",
+    "workbench/main.ts",
+  ]) {
     test(entry, async () => {
       expect((await bundle(entry)).length).toBeGreaterThan(0);
     });

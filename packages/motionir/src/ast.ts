@@ -291,12 +291,23 @@ const predProto = {
   },
 };
 
-const mkNum = <T extends NumData>(data: T): Num =>
+export const mkNum = <T extends NumData>(data: T): Num =>
   Object.assign(Object.create(numProto), data);
-const mkBool = <T extends BoolData>(data: T): Bool =>
+export const mkBool = <T extends BoolData>(data: T): Bool =>
   Object.assign(Object.create(predProto), data);
-const mkRule = <T extends RuleData>(data: T): Rule =>
+export const mkRule = <T extends RuleData>(data: T): Rule =>
   Object.assign(Object.create(predProto), data);
+
+const withProto = (value: unknown, proto: object): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  Object.getPrototypeOf(value) === proto;
+
+export const isNum = (value: unknown): value is Num =>
+  withProto(value, numProto);
+
+export const isPredicate = (value: unknown): value is Predicate =>
+  withProto(value, predProto);
 
 export const num = (x: NumLike): Num =>
   typeof x === "number" ? mkNum({ kind: "lit", value: x }) : x;

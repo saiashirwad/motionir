@@ -1,0 +1,55 @@
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Event, Params, Property, Trace } from "../trace.ts";
+import { ProofFilter, Tab } from "../proofs.ts";
+
+export const Control = Schema.Literals(["button", "field"]);
+export type Control = typeof Control.Type;
+
+export const ValueTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("property"),
+    node: Schema.String,
+    property: Property,
+  }),
+  Schema.Struct({ kind: Schema.Literal("clock"), clock: Schema.String }),
+]);
+export type ValueTarget = typeof ValueTarget.Type;
+
+export const Message = UiSchema.TaggedEnum({
+  Ticked: { time: Schema.Finite },
+  Moved: {
+    time: Schema.Finite,
+    playing: Schema.Boolean,
+    params: Params,
+    events: Schema.Array(Event),
+  },
+  PressedToggle: {},
+  PressedRestart: {},
+  Scrubbed: { time: Schema.Finite },
+  DraggedResize: { height: Schema.Finite },
+  ReleasedResize: {},
+  ResizedMain: { width: Schema.Finite, height: Schema.Finite },
+  SelectedTab: { tab: Tab },
+  ToggledFilter: { filter: ProofFilter },
+  Stepped: { by: Schema.Literals(["previous", "next"]) },
+  SelectedProof: { index: Schema.NullOr(Schema.Finite) },
+  HoveredProof: { index: Schema.NullOr(Schema.Finite) },
+  PointedNode: { node: Schema.NullOr(Schema.String) },
+  PickedChoice: { input: Schema.String, value: Schema.String },
+  QueriedChoice: { input: Schema.String, query: Schema.String },
+  SetRange: { input: Schema.String, value: Schema.Finite },
+  SelectOpened: { input: Schema.String },
+  SelectClosed: {},
+  FocusedValue: { target: ValueTarget },
+  ClosedValue: {},
+  PressedCopyPath: {},
+  FocusedControl: { control: Control },
+  BlurredControl: {},
+  FocusedNode: { node: Schema.String },
+  ExpandedNodes: {},
+  Replayed: { trace: Trace },
+  PressedCopy: {},
+  CopyExpired: {},
+});
+export type Message = typeof Message.Type;

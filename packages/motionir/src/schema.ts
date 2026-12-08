@@ -1,7 +1,31 @@
-import { Result, Schema, SchemaIssue } from "effect";
+import { Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import {
+  channels,
+  isBool,
+  isNum,
+  isPredicate,
+  mkBool,
+  mkNum,
+  mkRule,
+  type Bool,
+  type BoolData,
+  type Channel,
+  type Num,
+  type NumData,
+  type Predicate,
+  type Rule,
+  type RuleData,
+} from "./ast.ts";
 import { freeze } from "./build.ts";
-import type { Binding, SceneIR } from "./ir.ts";
-import { SceneError, type Issue } from "./types.ts";
+import type { Binding, Continuous, Event, SceneIR } from "./ir.ts";
+import {
+  SceneError,
+  type Check,
+  type Counterexample,
+  type Interval,
+  type Issue,
+  type Outcome,
+} from "./types.ts";
 import { validateIR } from "./validate.ts";
 
 export type { Issue };
@@ -172,6 +196,280 @@ export const SceneIRSchema = Schema.Struct({
   clocks: Schema.Record(Schema.String, Clock),
   params: Schema.Record(Schema.String, Param),
 });
+
+type Plain<T> = T extends Num
+  ? PlainOf<NumData>
+  : T extends Rule
+    ? PlainOf<RuleData>
+    : T extends Bool
+      ? PlainOf<BoolData>
+      : T extends ReadonlyArray<infer U>
+        ? ReadonlyArray<Plain<U>>
+        : T;
+
+type PlainOf<D> = D extends unknown
+  ? { readonly [K in keyof D]: Plain<D[K]> }
+  : never;
+
+export type NumJson = PlainOf<NumData>;
+export type PredicateJson = PlainOf<BoolData | RuleData>;
+
+const withOps = <D, T extends D, E>(
+  data: Schema.Codec<D, E>,
+  is: (value: unknown) => value is T,
+  make: (data: D) => T,
+): Schema.Codec<T, E> =>
+  data.pipe(
+    Schema.decodeTo(
+      Schema.declare(is),
+      SchemaTransformation.transform({
+        decode: make,
+        encode: (value): D => value,
+      }),
+    ),
+  );
+
+const Layers = Schema.Array(Schema.String);
+
+const NumSchemaData: Schema.Codec<NumData, NumJson> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("lit"), value: Schema.Finite }),
+  Schema.Struct({ kind: Schema.Literal("time") }),
+  Schema.Struct({
+    kind: Schema.Literal("prop"),
+    layer: Schema.String,
+    channel: Schema.Literals(Object.keys(channels) as ReadonlyArray<Channel>),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("edge"),
+    layer: Schema.String,
+    side: Schema.Literals(["left", "top", "right", "bottom"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("world"),
+    layer: Schema.String,
+    field: Schema.Literals(["opacity", "scaleX", "scaleY"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("chars"), layer: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("clock"), id: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literals(["add", "sub", "mul", "min", "max"]),
+    a: Schema.suspend(() => NumSchema),
+    b: Schema.suspend(() => NumSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["neg", "abs", "sq"]),
+    a: Schema.suspend(() => NumSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("pick"),
+    if: Schema.suspend(() => BoolSchema),
+    then: Schema.suspend(() => NumSchema),
+    else: Schema.suspend(() => NumSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("delay"),
+    by: Schema.Finite,
+    of: Schema.suspend(() => NumSchema),
+  }),
+]);
+
+const BoolSchemaData: Schema.Codec<BoolData, PlainOf<BoolData>> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("const"), value: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("ge"),
+    a: Schema.suspend(() => NumSchema),
+    b: Schema.suspend(() => NumSchema),
+    slack: Schema.Finite,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["shown", "has"]),
+    layer: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("is"),
+    param: Schema.String,
+    values: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("content"),
+    layer: Schema.String,
+    values: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("contrast"),
+    text: Schema.String,
+    background: Schema.optionalKey(Schema.String),
+    min: Schema.Finite,
+    slack: Schema.Finite,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["and", "or"]),
+    of: Schema.Array(Schema.suspend(() => BoolSchema)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("not"),
+    of: Schema.suspend(() => BoolSchema),
+  }),
+]);
+
+const continuous: ReadonlyArray<Continuous> = [
+  ...new Set(Object.values(channels).map(([property]) => property)),
+];
+
+const RuleSchemaData: Schema.Codec<RuleData, PlainOf<RuleData>> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("apart"), layers: Layers }),
+  Schema.Struct({
+    kind: Schema.Literal("inside"),
+    layer: Schema.String,
+    container: Schema.String,
+  }),
+  Schema.Struct({ kind: Schema.Literal("onStage"), layer: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("within"),
+    layer: Schema.String,
+    property: Schema.Literals(continuous),
+    min: Schema.Array(Schema.Finite),
+    max: Schema.Array(Schema.Finite),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("legible"),
+    layers: Schema.optionalKey(Layers),
+    background: Schema.optionalKey(Schema.String),
+    minContrast: Schema.Finite,
+  }),
+  Schema.Struct({ kind: Schema.Literal("readableSize"), min: Schema.Finite }),
+  Schema.Struct({
+    kind: Schema.Literal("speedLimit"),
+    layer: Schema.String,
+    max: Schema.Finite,
+    over: Schema.Finite,
+  }),
+  Schema.Struct({
+    kind: Schema.Literals(["ruleAnd", "ruleOr"]),
+    of: Schema.Array(Schema.suspend(() => PredicateSchema)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ruleNot"),
+    of: Schema.suspend(() => PredicateSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ruleImplies"),
+    when: Schema.suspend(() => PredicateSchema),
+    then: Schema.suspend(() => PredicateSchema),
+  }),
+]);
+
+export const NumSchema: Schema.Codec<Num, NumJson> = withOps(
+  NumSchemaData,
+  isNum,
+  mkNum,
+);
+
+const BoolSchema: Schema.Codec<Bool, PlainOf<BoolData>> = withOps(
+  BoolSchemaData,
+  (value): value is Bool => isPredicate(value) && isBool(value),
+  mkBool,
+);
+
+const RuleSchema: Schema.Codec<Rule, PlainOf<RuleData>> = withOps(
+  RuleSchemaData,
+  (value): value is Rule => isPredicate(value) && !isBool(value),
+  mkRule,
+);
+
+export const PredicateSchema: Schema.Codec<Predicate, PredicateJson> =
+  Schema.Union([BoolSchema, RuleSchema]);
+
+const Severity = Schema.Literals(["error", "warning"]);
+
+const CheckStruct = Schema.Struct({
+  label: Schema.String,
+  severity: Severity,
+  holds: PredicateSchema,
+});
+
+export const CheckSchema: Schema.Codec<Check, typeof CheckStruct.Encoded> =
+  CheckStruct;
+
+export const EventSchema: Schema.Codec<Event> = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("choose"),
+    at: Schema.Finite,
+    param: Schema.String,
+    value: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set"),
+    at: Schema.Finite,
+    param: Schema.String,
+    value: Schema.Finite,
+  }),
+]);
+
+export const ParamsSchema = Schema.Record(
+  Schema.String,
+  Schema.Union([Schema.String, Schema.Finite]),
+);
+
+export const TraceSchema = Schema.Struct({
+  time: Schema.Finite,
+  params: ParamsSchema,
+  events: Schema.Array(EventSchema),
+});
+
+export const IntervalSchema: Schema.Codec<Interval> = Schema.Struct({
+  from: Schema.Finite,
+  to: Schema.Finite,
+});
+
+export const CounterexampleSchema: Schema.Codec<Counterexample> = Schema.Struct(
+  {
+    trace: TraceSchema,
+    during: Schema.Array(IntervalSchema),
+    precision: Schema.Finite,
+  },
+);
+
+const head = {
+  label: Schema.String,
+  kind: Schema.Literals([
+    "apart",
+    "inside",
+    "onStage",
+    "within",
+    "legible",
+    "readableSize",
+    "speedLimit",
+    "predicate",
+  ]),
+  severity: Severity,
+  layers: Layers,
+  check: CheckSchema,
+};
+
+const OutcomeUnion = Schema.Union([
+  Schema.Struct({
+    ...head,
+    status: Schema.Literal("pass"),
+    scope: Schema.Literals(["all", "bounded"]),
+    overlap: Schema.optionalKey(Schema.Finite),
+  }),
+  Schema.Struct({
+    ...head,
+    status: Schema.Literal("fail"),
+    message: Schema.String,
+    data: Schema.optionalKey(Schema.Unknown),
+    counterexample: Schema.optionalKey(CounterexampleSchema),
+  }),
+  Schema.Struct({
+    ...head,
+    status: Schema.Literal("unknown"),
+    message: Schema.String,
+  }),
+]);
+
+export const OutcomeSchema: Schema.Codec<Outcome, typeof OutcomeUnion.Encoded> =
+  OutcomeUnion;
 
 const pathOf = (
   path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>,

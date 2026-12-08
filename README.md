@@ -97,5 +97,7 @@ A scene's `ir` is plain JSON tables: `size`, `duration`, `root`, `layers`, `bind
 ## Commands
 
 - `bun run check`: typecheck and run all workspace tests
+- `bun run workbench`: open any example in the workbench at http://localhost:4321 (`/solar`)
+- `bun run emit examples/solar.ts`: write SVG, Lottie and a preview page to `out/solar/`
 
 See [VISION.md](VISION.md), [OPEN.md](OPEN.md) and [PROVENANCE.md](PROVENANCE.md).
