@@ -17,6 +17,8 @@ import {
   encodeReportJson,
   renderMarkdownSummary,
   summarizeByCondition,
+  summarizeByTask,
+  summarizeByTrack,
 } from "./report.ts";
 import { taskById, tasks } from "./tasks.ts";
 import {
@@ -25,6 +27,7 @@ import {
   type BenchmarkTask,
   type Condition,
   type TaskRunResult,
+  type Track,
 } from "./types.ts";
 import { WorkspaceManager } from "./workspace.ts";
 
@@ -32,6 +35,7 @@ export interface RunOptions {
   readonly agentCommand: string;
   readonly selectedTasks: ReadonlyArray<BenchmarkTask>;
   readonly conditions: ReadonlyArray<Condition>;
+  readonly repeats: number;
   readonly outDir: string;
   readonly budgetSeconds: number;
   readonly timeoutSeconds: number;
@@ -42,22 +46,40 @@ export interface RunOptions {
 export const runBenchmark = Effect.fn("runBenchmark")(function* (
   options: RunOptions,
 ) {
+  if (options.repeats < 1) {
+    return yield* new BenchmarkError({
+      message: `repeats must be at least 1, got ${options.repeats}`,
+    });
+  }
   const workspaces = yield* WorkspaceManager;
   const agent = yield* AgentRunner;
   const grader = yield* Grader;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const jobs = options.selectedTasks.flatMap((task) =>
-    options.conditions.map((condition) => ({ task, condition })),
-  );
+  const jobs: Array<{
+    readonly task: BenchmarkTask;
+    readonly condition: Condition;
+    readonly repeat: number;
+  }> = [];
+  for (let repeat = 1; repeat <= options.repeats; repeat++) {
+    for (const task of options.selectedTasks) {
+      for (const condition of options.conditions) {
+        jobs.push({ task, condition, repeat });
+      }
+    }
+  }
 
   const results: ReadonlyArray<TaskRunResult> = yield* Effect.forEach(
     jobs,
-    ({ task, condition }) =>
+    ({ task, condition, repeat }) =>
       Effect.scoped(
         Effect.gen(function* () {
-          yield* Console.log(`[${condition}] running ${task.id}...`);
+          const tag =
+            options.repeats > 1
+              ? `${condition} r${repeat}/${options.repeats}`
+              : condition;
+          yield* Console.log(`[${tag}] running ${task.id}...`);
           const prepared = yield* workspaces.prepare(task, condition, {
             keep: options.keepWorkspaces,
           });
@@ -79,13 +101,14 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
               ? "FAIL"
               : "ERR";
           yield* Console.log(
-            `[${condition}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}) in ${(run.durationMs / 1000).toFixed(1)}s`,
+            `[${tag}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}) in ${(run.durationMs / 1000).toFixed(1)}s`,
           );
           return {
             taskId: task.id,
             taskTitle: task.title,
             track: task.track,
             condition,
+            repeat,
             passed: graded.passed,
             sceneLoaded: graded.sceneLoaded,
             ...(graded.loadError === undefined
@@ -112,8 +135,11 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
     generatedAt: new Date(nowMillis).toISOString(),
     agentCommand: options.agentCommand,
     budgetSeconds: options.budgetSeconds,
+    repeats: options.repeats,
     conditions: options.conditions,
     summaries: summarizeByCondition(options.conditions, results),
+    trackSummaries: summarizeByTrack(options.conditions, results),
+    taskStats: summarizeByTask(options.conditions, results),
     results,
   };
 
@@ -148,8 +174,13 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
 
 const resolveTasks = Effect.fn("resolveTasks")(function* (
   requested: ReadonlyArray<string>,
+  tracks: ReadonlyArray<Track>,
 ) {
-  if (requested.length === 0) return tasks;
+  const pool =
+    tracks.length > 0
+      ? tasks.filter((task) => tracks.includes(task.track))
+      : tasks;
+  if (requested.length === 0) return pool;
   const ids = requested.flatMap((entry) =>
     entry
       .split(",")
@@ -183,12 +214,23 @@ export const command = Command.make(
       ),
       Flag.atLeast(0),
     ),
+    track: Flag.Literals("track", ["author", "fix"]).pipe(
+      Flag.withDescription(
+        "Filter tasks by track (author or fix, repeatable); defaults to both",
+      ),
+      Flag.atLeast(0),
+    ),
     condition: Flag.Literals("condition", ["baseline", "loop"]).pipe(
       Flag.withAlias("c"),
       Flag.withDescription(
         "Condition to run (repeatable); defaults to baseline and loop",
       ),
       Flag.atLeast(0),
+    ),
+    repeats: Flag.Int("repeats").pipe(
+      Flag.withAlias("r"),
+      Flag.withDescription("Number of repeat runs per task and condition"),
+      Flag.withDefault(1),
     ),
     out: Flag.Path("out").pipe(
       Flag.withAlias("o"),
@@ -213,13 +255,14 @@ export const command = Command.make(
     ),
   },
   Effect.fn(function* (input) {
-    const selectedTasks = yield* resolveTasks(input.task);
+    const selectedTasks = yield* resolveTasks(input.task, input.track);
     const conditions: ReadonlyArray<Condition> =
       input.condition.length > 0 ? input.condition : ["baseline", "loop"];
     yield* runBenchmark({
       agentCommand: input.agent,
       selectedTasks,
       conditions,
+      repeats: input.repeats,
       outDir: input.out,
       budgetSeconds: input.budget,
       timeoutSeconds: input.timeout,
@@ -229,7 +272,7 @@ export const command = Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    "Benchmark a headless coding agent authoring motionir scenes with and without the verification loop.",
+    "Benchmark a headless coding agent authoring and fixing motionir scenes with and without the verification loop.",
   ),
 );
 

@@ -29,11 +29,20 @@ export const TokenUsageSchema = Schema.Struct({
 });
 export type TokenUsage = typeof TokenUsageSchema.Type;
 
+export const SpreadStatsSchema = Schema.Struct({
+  mean: Schema.Finite,
+  min: Schema.Finite,
+  max: Schema.Finite,
+  std: Schema.Finite,
+});
+export type SpreadStats = typeof SpreadStatsSchema.Type;
+
 export const TaskRunResultSchema = Schema.Struct({
   taskId: Schema.String,
   taskTitle: Schema.String,
   track: TrackSchema,
   condition: ConditionSchema,
+  repeat: Schema.Int,
   passed: Schema.Boolean,
   sceneLoaded: Schema.Boolean,
   loadError: Schema.optionalKey(Schema.String),
@@ -53,20 +62,56 @@ export type TaskRunResult = typeof TaskRunResultSchema.Type;
 export const ConditionSummarySchema = Schema.Struct({
   condition: ConditionSchema,
   tasksTotal: Schema.Int,
-  tasksPassed: Schema.Int,
+  runsTotal: Schema.Int,
+  runsPassed: Schema.Int,
+  passRate: Schema.Finite,
   checksPassed: Schema.Int,
   checksTotal: Schema.Int,
+  checkPassRate: Schema.Finite,
   totalDurationMs: Schema.Finite,
+  durationMs: SpreadStatsSchema,
   totalTokens: Schema.optionalKey(Schema.Int),
+  tokens: Schema.optionalKey(SpreadStatsSchema),
+  outputTokens: Schema.optionalKey(SpreadStatsSchema),
 });
 export type ConditionSummary = typeof ConditionSummarySchema.Type;
+
+export const TrackSummarySchema = Schema.Struct({
+  track: TrackSchema,
+  condition: ConditionSchema,
+  runsTotal: Schema.Int,
+  runsPassed: Schema.Int,
+  passRate: Schema.Finite,
+  checksPassed: Schema.Int,
+  checksTotal: Schema.Int,
+  durationMs: SpreadStatsSchema,
+  tokens: Schema.optionalKey(SpreadStatsSchema),
+});
+export type TrackSummary = typeof TrackSummarySchema.Type;
+
+export const TaskConditionStatsSchema = Schema.Struct({
+  taskId: Schema.String,
+  track: TrackSchema,
+  condition: ConditionSchema,
+  runsTotal: Schema.Int,
+  runsPassed: Schema.Int,
+  passRate: Schema.Finite,
+  checksTotalPerRun: Schema.Int,
+  checksPassed: SpreadStatsSchema,
+  durationMs: SpreadStatsSchema,
+  tokens: Schema.optionalKey(SpreadStatsSchema),
+});
+export type TaskConditionStats = typeof TaskConditionStatsSchema.Type;
 
 export const BenchmarkReportSchema = Schema.Struct({
   generatedAt: Schema.String,
   agentCommand: Schema.String,
   budgetSeconds: Schema.Finite,
+  repeats: Schema.Int,
   conditions: Schema.Array(ConditionSchema),
   summaries: Schema.Array(ConditionSummarySchema),
+  trackSummaries: Schema.Array(TrackSummarySchema),
+  taskStats: Schema.Array(TaskConditionStatsSchema),
   results: Schema.Array(TaskRunResultSchema),
 });
 export type BenchmarkReport = typeof BenchmarkReportSchema.Type;

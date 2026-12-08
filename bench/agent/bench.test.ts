@@ -9,7 +9,7 @@ import {
   splitCommand,
 } from "./agent.ts";
 import { Grader } from "./grade.ts";
-import { renderMarkdownSummary } from "./report.ts";
+import { renderMarkdownSummary, spreadOf } from "./report.ts";
 import { benchLayer, runBenchmark } from "./run.ts";
 import { authorTasks, fixTasks, taskById, tasks } from "./tasks.ts";
 import { BenchmarkReportSchema } from "./types.ts";
@@ -376,7 +376,14 @@ test("grader deterministically passes valid scenes, catches hidden bugs, and han
   );
 });
 
-test("runBenchmark executes baseline and loop end-to-end with a mock agent and writes JSON + markdown", async () => {
+test("runBenchmark executes repeats end-to-end with mean, spread, and per-task pass rates", async () => {
+  expect(spreadOf([10, 20, 30])).toEqual({
+    mean: 20,
+    min: 10,
+    max: 30,
+    std: Math.sqrt(200 / 3),
+  });
+
   const task = taskById("stacked-toasts")!;
 
   await runWithLayer(
@@ -387,15 +394,20 @@ test("runBenchmark executes baseline and loop end-to-end with a mock agent and w
         const tmpOut = yield* fs.makeTempDirectoryScoped({
           prefix: "motionir-bench-out-",
         });
+        const counterFile = path.join(tmpOut, "counter.txt");
+        yield* fs.writeFileString(counterFile, "0");
         const mockAgent = path.join(tmpOut, "mock-agent.ts");
         yield* fs.writeFileString(
           mockAgent,
           [
-            `import { existsSync, writeFileSync } from "node:fs";`,
+            `import { existsSync, readFileSync, writeFileSync } from "node:fs";`,
             `const isLoop = existsSync("skills/motionir/SKILL.md");`,
-            `const code = isLoop ? ${JSON.stringify(validStackedToasts)} : ${JSON.stringify(collidingStackedToasts)};`,
+            `const n = Number(readFileSync(${JSON.stringify(counterFile)}, "utf8")) + 1;`,
+            `writeFileSync(${JSON.stringify(counterFile)}, String(n));`,
+            `const passBaseline = n === 1;`,
+            `const code = isLoop || passBaseline ? ${JSON.stringify(validStackedToasts)} : ${JSON.stringify(collidingStackedToasts)};`,
             `writeFileSync("scene.ts", code);`,
-            `console.log(JSON.stringify({ num_turns: isLoop ? 3 : 1, usage: { input_tokens: 500, output_tokens: 200, total_tokens: 700 } }));`,
+            `console.log(JSON.stringify({ num_turns: isLoop ? 3 : 1, usage: { input_tokens: 500 + n * 10, output_tokens: 200, total_tokens: 700 + n * 10 } }));`,
           ].join("\n"),
         );
 
@@ -403,6 +415,7 @@ test("runBenchmark executes baseline and loop end-to-end with a mock agent and w
           agentCommand: `bun ${mockAgent}`,
           selectedTasks: [task],
           conditions: ["baseline", "loop"],
+          repeats: 3,
           outDir: tmpOut,
           budgetSeconds: 5,
           timeoutSeconds: 30,
@@ -410,13 +423,29 @@ test("runBenchmark executes baseline and loop end-to-end with a mock agent and w
           keepWorkspaces: false,
         });
 
-        expect(report.results.length).toBe(2);
-        const base = report.results.find((r) => r.condition === "baseline")!;
-        const loop = report.results.find((r) => r.condition === "loop")!;
-        expect(base.passed).toBe(false);
-        expect(loop.passed).toBe(true);
-        expect(loop.usage?.totalTokens).toBe(700);
-        expect(loop.numTurns).toBe(3);
+        expect(report.repeats).toBe(3);
+        expect(report.results.length).toBe(6);
+        const baseSummary = report.summaries.find(
+          (s) => s.condition === "baseline",
+        )!;
+        const loopSummary = report.summaries.find(
+          (s) => s.condition === "loop",
+        )!;
+        expect(baseSummary.runsPassed).toBe(1);
+        expect(baseSummary.runsTotal).toBe(3);
+        expect(loopSummary.runsPassed).toBe(3);
+        expect(loopSummary.runsTotal).toBe(3);
+        expect(baseSummary.tokens?.max).toBeGreaterThan(
+          baseSummary.tokens?.min ?? 0,
+        );
+
+        const baseTaskStat = report.taskStats.find(
+          (s) => s.taskId === "stacked-toasts" && s.condition === "baseline",
+        )!;
+        expect(baseTaskStat.runsPassed).toBe(1);
+        expect(baseTaskStat.runsTotal).toBe(3);
+        expect(baseTaskStat.checksPassed.min).toBe(14);
+        expect(baseTaskStat.checksPassed.max).toBe(16);
 
         const rawJson = yield* fs.readFileString(
           path.join(tmpOut, "results.json"),
@@ -424,12 +453,16 @@ test("runBenchmark executes baseline and loop end-to-end with a mock agent and w
         const decoded = Schema.decodeUnknownSync(
           Schema.fromJsonString(BenchmarkReportSchema),
         )(rawJson);
-        expect(decoded.summaries.length).toBe(2);
+        expect(decoded.repeats).toBe(3);
+        expect(decoded.trackSummaries.length).toBe(2);
+        expect(decoded.taskStats.length).toBe(2);
 
         const md = yield* fs.readFileString(path.join(tmpOut, "summary.md"));
         expect(md).toBe(renderMarkdownSummary(report));
-        expect(md).toContain("| baseline | 0/1 |");
-        expect(md).toContain("| loop | 1/1 |");
+        expect(md).toContain("- Repeats: 3");
+        expect(md).toContain("| baseline | 1/3 (33%) |");
+        expect(md).toContain("| loop | 3/3 (100%) |");
+        expect(md).toContain("## By Track");
         expect(md).toContain("`stacked-toasts`");
       }),
     ),
