@@ -452,6 +452,7 @@ const head = {
   severity: Severity,
   layers: Layers,
   check: CheckSchema,
+  ms: Schema.Finite,
 };
 
 const OutcomeUnion = Schema.Union([

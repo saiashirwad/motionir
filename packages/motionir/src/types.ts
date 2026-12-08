@@ -349,6 +349,7 @@ export interface Head {
   readonly severity: Severity;
   readonly layers: ReadonlyArray<string>;
   readonly check: Check;
+  readonly ms: number;
 }
 
 export type Outcome = Head &

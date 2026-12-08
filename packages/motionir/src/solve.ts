@@ -47,6 +47,7 @@ export interface Solved {
 
 interface SolveOptions {
   readonly budget?: number;
+  readonly expired?: () => boolean;
 }
 
 const yes: Verdict = { wt: true, st: true, wf: false, sf: false };
@@ -993,6 +994,7 @@ export function solve(
   options: SolveOptions = {},
 ): Solved {
   const budget = options.budget ?? budgetDefault;
+  const spent = () => cells >= budget || options.expired?.() === true;
   const { clocks, params } = footprint(view.ir, holds);
   const spannable = clocks.length === 0 && params.length === 0;
   const leaves: Leaf[] = [];
@@ -1008,7 +1010,7 @@ export function solve(
     ambiguous: new Set(),
   });
   const coarse = (a: number, b: number): boolean => {
-    if (!spannable || !(b > a) || cells >= budget) return false;
+    if (!spannable || !(b > a) || spent()) return false;
     cells++;
     const cell = view.cell(a, b);
     if (view.empty(cell)) return true;
@@ -1077,7 +1079,7 @@ export function solve(
     ];
     while (stack.length > 0) {
       const pane = stack.pop()!;
-      if (cells >= budget) {
+      if (spent()) {
         complete = false;
         leaves.push({ ...pane, status: "unknown" });
         continue;

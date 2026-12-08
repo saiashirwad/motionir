@@ -84,6 +84,11 @@ const frameAt = (motion: Motion, trace: Trace, end: number): FrameBase =>
     )
     .frame(trace.time);
 
+interface Budget {
+  readonly ms: number;
+  readonly expired: () => boolean;
+}
+
 const candidates = 8;
 const regionCap = 2e4;
 const overlap = 2;
@@ -114,6 +119,7 @@ function concrete(
   obligation: Obligation,
   trace: Trace,
   end: number,
+  expired: () => boolean,
 ): Found | undefined {
   const { holds } = obligation;
   const base = { params: trace.params, events: trace.events };
@@ -123,6 +129,7 @@ function concrete(
   );
   const solved = solve(traceView(timeline), holds, 0, timeline.until, {
     budget: replayBudget,
+    expired,
   });
   const times = [trace.time, ...witnesses(solved.fails)];
   for (const time of times) {
@@ -182,7 +189,7 @@ function complexity(region: Region): number {
   return count;
 }
 
-function discharge(ir: SceneIR, obligation: Obligation): Found {
+function discharge(ir: SceneIR, obligation: Obligation, budget: Budget): Found {
   const { holds } = obligation;
   const params = reads(ir, holds).params;
   const end = horizonOf(ir, params);
@@ -203,10 +210,17 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
   let spent = 0;
   let replayed = 0;
   const attempt = (trace: Trace): Found | undefined =>
-    replayed++ < replays ? concrete(ir, obligation, trace, end) : undefined;
+    replayed++ < replays
+      ? concrete(ir, obligation, trace, end, budget.expired)
+      : undefined;
   let bounded = false;
   for (let item = next(); item !== undefined; item = next()) {
     const { region, spans } = item;
+    if (budget.expired())
+      return {
+        status: "unknown",
+        message: `undecided within the ${budget.ms} ms budget, after ${regions} regions`,
+      };
     if (++regions > regionCap)
       return {
         status: "unknown",
@@ -219,6 +233,7 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
     for (const span of spans) {
       const solved = solve(view, holds, span.from, span.to, {
         budget: regionBudget,
+        expired: budget.expired,
       });
       spent += solved.cells;
       fails.push(...solved.fails);
@@ -273,11 +288,12 @@ function discharge(ir: SceneIR, obligation: Obligation): Found {
 function proved(
   ir: SceneIR,
   predicate: Predicate,
+  budget: Budget,
 ): readonly [Body, ReadonlyArray<string>?] {
   let unknown: string | undefined;
   let bounded = false;
   for (const obligation of lower(ir, predicate)) {
-    const found = discharge(ir, obligation);
+    const found = discharge(ir, obligation, budget);
     if (found.status === "fail") {
       const { explanation, trace, solved } = found;
       const body: Body = {
@@ -303,27 +319,43 @@ function proved(
   ];
 }
 
-function run(ir: SceneIR, item: Check): Outcome {
+function run(ir: SceneIR, item: Check, budgetMs: number): Outcome {
   const { label, severity, holds } = item;
-  const head: Head = {
+  const started = performance.now();
+  const elapsed = () => performance.now() - started;
+  const head = (): Head => ({
     label,
     kind: kindOf(holds),
     severity,
     layers: layersIn(holds),
     check: item,
-  };
+    ms: Math.round(elapsed() * 100) / 100,
+  });
   try {
-    const [body, layers = head.layers] = proved(ir, holds);
-    return { ...head, layers, ...body };
+    const [body, layers] = proved(ir, holds, {
+      ms: budgetMs,
+      expired: () => elapsed() >= budgetMs,
+    });
+    const done = head();
+    return { ...done, layers: layers ?? done.layers, ...body };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { ...head, status: "fail", message };
+    return { ...head(), status: "fail", message };
   }
 }
 
-export function prove(scene: SceneLike, checks: ReadonlyArray<Check>): Report {
+export interface ProveOptions {
+  readonly budgetMs?: number;
+}
+
+export function prove(
+  scene: SceneLike,
+  checks: ReadonlyArray<Check>,
+  options: ProveOptions = {},
+): Report {
   const ir = irOf(scene);
-  const outcomes = checks.map((item) => run(ir, item));
+  const budgetMs = options.budgetMs ?? Infinity;
+  const outcomes = checks.map((item) => run(ir, item, budgetMs));
   const ok = !outcomes.some(
     (o) => o.severity === "error" && o.status !== "pass",
   );

@@ -752,4 +752,22 @@ describe("performance", () => {
     expect(report.ok).toBe(true);
     expect(elapsed).toBeLessThan(2000);
   });
+
+  test("every outcome carries its time and where its check was declared", () => {
+    for (const outcome of prove(big, bigChecks).outcomes) {
+      expect(outcome.ms).toBeGreaterThanOrEqual(0);
+      expect(outcome.check.source?.file).toEndWith("test/prove.test.ts");
+      expect(outcome.check.source?.line).toBeGreaterThan(0);
+    }
+  });
+
+  test("a spent budget leaves checks unknown instead of running on", () => {
+    const report = prove(big, bigChecks, { budgetMs: 0 });
+    expect(report.ok).toBe(false);
+    for (const outcome of report.outcomes) {
+      expect(outcome.status).toBe("unknown");
+      if (outcome.status === "unknown")
+        expect(outcome.message).toContain("0 ms budget");
+    }
+  });
 });
