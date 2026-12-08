@@ -8,7 +8,7 @@ export const WorkbenchRoute = Route.union(
   },
   Route.redirect("/", () => ({
     _tag: "Example",
-    params: { name: "launch" },
+    params: { name: "now-playing" },
     search: {},
   })),
 );

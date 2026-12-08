@@ -302,7 +302,7 @@ test("routes parse examples, redirect the index and catch the rest", () => {
     Option.some(WorkbenchRoute.Example({ params: { name: "solar" } })),
   );
   expect(WorkbenchRoute.parse("/")).toEqual(
-    Option.some(WorkbenchRoute.Example({ params: { name: "launch" } })),
+    Option.some(WorkbenchRoute.Example({ params: { name: "now-playing" } })),
   );
   expect(
     Option.map(WorkbenchRoute.parse("/a/b"), (route) => route._tag),
