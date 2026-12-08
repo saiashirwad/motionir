@@ -1,6 +1,7 @@
 import {
   add,
   and,
+  apart,
   bool,
   bottom,
   centerX,
@@ -22,6 +23,7 @@ import {
   prop,
   right,
   scaleY,
+  show,
   shown,
   sq,
   sub,
@@ -41,6 +43,7 @@ import {
   type Rgb,
 } from "./evaluate.ts";
 import type { Continuous, SceneIR, Vec } from "./ir.ts";
+import { numAt } from "./solve.ts";
 import { covers } from "./space.ts";
 import { layersOf, leavesOf, lineage } from "./tree.ts";
 import type { Box, FrameBase } from "./types.ts";
@@ -52,6 +55,7 @@ export interface Explanation {
 }
 
 export interface Obligation {
+  readonly name: string;
   readonly holds: Bool;
   readonly layers: ReadonlyArray<string>;
   explain(frame: FrameBase, atOffset: (dt: number) => FrameBase): Explanation;
@@ -198,6 +202,19 @@ const contained = (
     le(bottom(layer), add(around.bottom, tolerance), tolerance / 2),
   );
 
+const consequent = (holds: Bool): Bool =>
+  holds.kind === "or" && holds.of.length === 2 && holds.of[0]!.kind === "not"
+    ? consequent(holds.of[1]!)
+    : holds;
+
+function falsehood(name: string, holds: Bool, f: FrameBase): string {
+  const decisive = consequent(holds);
+  const compared = decisive.kind === "not" ? decisive.of : decisive;
+  if (compared.kind !== "ge") return `${name} is false`;
+  const [a, b] = [numAt(f, compared.a), numAt(f, compared.b)].map(round);
+  return `${name} is false: ${a} ${compared === decisive ? "<" : ">="} ${b}`;
+}
+
 const combine = (items: ReadonlyArray<Bool>): Bool =>
   items.length === 0
     ? bool(true)
@@ -223,12 +240,14 @@ export function toBool(ir: SceneIR, pred: Predicate): Bool {
 
 export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
   if (isBool(pred)) {
+    const name = show(pred);
     const layers = mentioned(pred);
     return [
       {
+        name,
         holds: pred,
         layers,
-        explain: () => ({ message: "condition is false", layers }),
+        explain: (f) => ({ message: falsehood(name, pred, f), layers }),
       },
     ];
   }
@@ -236,6 +255,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
     case "apart":
       return pred.layers.flatMap((a, i) =>
         pred.layers.slice(i + 1).map((b) => ({
+          name: show(apart(a, b)),
           holds: not(overlaps(a, b)),
           layers: [a, b],
           explain: (f: FrameBase) => ({
@@ -255,6 +275,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       };
       return [
         {
+          name: show(pred),
           holds: implies(
             and(shown(layer), has(layer), has(container)),
             contained(layer, around),
@@ -276,6 +297,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       const [w, h] = ir.size;
       return [
         {
+          name: show(pred),
           holds: implies(
             and(shown(layer), has(layer)),
             contained(layer, {
@@ -315,6 +337,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
         : `[${JSON.stringify(pred.min)}, ${JSON.stringify(pred.max)}]`;
       return [
         {
+          name: show(pred),
           holds: implies(shown(layer), and(...bounds)),
           layers: [layer],
           explain: (f) => {
@@ -339,6 +362,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
     }
     case "legible":
       return (pred.layers ?? textsOf(ir)).map((text) => ({
+        name: `${show(pred)} on ${text}`,
         holds: implies(
           shown(text),
           contrast(
@@ -359,6 +383,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
         const layer = own(ir.layers, text);
         const fontSize = layer?.kind === "text" ? layer.fontSize : 0;
         return {
+          name: `${show(pred)} on ${text}`,
           holds: implies(
             shown(text),
             ge(mul(fontSize, scaleY(text)), pred.min - tolerance),
@@ -383,6 +408,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       const reach = pred.max * span;
       return [
         {
+          name: show(pred),
           holds: implies(
             and(shown(layer), has(layer), before),
             le(add(sq(dx), sq(dy)), sq(reach)),
@@ -416,6 +442,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       const when = toBool(ir, pred.when);
       const condLayers = mentioned(when);
       return lower(ir, pred.then).map((obligation) => ({
+        name: `${show(pred.when)} implies ${obligation.name}`,
         holds: implies(when, obligation.holds),
         layers: [...new Set([...condLayers, ...obligation.layers])],
         explain: obligation.explain,
@@ -423,13 +450,15 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
     }
     case "ruleOr":
     case "ruleNot": {
+      const name = show(pred);
       const holds = toBool(ir, pred);
       const layers = mentioned(holds);
       return [
         {
+          name,
           holds,
           layers,
-          explain: () => ({ message: "condition is false", layers }),
+          explain: (f) => ({ message: falsehood(name, holds, f), layers }),
         },
       ];
     }

@@ -301,3 +301,58 @@ describe("lowered checks agree with the reference oracle", () => {
     ]);
   });
 });
+
+describe("show", () => {
+  const { show, width, gap, centerX, is, shown, not, or, and, now, clock } =
+    expr;
+
+  test("prints expressions the way they are written, with shorthands", () => {
+    expect(
+      [
+        width("label").le(width("button").sub(32)),
+        gap("tag", "panel").ge(8),
+        centerX("a").sub(centerX("b")).abs().lt(2),
+        now.mul(2).add(1).mul(clock("c")),
+        is("mode", "a").implies(inside("n", "box")),
+        or(is("mode", "a"), not(shown("n"))),
+        and(shown("a"), or(shown("b"), shown("c"))),
+        within("bar", "size", [
+          [0, 0],
+          [100, 10],
+        ]),
+        speedLimit("dot", { max: 300 }),
+      ].map(show),
+    ).toEqual([
+      "width(button) - 32 >= width(label)",
+      "gap(tag, panel) >= 8",
+      "abs(centerX(a) - centerX(b)) < 2",
+      "(now * 2 + 1) * clock(c)",
+      'is(mode, "a") implies inside(n, box)',
+      'is(mode, "a") or not(shown(n))',
+      "shown(a) and (shown(b) or shown(c))",
+      "within(bar, size, [[0, 0], [100, 10]])",
+      "speedLimit(dot, 300)",
+    ]);
+  });
+
+  test("names each obligation after the rule it comes from", () => {
+    const names = (pred: Predicate) =>
+      lower(checkout.ir, pred).map((obligation) => obligation.name);
+    const [first, second, third] = Object.keys(checkout.ir.layers).filter(
+      (id) => checkout.ir.layers[id]!.kind === "rect",
+    );
+    expect(names(apart(first!, second!, third!))).toEqual([
+      `apart(${first}, ${second})`,
+      `apart(${first}, ${third})`,
+      `apart(${second}, ${third})`,
+    ]);
+    expect(names(is("screen", "paying").implies(onStage(first!)))).toEqual([
+      `is(screen, "paying") implies onStage(${first})`,
+    ]);
+    expect(
+      names(readableSize()).every((name) =>
+        name.startsWith("readableSize(12) on "),
+      ),
+    ).toBe(true);
+  });
+});

@@ -553,6 +553,145 @@ export function speedLimit(
   });
 }
 
+const call = (name: string, ...args: ReadonlyArray<string | number>): string =>
+  `${name}(${args.join(", ")})`;
+
+const edgesIn = (n: Num): ReadonlyArray<string> =>
+  n.kind === "edge"
+    ? [n.layer]
+    : n.kind === "add" ||
+        n.kind === "sub" ||
+        n.kind === "mul" ||
+        n.kind === "max"
+      ? [...edgesIn(n.a), ...edgesIn(n.b)]
+      : [];
+
+function shorthand(n: Num): string | undefined {
+  const ids = [...new Set(edgesIn(n))];
+  const same = (m: Num) => JSON.stringify(m) === JSON.stringify(n);
+  if (ids.length === 2 && same(gap(ids[1]!, ids[0]!)))
+    return call("gap", ids[1]!, ids[0]!);
+  if (ids.length !== 1) return undefined;
+  const id = ids[0]!;
+  const found = Object.entries({ width, height, centerX, centerY }).find(
+    ([, make]) => same(make(id)),
+  );
+  return found && call(found[0], id);
+}
+
+const rank = (n: Num): number =>
+  n.kind === "add" || n.kind === "sub" ? 1 : n.kind === "mul" ? 2 : 3;
+
+const span = (values: ReadonlyArray<number>): string =>
+  values.length === 1 ? `${values[0]}` : `[${values.join(", ")}]`;
+
+export function show(expr: Num | Predicate): string {
+  const operand = (n: Num, at: number) =>
+    rank(n) < at && shorthand(n) === undefined ? `(${show(n)})` : show(n);
+  const clause = (p: Predicate) =>
+    ["and", "or", "ruleAnd", "ruleOr", "ruleImplies"].includes(p.kind)
+      ? `(${show(p)})`
+      : show(p);
+  switch (expr.kind) {
+    case "lit":
+      return `${expr.value}`;
+    case "time":
+      return "now";
+    case "prop":
+      return call("prop", expr.layer, expr.channel);
+    case "edge":
+      return call(expr.side, expr.layer);
+    case "world":
+      return call(expr.field, expr.layer);
+    case "chars":
+      return call("chars", expr.layer);
+    case "clock":
+      return call("clock", expr.id);
+    case "add":
+    case "sub":
+    case "mul":
+      return (
+        shorthand(expr) ??
+        `${operand(expr.a, rank(expr))} ${{ add: "+", sub: "-", mul: "*" }[expr.kind]} ${operand(expr.b, expr.kind === "sub" ? 2 : rank(expr))}`
+      );
+    case "min":
+    case "max":
+      return shorthand(expr) ?? call(expr.kind, show(expr.a), show(expr.b));
+    case "neg":
+      return `-${operand(expr.a, 3)}`;
+    case "abs":
+    case "sq":
+      return call(expr.kind, show(expr.a));
+    case "pick":
+      return call("pick", show(expr.if), show(expr.then), show(expr.else));
+    case "delay":
+      return call("delay", expr.by, show(expr.of));
+    case "const":
+      return `${expr.value}`;
+    case "ge":
+      return `${show(expr.a)} >= ${show(expr.b)}`;
+    case "shown":
+    case "has":
+      return call(expr.kind, expr.layer);
+    case "is":
+      return call(
+        "is",
+        expr.param,
+        ...expr.values.map((v) => JSON.stringify(v)),
+      );
+    case "content":
+      return call(
+        "says",
+        expr.layer,
+        ...expr.values.map((v) => JSON.stringify(v)),
+      );
+    case "contrast":
+      return call(
+        "contrast",
+        expr.text,
+        ...(expr.background === undefined ? [] : [expr.background]),
+        expr.min,
+      );
+    case "and":
+    case "ruleAnd":
+      return expr.of.map(clause).join(" and ");
+    case "or":
+    case "ruleOr": {
+      const [when, then] = expr.of;
+      return expr.of.length === 2 && when!.kind === "not"
+        ? `${clause(when!.of)} implies ${clause(then!)}`
+        : expr.of.map(clause).join(" or ");
+    }
+    case "not":
+      return expr.of.kind === "ge"
+        ? `${show(expr.of.a)} < ${show(expr.of.b)}`
+        : call("not", show(expr.of));
+    case "ruleNot":
+      return call("not", show(expr.of));
+    case "ruleImplies":
+      return `${clause(expr.when)} implies ${clause(expr.then)}`;
+    case "apart":
+      return call("apart", ...expr.layers);
+    case "inside":
+      return call("inside", expr.layer, expr.container);
+    case "onStage":
+      return call("onStage", expr.layer);
+    case "within":
+      return call(
+        "within",
+        expr.layer,
+        expr.property,
+        `[${span(expr.min)}, ${span(expr.max)}]`,
+      );
+    case "legible":
+      return call("legible", ...(expr.layers ?? []));
+    case "readableSize":
+      return call("readableSize", expr.min);
+    case "speedLimit":
+      return call("speedLimit", expr.layer, expr.max);
+  }
+}
+
 export interface Read {
   readonly layer: string;
   readonly property: Property;

@@ -526,9 +526,17 @@ describe("predicates and composed rules", () => {
     const { mode, n } = toggled.refs;
     passes(toggled, or(is(mode, "a"), shown(n)));
     const found = failure(toggled, or(is(mode, "a"), not(shown(n))));
-    expect(found.message).toBe("condition is false");
+    expect(found.message).toBe('is(mode, "a") or not(shown(n)) is false');
     expect(found.layers).toEqual(["n"]);
     expect(found.counterexample.trace.params).toEqual({ mode: "b" });
+  });
+
+  test("a failing comparison says what it compared", () => {
+    const found = failure(
+      toggled,
+      width(toggled.refs.n).le(width("box").sub(55)),
+    );
+    expect(found.message).toBe("width(box) - 55 >= width(n) is false: 5 < 10");
   });
 
   test("rules compose with implies and keep rich failure messages", () => {
