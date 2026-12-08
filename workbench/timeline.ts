@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import type {
   Binding,
   Color,
@@ -9,6 +10,7 @@ import type {
   Trace,
 } from "motionir";
 import { at, track, type Curve, type Frame } from "motionir/query";
+import { ColorSchema, PaintSchema } from "motionir/schema";
 
 interface Piece<T> {
   readonly from: number;
@@ -133,13 +135,8 @@ const hexOf = (color: Color) =>
         .padStart(2, "0"),
     )
     .join("")}`;
-const isColor = (value: Value): value is Color =>
-  Array.isArray(value) && value.length === 4;
-const isPaint = (value: Value): value is Paint =>
-  typeof value === "object" &&
-  value !== null &&
-  !Array.isArray(value) &&
-  "kind" in value;
+const isColor = Schema.is(ColorSchema);
+const isPaint = Schema.is(PaintSchema);
 const colorOf = (value: Value): Color | undefined =>
   isColor(value)
     ? value

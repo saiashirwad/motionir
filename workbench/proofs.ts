@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { at } from "motionir/query";
 import {
@@ -23,15 +23,15 @@ export const span = ({ from, to }: Interval) =>
     ? `at ${seconds(from)}`
     : `${from.toFixed(2)}–${to.toFixed(2)}s`;
 
-export const primitives = (
-  value: unknown,
-): ReadonlyArray<readonly [string, number | string]> =>
-  typeof value === "object" && value !== null
-    ? Object.entries(value).flatMap(
-        ([key, entry]): ReadonlyArray<readonly [string, number | string]> =>
-          typeof entry === "number" || typeof entry === "string"
-            ? [[key, entry]]
-            : [],
+export const primitives = (value: unknown) =>
+  Predicate.isObject(value)
+    ? Object.entries(value).filter(
+        Schema.is(
+          Schema.Tuple([
+            Schema.String,
+            Schema.Union([Schema.Number, Schema.String]),
+          ]),
+        ),
       )
     : [];
 

@@ -61,6 +61,8 @@ const Paint = Schema.Union([
   }),
 ]);
 
+export { Color as ColorSchema, Paint as PaintSchema };
+
 const PathSeg = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("move"), to: Vec }),
   Schema.Struct({ kind: Schema.Literal("line"), to: Vec }),

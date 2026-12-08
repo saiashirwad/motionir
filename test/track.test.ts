@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { Paint, Property, PropertyMap } from "motionir";
+import { Schema } from "effect";
+import type { Property, PropertyMap } from "motionir";
 import { at } from "motionir/query";
+import { PaintSchema } from "motionir/schema";
 import { arbitrary, random } from "./support/arbitrary.ts";
 import { lin, motionOf } from "./support/internal.ts";
 import {
@@ -25,11 +27,7 @@ const properties: ReadonlyArray<Property> = [
   "content",
 ];
 
-const isPaint = (value: unknown): value is Paint =>
-  typeof value === "object" &&
-  value !== null &&
-  !Array.isArray(value) &&
-  "kind" in value;
+const isPaint = Schema.is(PaintSchema);
 
 const parts = (value: unknown): ReadonlyArray<number> =>
   typeof value === "number" ? [value] : (value as ReadonlyArray<number>);
