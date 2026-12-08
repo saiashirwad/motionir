@@ -106,8 +106,8 @@ const texts = (
 
 test.skipIf(chrome === undefined)(
   "Chrome draws every example string inside its metrics box",
-  () => {
-    const drawn = measured<
+  async () => {
+    const drawn = await measured<
       ReadonlyArray<{
         readonly min: readonly [number, number];
         readonly max: readonly [number, number];

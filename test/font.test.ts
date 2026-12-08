@@ -179,8 +179,8 @@ document.body.textContent = JSON.stringify(results);`);
 
 test.skipIf(chrome === undefined)(
   "Chrome canvas widths and ink boxes at 100px are what the faces predict",
-  () => {
-    const measurements = measure();
+  async () => {
+    const measurements = await measure();
     weights
       .flatMap((weight) => strings.map((text) => predict(text, weight)))
       .forEach((predicted, i) => {
