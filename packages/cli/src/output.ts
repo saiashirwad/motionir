@@ -4,6 +4,7 @@ import { showCause } from "motionir/prove";
 import {
   EmitReportSchema,
   LocationSchema,
+  OutcomeSchema,
   TimedSchema,
 } from "@motionir/effect/schema";
 import { Failure, FileError } from "./errors.ts";
@@ -42,6 +43,60 @@ export const EmitOutput = Schema.Struct({
     Schema.Struct({ path: Schema.String, report: EmitReportSchema }),
   ),
 });
+
+export const DiffChange = Schema.Literals([
+  "newlyFailing",
+  "newlyPassing",
+  "newlyUnknown",
+  "added",
+  "removed",
+  "changedCounterexample",
+  "unchanged",
+]);
+export type DiffChange = typeof DiffChange.Type;
+
+export const CheckDiff = Schema.Struct({
+  label: Schema.String,
+  change: DiffChange,
+  severity: Schema.Literals(["error", "warning"]),
+  before: Schema.optionalKey(OutcomeSchema),
+  after: Schema.optionalKey(OutcomeSchema),
+  headIndex: Schema.optionalKey(Schema.Int),
+  summary: Schema.String,
+  frameCommand: Schema.optionalKey(Schema.String),
+});
+export type CheckDiff = typeof CheckDiff.Type;
+
+export const FileDiff = Schema.Struct({
+  file: Schema.String,
+  scene: Schema.String,
+  status: Schema.Literals(["modified", "added", "removed"]),
+  checks: Schema.Array(CheckDiff),
+});
+export type FileDiff = typeof FileDiff.Type;
+
+export const DiffSummary = Schema.Struct({
+  files: Schema.Int,
+  newlyFailing: Schema.Int,
+  newlyPassing: Schema.Int,
+  newlyUnknown: Schema.Int,
+  added: Schema.Int,
+  removed: Schema.Int,
+  changedCounterexample: Schema.Int,
+  unchanged: Schema.Int,
+  newErrorFailures: Schema.Int,
+});
+export type DiffSummary = typeof DiffSummary.Type;
+
+export const DiffOutput = Schema.Struct({
+  ok: Schema.Boolean,
+  base: Schema.String,
+  head: Schema.String,
+  ms: Schema.Finite,
+  summary: DiffSummary,
+  files: Schema.Array(FileDiff),
+});
+export type DiffOutput = typeof DiffOutput.Type;
 
 const FailureOutput = Schema.Struct({
   ok: Schema.Literal(false),

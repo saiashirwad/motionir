@@ -42,6 +42,15 @@ export class EmitError extends Schema.TaggedError<EmitError>()("EmitError", {
   }
 }
 
+export class GitError extends Schema.TaggedError<GitError>()("GitError", {
+  message: Schema.String,
+}) {
+  override readonly [Runtime.errorExitCode] = 2;
+  override get [CliError.userMessage]() {
+    return `git: ${this.message}`;
+  }
+}
+
 export class ChecksFailed extends Schema.TaggedError<ChecksFailed>()(
   "ChecksFailed",
   { failed: Schema.Int, unknown: Schema.Int },
@@ -55,4 +64,5 @@ export const Failure = Schema.Union([
   RenderError,
   FileError,
   EmitError,
+  GitError,
 ]);

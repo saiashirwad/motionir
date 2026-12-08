@@ -201,19 +201,22 @@ Dependency-free browser canvas player (zero `effect`, uses `motionir/canvas` and
 
 Programmatic exports:
 
-- `cli`: root `effect/cli` `Command` (`motionir` with subcommands `prove`, `frame`, `sheet`, `emit`).
-- `layer`: default Effect `Layer` merging `SceneLoader.layer`, `Prover.layer`, `Renderer.layerChrome`.
+- `cli`: root `effect/cli` `Command` (`motionir` with subcommands `prove`, `frame`, `sheet`, `emit`, `diff`).
+- `layer`: default Effect `Layer` merging `SceneLoader.layer`, `Prover.layer`, `Renderer.layerChrome`, `Git.layer`.
 - `Renderer`: `Context.Service` (`Renderer.layerChrome`) rendering a `Sheet` to PNG bytes.
-- `Cell`, `Sheet`, `Proved`, `ProveOutput`, `FrameOutput`, `EmitOutput`: Effect Schemas for CLI payloads.
-- `ChecksFailed`, `InputError`, `RenderError`, `FileError`, `EmitError`, `Failure`: typed CLI errors.
+- `Git`: `Context.Service` (`Git.layer`, `Git.layerAt`) reading git revisions via `git diff` / `git show`.
+- `Cell`, `Sheet`, `Proved`, `ProveOutput`, `FrameOutput`, `EmitOutput`, `DiffChange`, `CheckDiff`, `FileDiff`, `DiffSummary`, `DiffOutput`: Effect Schemas for CLI payloads.
+- `ChecksFailed`, `InputError`, `RenderError`, `FileError`, `EmitError`, `GitError`, `Failure`: typed CLI errors.
 - `describe`, `flagsOf`, `print`, `reporting`, `save`: formatting and output helpers.
+- `diffOutcomes`, `describeFailure`, `isNewErrorFailure`, `summarizeDiff`, `formatDiffHuman`, `formatDiffMarkdown`: behaviour diff comparison and report formatting helpers.
 
-CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit codes: `0` ok, `1` check/strict failure or bad usage, `2` load/input/render error):
+CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit codes: `0` ok, `1` check/strict failure or bad usage, `2` load/input/render/git error):
 
 - `motionir prove <file> [--json] [--budget <sec>]`
 - `motionir frame <file> [--at <sec>...] [--param k=v...] [--event k=v@sec...] [--check <n>] [--mark <layer>...] [-o <path>] [--scale <n>] [--json]`
 - `motionir sheet <file> [--moments <n>] [--budget <sec>] [-o <path>] [--scale <n>] [--columns <n>] [--json]`
 - `motionir emit <file> [-t svg|lottie...] [--param k=v...] [--event k=v@sec...] [--fps <n>] [--strict] [--preview] [-o <dir>] [--json]`
+- `motionir diff <base-ref> [head-ref] [files...] [--markdown] [--json] [--budget <sec>]`
 
 ## Semantics & Gotchas
 

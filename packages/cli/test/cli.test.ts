@@ -3,6 +3,7 @@ import {
   cli,
   EmitOutput,
   FrameOutput,
+  Git,
   ProveOutput,
   Renderer,
   type Sheet,
@@ -55,6 +56,7 @@ const TestLayer = Layer.mergeAll(
   SceneLoader.layer,
   Prover.layer,
   RendererTest,
+  Git.layer,
   TestConsole.layer,
 ).pipe(Layer.provideMerge(BunServices.layer));
 
