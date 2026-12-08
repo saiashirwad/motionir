@@ -1,6 +1,7 @@
 import { caller } from "./caller.ts";
 import { estimateTextSize } from "./evaluate.ts";
 import {
+  freeze,
   time as timeId,
   type Binding,
   type Bindings,
@@ -281,14 +282,6 @@ function mapBinding(
           };
     }
   }
-}
-
-export function freeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const each of Object.values(value)) freeze(each);
-  }
-  return value;
 }
 
 interface State {

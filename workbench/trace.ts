@@ -1,21 +1,10 @@
 import { Schema } from "effect";
+import { properties } from "motionir/ir";
 import { EventSchema, ParamsSchema, TraceSchema } from "motionir/schema";
 
 export const Seconds = Schema.Finite;
 
-export const Property = Schema.Literals([
-  "offset",
-  "rotate",
-  "scale",
-  "opacity",
-  "size",
-  "fill",
-  "radius",
-  "strokeWidth",
-  "strokeColor",
-  "visible",
-  "content",
-]);
+export const Property = Schema.Literals(properties);
 
 export const Event = EventSchema;
 

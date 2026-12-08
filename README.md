@@ -9,6 +9,7 @@ An IR for 2D motion, derived from [svjeez](https://github.com/saiashirwad/svjeez
   - `motionir/expr`: composable predicates and rules (`onStage`, `inside`, `apart`, `within`, `legible`, `readableSize`, `speedLimit`, `overlaps`, `gap`, `shown`, `has`, `is`, `says`, `contrast`, `and`, `or`, `not`, `now`, `clock`, `prop`, `left`, `right`, `top`, `bottom`, `width`, `height`, `centerX`, `centerY`, `opacity`, `scaleX`, `scaleY`, `chars`, `pick`, `delay`, plus fluent arithmetic, comparison and logic methods)
   - `motionir/query`: `at`, `intervals`, `track` (all accept `Scene` or `SceneIR`)
   - `motionir/prove`: `prove`, `check`
+  - `motionir/ir`: what codecs need to rebuild a scene from plain data: `validateIR`, `freeze`, `properties` (every property name), and the expression constructors and guards (`mkNum`, `mkBool`, `mkRule`, `isNum`, `isBool`, `isPredicate`, `channels`)
   - `motionir/schema`: `SceneIRSchema`, `SceneSchema`, `CheckSchema`, `OutcomeSchema`, `EmitReportSchema` and `decodeIR`, an Effect that fails with a `SchemaError`; the only core module that uses `effect`
   - `motionir/canvas`: `draw` to a Canvas 2D context
   - `motionir/target`: shared compiler contract (`Target`, `EmitOptions`, `EmitReport`, `EmitResult`, `Handling`, `FeatureNote`, `TargetError`)

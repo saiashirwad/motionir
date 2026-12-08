@@ -66,6 +66,20 @@ export interface PropertyMap {
 }
 
 export type Property = keyof PropertyMap;
+
+export const properties = Object.values({
+  offset: "offset",
+  rotate: "rotate",
+  scale: "scale",
+  opacity: "opacity",
+  size: "size",
+  fill: "fill",
+  radius: "radius",
+  strokeWidth: "strokeWidth",
+  strokeColor: "strokeColor",
+  visible: "visible",
+  content: "content",
+} satisfies { readonly [P in Property]: P });
 export type Continuous = Exclude<Property, "visible" | "content">;
 export type Discrete = "visible" | "content";
 
@@ -174,3 +188,11 @@ export interface Location {
 }
 
 export const time = "time";
+
+export function freeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const each of Object.values(value)) freeze(each);
+  }
+  return value;
+}

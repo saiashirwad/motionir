@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./ir": "./src/data.ts",
     "./expr": "./src/expr.ts",
     "./query": "./src/query.ts",
     "./prove": "./src/prove.ts",

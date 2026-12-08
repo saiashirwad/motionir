@@ -1,4 +1,5 @@
 import {
+  properties,
   time,
   type Binding,
   type Bindings,
@@ -17,20 +18,6 @@ const has = (table: object, key: string): boolean => Object.hasOwn(table, key);
 const issue = (path: string, message: string): Issue => ({ path, message });
 const finite = (...values: ReadonlyArray<number>): boolean =>
   values.every(Number.isFinite);
-
-const properties: ReadonlyArray<Property> = [
-  "offset",
-  "rotate",
-  "scale",
-  "opacity",
-  "size",
-  "fill",
-  "radius",
-  "strokeWidth",
-  "strokeColor",
-  "visible",
-  "content",
-];
 
 function stopsMessage(
   stops: Extract<Paint, { stops: unknown }>["stops"],

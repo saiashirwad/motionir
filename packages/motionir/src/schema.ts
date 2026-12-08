@@ -1,12 +1,15 @@
 import { Effect, flow, Schema, SchemaTransformation } from "effect";
 import {
   channels,
+  freeze,
   isBool,
   isNum,
   isPredicate,
   mkBool,
   mkNum,
   mkRule,
+  properties,
+  validateIR,
   type Bool,
   type BoolData,
   type Channel,
@@ -15,11 +18,9 @@ import {
   type Predicate,
   type Rule,
   type RuleData,
-} from "./ast.ts";
-import { freeze } from "./build.ts";
+} from "./data.ts";
 import type { Binding, Continuous, Event, Location, SceneIR } from "./ir.ts";
 import type { Check, Counterexample, Interval, Outcome } from "./types.ts";
-import { validateIR } from "./validate.ts";
 
 const Vec = Schema.Tuple([Schema.Finite, Schema.Finite]);
 const Color = Schema.Tuple([
@@ -317,9 +318,10 @@ const BoolSchemaData: Schema.Codec<BoolData, PlainOf<BoolData>> = Schema.Union([
   }),
 ]);
 
-const continuous: ReadonlyArray<Continuous> = [
-  ...new Set(Object.values(channels).map(([property]) => property)),
-];
+const continuous = properties.filter(
+  (property): property is Continuous =>
+    property !== "visible" && property !== "content",
+);
 
 const RuleSchemaData: Schema.Codec<RuleData, PlainOf<RuleData>> = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("apart"), layers: Layers }),
