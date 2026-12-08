@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { inter, notoSansJP, parseFace, type Face } from "motionir/fonts";
 
 const files = [
@@ -93,3 +101,148 @@ test("the bundled fonts have no layout tables", () => {
 test("parseFace rejects bytes that are not a TrueType font", () => {
   expect(() => parseFace(new Uint8Array(64).fill(7))).toThrow("not TrueType");
 });
+
+const chrome = [
+  process.env.MOTIONIR_CHROME,
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+].find((path) => path !== undefined && existsSync(path));
+if (chrome === undefined)
+  console.warn(
+    "font.test.ts: no Chrome found, set MOTIONIR_CHROME to measure the bundled fonts in a browser",
+  );
+
+const strings = [
+  "Start free trial",
+  "Hello, World",
+  "Office fifty affine",
+  "AVAWAY To Ty Yo",
+  "Typography LTA",
+  "$12 / month",
+  "1:30 -5% -100%",
+  "0123456789",
+  "Kostenlose Testphase starten",
+  "Jetzt kostenlos testen",
+  "Jederzeit kündbar",
+  "Größe Straße Übermaß",
+  "ÄÖÜ äöü ß",
+  "12 €/Monat",
+  "(“quoted” — ‘text’…)",
+  "?!.,;:@#*",
+  "Ǻ fj ⁄ ‰",
+  "今すぐ始める",
+  "¥1,800 / 月",
+  "日本語のテキスト、句読点。",
+  "プロプラン",
+  "無料で試す",
+  "いつでも解約可能",
+  "カタカナ ひらがな 漢字",
+  "「ＡＢＣ」１２３！",
+];
+const weights = [400, 700];
+const size = 100;
+
+const predict = (text: string, weight: number) => {
+  const stack = [inter, notoSansJP].map((faces) =>
+    faces.find((face) => face.weight === weight)!,
+  );
+  let pen = 0;
+  let [left, right, top, bottom] = [0, 0, 0, 0];
+  for (const char of text) {
+    const codePoint = char.codePointAt(0)!;
+    const face = stack.find((face) => advance(face, codePoint) !== undefined)!;
+    const scale = size / face.unitsPerEm;
+    const width = advance(face, codePoint)!;
+    const [, xMin, yMin, xMax, yMax] = ink(face, char) ?? [
+      codePoint,
+      0,
+      -face.descent,
+      width,
+      face.ascent,
+    ];
+    left = Math.min(left, pen + xMin * scale);
+    right = Math.max(right, pen + xMax * scale);
+    top = Math.max(top, yMax * scale);
+    bottom = Math.max(bottom, -yMin * scale);
+    pen += width * scale;
+  }
+  return {
+    width: pen,
+    left: -left,
+    right: Math.max(right, pen),
+    ascent: top,
+    descent: bottom,
+  };
+};
+
+const measure = (binary: string) => {
+  const directory = mkdtempSync(join(tmpdir(), "motionir-fonts-"));
+  const page = join(directory, "page.html");
+  const faces = [...inter, ...notoSansJP].map((face, i) => [
+    face.family,
+    url(files[i]!),
+    face.weight,
+  ]);
+  writeFileSync(
+    page,
+    `<!doctype html><meta charset="utf-8"><script>
+(async () => {
+  for (const [family, source, weight] of ${JSON.stringify(faces)})
+    document.fonts.add(await new FontFace(family, \`url(\${source})\`, { weight: String(weight) }).load());
+  const context = document.createElement("canvas").getContext("2d");
+  context.fontKerning = "none";
+  context.textRendering = "optimizeSpeed";
+  const results = [];
+  for (const weight of ${JSON.stringify(weights)}) {
+    context.font = \`\${weight} ${size}px Inter, Noto Sans JP\`;
+    for (const text of ${JSON.stringify(strings)}) {
+      const m = context.measureText(text);
+      results.push({
+        width: m.width,
+        left: m.actualBoundingBoxLeft,
+        right: m.actualBoundingBoxRight,
+        ascent: m.actualBoundingBoxAscent,
+        descent: m.actualBoundingBoxDescent,
+      });
+    }
+  }
+  document.body.textContent = JSON.stringify(results);
+})();
+</script><body></body>`,
+  );
+  const dom = Bun.spawnSync([
+    binary,
+    "--headless=new",
+    "--disable-gpu",
+    "--allow-file-access-from-files",
+    "--virtual-time-budget=10000",
+    "--dump-dom",
+    `file://${page}`,
+  ]).stdout.toString();
+  rmSync(directory, { recursive: true });
+  return JSON.parse(dom.match(/<body>(.*)<\/body>/s)![1]!) as ReadonlyArray<
+    ReturnType<typeof predict>
+  >;
+};
+
+test.skipIf(chrome === undefined)(
+  "Chrome canvas widths and ink boxes at 100px are what the faces predict",
+  () => {
+    const measured = measure(chrome!);
+    weights
+      .flatMap((weight) => strings.map((text) => predict(text, weight)))
+      .forEach((predicted, i) => {
+        const canvas = measured[i]!;
+        expect(Math.abs(canvas.width - predicted.width)).toBeLessThanOrEqual(
+          0.01,
+        );
+        expect(canvas.left).toBeLessThanOrEqual(predicted.left + 0.01);
+        expect(canvas.right).toBeLessThanOrEqual(predicted.right + 0.01);
+        expect(canvas.ascent).toBeLessThanOrEqual(predicted.ascent + 0.01);
+        expect(canvas.descent).toBeLessThanOrEqual(predicted.descent + 0.01);
+      });
+  },
+);
