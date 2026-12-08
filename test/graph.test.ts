@@ -92,7 +92,10 @@ const rel = (path: string) => relative(root, path);
 const read = (path: string) => readFileSync(path, "utf8");
 
 const core = packages.filter(
-  (pkg) => pkg.name !== "@motionir/cli" && pkg.name !== "@motionir/effect",
+  (pkg) =>
+    pkg.name !== "@motionir/cli" &&
+    pkg.name !== "@motionir/effect" &&
+    pkg.name !== "@motionir/player",
 );
 const packageSrc = packages.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const coreSrc = core.flatMap((pkg) => sources(join(pkg.dir, "src")));
@@ -172,6 +175,21 @@ test("core sources import only the core and never read the clock, the process or
       ([word]) => `${rel(path)}: ${word}`,
     ),
   ]);
+  expect(offenders).toEqual([]);
+});
+
+test("player sources stay dependency-free and import only motionir", () => {
+  const player = packages.find((pkg) => pkg.name === "@motionir/player");
+  const playerSrc =
+    player === undefined ? [] : sources(join(player.dir, "src"));
+  const offenders = playerSrc.flatMap((path) =>
+    specifiersOf(path, true)
+      .filter(
+        (s) =>
+          !s.startsWith(".") && s !== "motionir" && !s.startsWith("motionir/"),
+      )
+      .map((s) => `${rel(path)}: ${s}`),
+  );
   expect(offenders).toEqual([]);
 });
 

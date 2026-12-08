@@ -16,6 +16,7 @@
     "@motionir/cli": "workspace:*",
     "@motionir/effect": "workspace:*",
     "@motionir/lottie": "workspace:*",
+    "@motionir/player": "workspace:*",
     "@motionir/svg": "workspace:*",
     "motionir": "workspace:*"
   },

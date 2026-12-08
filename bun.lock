@@ -8,6 +8,7 @@
         "@motionir/cli": "workspace:*",
         "@motionir/effect": "workspace:*",
         "@motionir/lottie": "workspace:*",
+        "@motionir/player": "workspace:*",
         "@motionir/svg": "workspace:*",
         "motionir": "workspace:*",
       },
@@ -54,6 +55,13 @@
       "name": "motionir",
       "version": "0.1.0",
     },
+    "packages/player": {
+      "name": "@motionir/player",
+      "version": "0.1.0",
+      "dependencies": {
+        "motionir": "workspace:*",
+      },
+    },
     "packages/svg": {
       "name": "@motionir/svg",
       "version": "0.1.0",
@@ -72,6 +80,8 @@
     "@motionir/effect": ["@motionir/effect@workspace:packages/effect"],
 
     "@motionir/lottie": ["@motionir/lottie@workspace:packages/lottie"],
+
+    "@motionir/player": ["@motionir/player@workspace:packages/player"],
 
     "@motionir/svg": ["@motionir/svg@workspace:packages/svg"],
 
