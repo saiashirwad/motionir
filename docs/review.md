@@ -1,6 +1,6 @@
 # motionir: API and tooling review
 
-Written after building the eight showcase examples and three bug examples in `examples/`. Every claim below comes from the code in `packages/*/src`, `workbench/`, `scripts/`, `test/`, or from something that went wrong while writing those scenes. Nothing here is implemented; these are recommendations.
+Written after building the eight showcase examples and three bug examples in `examples/`. Every claim below comes from the code in `packages/*/src`, `workbench/`, `scripts/`, `test/`, or from something that went wrong while writing those scenes. Items marked **Done** have been implemented since; the rest are recommendations.
 
 ## Top 5, by impact over effort
 
@@ -8,7 +8,7 @@ Written after building the eight showcase examples and three bug examples in `ex
 | --- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
 | 1   | A `motionir` CLI with `prove`, `frame` and `emit`, all with `--json`          | An agent currently has to write its own prove script, its own SVG-to-PNG harness and its own per-check timeout before it can see or trust anything     | Medium                               |
 | 2   | Text anchoring (`anchor: "start" \| "middle" \| "end"`) and real font metrics | Centre-only text makes every list row, label and left-aligned layout a hand-tuned guess, and the checks reason about widths the renderer does not draw | Small for anchor, medium for metrics |
-| 3   | A prove budget, progress, and a reason for every non-proof                    | One `prove` call ran for nine minutes with no output; "bounded" and "unknown" say nothing about which construct caused them                            | Small to medium                      |
+| 3   | **Done.** A prove budget, progress, and a reason for every non-proof          | One `prove` call ran for nine minutes with no output; "bounded" and "unknown" say nothing about which construct caused them                            | Small to medium                      |
 | 4   | Enter/exit and one-shot triggers on choices                                   | A choice can only interpolate between states, so bursts, shakes and draw-ons need nested-group tricks or cannot be built at all                        | Large                                |
 | 5   | A `settled(choice)` predicate and a `fits(text, box, padding)` rule           | The two checks designers ask for most ("fits when at rest", "label has padding") have no direct spelling today                                         | Small                                |
 
@@ -81,8 +81,8 @@ What the examples ran into, with the construct that caused each:
 
 Recommendations:
 
-1. **Say why.** A non-proof should name the layers, params and operation that defeated the solver ("product of two scales both reading `power`"). The data is in `reads`/`footprint` already.
-2. **Budget and progress.** `prove(scene, checks, { budgetMs, onProgress })`, and a per-check `ms` in each outcome. The 20000-region cap in the README did not stop a nine-minute run.
+1. **Say why.** A non-proof should name the layers, params and operation that defeated the solver ("product of two scales both reading `power`"). The data is in `reads`/`footprint` already. **Done** for the obligation, the limit and the loosest layers and params (`dot.offset driven by side`); the operation is not named yet.
+2. **Budget and progress.** `prove(scene, checks, { budgetMs, onProgress })`, and a per-check `ms` in each outcome. The 20000-region cap in the README did not stop a nine-minute run. **Done** as `stop` in the core and `--budget` with a per-check `ms` in the CLI; there is no bounded pass.
 3. **Track correlation for the common cases.** Affine forms over transition weights would prove `a(u) · b(u)` and "offset and scale from the same choice" exactly; `lin.ts` already does this for sums.
 4. **Clip-aware rules with an opt-out.** `inside(layer, box, { ignoreClips: true })` or a `geometry(layer)` accessor for unclipped bounds.
 5. **Colour mixes as convex hulls, not boxes.** Contrast against a mix is bounded by its vertices for most palettes; check vertices first and split only when that is inconclusive.
@@ -125,7 +125,7 @@ motionir watch examples/lamp.ts
 ### Errors
 
 - `SceneError` paths are IR paths (`layers.button/icon/heart`). Add the recorded source location (`examples/like-button.ts:164:62`), which `caller()` already captures.
-- Failure messages should carry numbers. The bug examples report `condition is false` for `width(label).le(width(pill).sub(32))`; it should say `251 ≤ 184 is false`. `legible` already does this well ("contrast 2.75, needs 4.5").
+- Failure messages should carry numbers. The bug examples report `condition is false` for `width(label).le(width(pill).sub(32))`; it should say `251 ≤ 184 is false`. `legible` already does this well ("contrast 2.75, needs 4.5"). **Done**: `width(pill) - 32 >= width(label) is false: 184 < 250.88`.
 - `Outcome` should include the check's own source location so an agent can jump to it.
 - Validation should catch what currently renders wrong silently: non-square radial fills, negative sizes from overshoot eases, a body returning a ref.
 
@@ -194,7 +194,7 @@ Two things these make concrete. First, the failures are narrow in different dime
 
 What the examples exposed about the tool:
 
-- Arithmetic checks fail with `condition is false`. The label and button widths should be in the message.
+- Arithmetic checks fail with `condition is false`. The label and button widths should be in the message. **Done.**
 - The counterexample for the discount bug carries an unrelated `set` event. Traces should be minimised over events as well as params.
 - The spinner collision is reported for a toast that is off stage unless the check is wrapped in `is(sync, "shown").implies(...)`. A `visibleOnStage(layer)` guard, or rules that ignore off-stage layers by default, would remove that boilerplate.
 
