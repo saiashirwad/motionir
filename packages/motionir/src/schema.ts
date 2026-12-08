@@ -17,7 +17,7 @@ import {
   type RuleData,
 } from "./ast.ts";
 import { freeze } from "./build.ts";
-import type { Binding, Continuous, Event, SceneIR } from "./ir.ts";
+import type { Binding, Continuous, Event, Location, SceneIR } from "./ir.ts";
 import {
   SceneError,
   type Check,
@@ -382,10 +382,17 @@ export const PredicateSchema: Schema.Codec<Predicate, PredicateJson> =
 
 const Severity = Schema.Literals(["error", "warning"]);
 
+export const LocationSchema: Schema.Codec<Location> = Schema.Struct({
+  file: Schema.String,
+  line: Schema.Finite,
+  column: Schema.Finite,
+});
+
 const CheckStruct = Schema.Struct({
   label: Schema.String,
   severity: Severity,
   holds: PredicateSchema,
+  source: Schema.optionalKey(LocationSchema),
 });
 
 export const CheckSchema: Schema.Codec<Check, typeof CheckStruct.Encoded> =

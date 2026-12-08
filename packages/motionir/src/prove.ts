@@ -1,4 +1,5 @@
 import { reads, type Predicate } from "./ast.ts";
+import { caller } from "./caller.ts";
 import { horizon } from "./evaluate.ts";
 import type { SceneIR, Trace } from "./ir.ts";
 import { motionOf, type Motion } from "./motion.ts";
@@ -51,7 +52,12 @@ export function check(
   holds: Predicate,
   options?: { readonly severity?: Severity },
 ): Check {
-  return { label, severity: options?.severity ?? "error", holds };
+  return {
+    label,
+    severity: options?.severity ?? "error",
+    holds,
+    source: caller(),
+  };
 }
 
 type Body = Outcome extends infer O

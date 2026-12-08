@@ -1,3 +1,4 @@
+import { caller } from "./caller.ts";
 import { estimateTextSize } from "./evaluate.ts";
 import {
   time as timeId,
@@ -225,27 +226,6 @@ export function keyframes<
       ease,
     })),
   };
-}
-
-const srcDir = new URL(".", import.meta.url).pathname;
-
-function caller(): Location {
-  const frames = (new Error().stack ?? "").split("\n").slice(1);
-  const found = frames
-    .map((line) => line.match(/\(?([^()\s]+):(\d+):(\d+)\)?$/))
-    .find(
-      (match) =>
-        match !== null &&
-        match[1]!.includes("/") &&
-        !match[1]!.includes(srcDir),
-    );
-  return found === null || found === undefined
-    ? { file: "unknown", line: 0, column: 0 }
-    : {
-        file: found[1]!.replace(/^file:\/\//, ""),
-        line: Number(found[2]),
-        column: Number(found[3]),
-      };
 }
 
 const isBinding = (value: unknown): value is Binding<unknown> =>

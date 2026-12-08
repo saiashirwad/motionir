@@ -1,20 +1,14 @@
 import { Schema } from "effect";
 import type { Location, SceneIR } from "motionir";
 import { prove, type Check } from "motionir/prove";
-import { OutcomeSchema, SceneIRSchema } from "motionir/schema";
+import { LocationSchema, OutcomeSchema, SceneIRSchema } from "motionir/schema";
 import { proofsOf, seconds } from "./proofs.ts";
 import { ticksOf } from "./ticks.ts";
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
-const Location = Schema.Struct({
-  file: Schema.String,
-  line: Schema.Finite,
-  column: Schema.Finite,
-});
-
-const Sources = Schema.Record(Schema.String, Location);
+const Sources = Schema.Record(Schema.String, LocationSchema);
 
 export const LoadedScene = Schema.Struct({
   ir: SceneIRSchema,

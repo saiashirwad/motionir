@@ -332,6 +332,7 @@ export interface Check {
   readonly label: string;
   readonly severity: Severity;
   readonly holds: Predicate;
+  readonly source?: Location;
 }
 
 export interface Counterexample {
