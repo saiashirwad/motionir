@@ -519,6 +519,8 @@ async function ensurePlayerPage(): Promise<Session> {
 import { createPlayer } from "file://${playerFile}";
 import { draw } from "file://${canvasFile}";
 
+window.__createPlayer = createPlayer;
+
 window.__runPlayer = async (spec) => {
   let clock = 0;
   const playerCanvas = document.getElementById("player");
@@ -537,13 +539,10 @@ window.__runPlayer = async (spec) => {
     else if (step.op === "restart") player.restart();
     else if (step.op === "advance") {
       clock += step.seconds;
-      const t = player.trace;
       if (player.playing) {
-        const wasPlaying = player.playing;
         player.pause();
-        if (wasPlaying) player.play();
+        player.play();
       }
-      void t;
     } else if (step.op === "set") {
       player.set(step.param, step.value);
     }
@@ -608,4 +607,13 @@ export async function comparePlayer(
   });
   const raw = await s.evalJs(`window.__runPlayer(${JSON.stringify(input)})`);
   return Schema.decodeUnknownSync(PlayerMetricSchema)(raw);
+}
+
+export async function evalPlayer<T>(
+  schema: Schema.Decoder<T>,
+  body: string,
+): Promise<T> {
+  const s = await ensurePlayerPage();
+  const raw = await s.evalJs(`(async () => { ${body} })()`);
+  return Schema.decodeUnknownSync(schema)(raw);
 }

@@ -43,16 +43,10 @@ const unpackScene = (
 ): {
   readonly ir: SceneIR;
   readonly fonts: ReadonlyArray<FontAsset> | undefined;
-} => {
-  const candidate = input as {
-    readonly ir?: SceneIR;
-    readonly fonts?: ReadonlyArray<FontAsset>;
-  };
-  return {
-    ir: candidate.ir ?? (input as SceneIR),
-    fonts: candidate.fonts,
-  };
-};
+} => ({
+  ir: "ir" in input ? input.ir : input,
+  fonts: "fonts" in input ? input.fonts : undefined,
+});
 
 const imageSourcesOf = (ir: SceneIR): ReadonlyArray<string> => [
   ...new Set(
@@ -66,7 +60,7 @@ const loadImages = async (
   sources: ReadonlyArray<string>,
 ): Promise<ReadonlyMap<string, HTMLImageElement>> => {
   const map = new Map<string, HTMLImageElement>();
-  if (typeof Image === "undefined" || sources.length === 0) return map;
+  if (sources.length === 0) return map;
   await Promise.all(
     sources.map(
       (src) =>
@@ -82,7 +76,7 @@ const loadImages = async (
           );
           image.addEventListener("error", () => resolve(), { once: true });
           image.src = src;
-          if (image.complete) {
+          if (image.complete && image.naturalWidth > 0) {
             map.set(src, image);
             resolve();
           }
@@ -92,10 +86,7 @@ const loadImages = async (
   return map;
 };
 
-const defaultNow = (): number =>
-  typeof performance !== "undefined"
-    ? performance.now() / 1000
-    : Date.now() / 1000;
+const defaultNow = (): number => performance.now() / 1000;
 
 export function createPlayer(
   canvas: HTMLCanvasElement,
@@ -137,9 +128,7 @@ export function createPlayer(
 
   const syncSurface = (): number => {
     const ratio =
-      typeof window !== "undefined" &&
-      Number.isFinite(window.devicePixelRatio) &&
-      window.devicePixelRatio > 0
+      Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
         ? window.devicePixelRatio
         : 1;
     const pixelW = Math.round(width * ratio);
@@ -167,9 +156,7 @@ export function createPlayer(
   };
 
   const stopLoop = (): void => {
-    if (rafId !== undefined && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(rafId);
-    }
+    if (rafId !== undefined) cancelAnimationFrame(rafId);
     rafId = undefined;
   };
 
@@ -177,16 +164,12 @@ export function createPlayer(
     rafId = undefined;
     if (destroyed || !state.playing) return;
     renderAt(clockNow());
-    if (state.playing && typeof requestAnimationFrame === "function") {
-      rafId = requestAnimationFrame(tick);
-    }
+    if (state.playing) rafId = requestAnimationFrame(tick);
   };
 
   const startLoop = (): void => {
     if (destroyed || !loaded || !state.playing || rafId !== undefined) return;
-    if (typeof requestAnimationFrame === "function") {
-      rafId = requestAnimationFrame(tick);
-    }
+    rafId = requestAnimationFrame(tick);
   };
 
   const fonts: ReadonlyArray<FontAsset> =

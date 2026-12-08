@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { decodeSerializedScene } from "@motionir/effect/schema";
+import { decodeSerializedScene, TraceSchema } from "@motionir/effect/schema";
 import {
-  createPlayer,
   createTransport,
   fontFileName,
   fontSpecsOf,
@@ -10,15 +9,20 @@ import {
   timeOf,
   traceOf,
   wrapLoop,
+  type SerializedScene,
 } from "@motionir/player";
 import { serializeScene } from "@motionir/player/serialize";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { scene } from "motionir";
 import { inter, notoSansJP } from "motionir/fonts";
 import { bugLocaleOverflow } from "../../../examples/bug-locale-overflow.ts";
 import { lamp } from "../../../examples/lamp.ts";
 import { submitButton } from "../../../examples/submit-button.ts";
-import { chrome, comparePlayer } from "../../../test/support/chrome.ts";
+import {
+  chrome,
+  comparePlayer,
+  evalPlayer,
+} from "../../../test/support/chrome.ts";
 
 const fontFileUrl = (_family: string, _weight: number, file: string) =>
   import.meta.resolve(`motionir/fonts/${file}`);
@@ -135,7 +139,9 @@ describe("serialization, font catalog, and Effect schema decoding", () => {
     ]);
 
     const json = JSON.parse(JSON.stringify(serialized)) as unknown;
-    const decoded = await Effect.runPromise(decodeSerializedScene(json));
+    const decoded: SerializedScene = await Effect.runPromise(
+      decodeSerializedScene(json),
+    );
     expect(decoded.ir.size).toEqual([240, 120]);
     expect(decoded.fonts?.length).toBe(2);
 
@@ -144,67 +150,72 @@ describe("serialization, font catalog, and Effect schema decoding", () => {
     );
     expect(invalid._tag).toBe("Failure");
   });
-
-  test("createPlayer validates initial params, set() inputs, and seek()", () => {
-    const fakeCanvas = {
-      width: 0,
-      height: 0,
-      style: { width: "", height: "" },
-      getContext: () => ({
-        setTransform: () => {},
-        clearRect: () => {},
-        save: () => {},
-        restore: () => {},
-        transform: () => {},
-        beginPath: () => {},
-        roundRect: () => {},
-        fill: () => {},
-        fillText: () => {},
-        globalAlpha: 1,
-        fillStyle: "",
-        font: "",
-        fontKerning: "",
-        textRendering: "",
-        textAlign: "",
-        textBaseline: "",
-      }),
-    } as unknown as HTMLCanvasElement;
-
-    expect(() =>
-      createPlayer(fakeCanvas, sampleScene, {
-        autoplay: false,
-        params: { mode: "bogus" },
-      }),
-    ).toThrow();
-
-    let clock = 0;
-    const player = createPlayer(fakeCanvas, sampleScene, {
-      autoplay: false,
-      now: () => clock,
-    });
-    expect(() => player.set("nope", "x")).toThrow('unknown param "nope"');
-    expect(() => player.set("mode", "bogus")).toThrow();
-    expect(() => player.set("level", 150)).toThrow();
-    expect(() => player.seek(-1)).toThrow();
-
-    player.play();
-    clock = 0.5;
-    player.set("mode", "active");
-    clock = 0.7;
-    player.set("level", 80);
-    expect(player.trace).toEqual({
-      time: 0.7,
-      params: {},
-      events: [
-        { kind: "choose", at: 0.5, param: "mode", value: "active" },
-        { kind: "set", at: 0.7, param: "level", value: 80 },
-      ],
-    });
-    player.destroy();
-  });
 });
 
 describe("Chrome-backed player pixel fidelity", () => {
+  test.skipIf(chrome === undefined)(
+    "createPlayer validates initial params, set() inputs, and seek() in the browser",
+    async () => {
+      const serialized = serializeScene(sampleScene, { fontUrl: fontFileUrl });
+      const Result = Schema.Struct({
+        errors: Schema.Array(Schema.String),
+        trace: TraceSchema,
+      });
+      const result = await evalPlayer(
+        Result,
+        `
+        const canvas = document.getElementById("player");
+        const scene = ${JSON.stringify(serialized)};
+        const errors = [];
+        const capture = (fn) => {
+          try {
+            fn();
+            errors.push("no-error");
+          } catch (error) {
+            errors.push(error instanceof Error ? error.message : String(error));
+          }
+        };
+        capture(() =>
+          window.__createPlayer(canvas, scene, {
+            autoplay: false,
+            params: { mode: "bogus" },
+          }),
+        );
+        let clock = 0;
+        const player = window.__createPlayer(canvas, scene, {
+          autoplay: false,
+          now: () => clock,
+        });
+        await player.ready;
+        capture(() => player.set("nope", "x"));
+        capture(() => player.set("mode", "bogus"));
+        capture(() => player.set("level", 150));
+        capture(() => player.seek(-1));
+        player.play();
+        clock = 0.5;
+        player.set("mode", "active");
+        clock = 0.7;
+        player.set("level", 80);
+        const trace = player.trace;
+        player.destroy();
+        return { errors, trace };
+        `,
+      );
+      expect(result.errors[0]).toContain("mode");
+      expect(result.errors[1]).toContain('unknown param "nope"');
+      expect(result.errors[2]).toContain('param "mode"');
+      expect(result.errors[3]).toContain('param "level"');
+      expect(result.errors[4]).toContain("seek");
+      expect(result.trace).toEqual({
+        time: 0.7,
+        params: {},
+        events: [
+          { kind: "choose", at: 0.5, param: "mode", value: "active" },
+          { kind: "set", at: 0.7, param: "level", value: 80 },
+        ],
+      });
+    },
+  );
   test.skipIf(chrome === undefined)(
     "submitButton matches core canvas render pixel-for-pixel after interactive set() and since trigger",
     async () => {

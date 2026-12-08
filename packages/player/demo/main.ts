@@ -20,7 +20,6 @@ const controlsEl = document.getElementById("controls") as HTMLDivElement;
 let activePlayer: Player | undefined;
 let activePayload: SerializedScene | undefined;
 let activeDuration = 1;
-let uiRaf: number | undefined;
 
 const updatePlayLabel = () => {
   playBtn.textContent = activePlayer?.playing ? "Pause" : "Play";
@@ -35,7 +34,7 @@ const syncClockUi = () => {
     }
     updatePlayLabel();
   }
-  uiRaf = requestAnimationFrame(syncClockUi);
+  requestAnimationFrame(syncClockUi);
 };
 
 const buildControls = (payload: SerializedScene, player: Player) => {
@@ -159,4 +158,4 @@ for (const name of catalog.examples) {
 }
 selectEl.value = catalog.initial;
 await loadScene(catalog.initial);
-if (uiRaf === undefined) uiRaf = requestAnimationFrame(syncClockUi);
+requestAnimationFrame(syncClockUi);
