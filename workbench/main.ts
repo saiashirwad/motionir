@@ -18,4 +18,6 @@ const Main = BrowserHost.mount(
   ]),
 );
 
-Layer.launch(Main).pipe(Effect.runFork);
+Effect.promise(() =>
+  Promise.all([...document.fonts].map((face) => face.load())),
+).pipe(Effect.andThen(Layer.launch(Main)), Effect.runFork);

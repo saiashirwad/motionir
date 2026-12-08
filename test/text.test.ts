@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { sceneModule } from "@motionir/effect/schema";
 import { scene, SceneError, type Anchor, type SceneOptions } from "motionir";
 import { facesOf, inter, notoSansJP } from "motionir/fonts";
 import { at } from "motionir/query";
+import { chrome, measured } from "./support/chrome.ts";
 
 const boxOf = (
   content: string,
@@ -77,3 +81,62 @@ test("a scene draws with the faces its glyphs fall back to", () => {
     ["Noto Sans JP", 700],
   ]);
 });
+
+const examples = join(import.meta.dir, "..", "examples");
+const texts = (
+  await Promise.all(
+    readdirSync(examples).map(async (file) =>
+      Object.values(sceneModule(await import(join(examples, file))).scenes),
+    ),
+  )
+).flatMap((scenes) =>
+  scenes.flatMap(({ ir }) =>
+    Object.values(ir.layers).flatMap((layer) =>
+      layer.kind === "text"
+        ? Object.entries(layer.metrics).map(([content, box]) => ({
+            ...layer,
+            metrics: {},
+            content,
+            box,
+          }))
+        : [],
+    ),
+  ),
+);
+
+test.skipIf(chrome === undefined)(
+  "Chrome draws every example string inside its metrics box",
+  () => {
+    const drawn = measured<
+      ReadonlyArray<{
+        readonly min: readonly [number, number];
+        readonly max: readonly [number, number];
+        readonly advance: number;
+      }>
+    >(`
+const align = { start: "left", middle: "center", end: "right" };
+document.body.textContent = JSON.stringify(
+  ${JSON.stringify(texts)}.map(({ font, fontSize, weight, anchor, baseline, content }) => {
+    context.font = \`\${weight} \${fontSize}px \${font}\`;
+    context.textAlign = align[anchor];
+    const m = context.measureText(content);
+    return {
+      min: [-m.actualBoundingBoxLeft, baseline - m.actualBoundingBoxAscent],
+      max: [m.actualBoundingBoxRight, baseline + m.actualBoundingBoxDescent],
+      advance: m.width,
+    };
+  }),
+);`);
+    expect(drawn).toHaveLength(texts.length);
+    texts.forEach(({ box, anchor }, i) => {
+      const { min, max, advance } = drawn[i]!;
+      const lead = { start: 0, middle: 0.5, end: 1 }[anchor];
+      for (const axis of [0, 1] as const) {
+        expect(min[axis]).toBeGreaterThanOrEqual(box.min[axis] - 0.01);
+        expect(max[axis]).toBeLessThanOrEqual(box.max[axis] + 0.01);
+      }
+      expect(-lead * advance).toBeGreaterThanOrEqual(box.min[0] - 0.01);
+      expect((1 - lead) * advance).toBeLessThanOrEqual(box.max[0] + 0.01);
+    });
+  },
+);

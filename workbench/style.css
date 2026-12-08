@@ -1,3 +1,39 @@
+@font-face {
+  font-family: "Inter";
+  font-weight: 400;
+  src: url("../packages/motionir/fonts/Inter-400.ttf");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-weight: 500;
+  src: url("../packages/motionir/fonts/Inter-500.ttf");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-weight: 600;
+  src: url("../packages/motionir/fonts/Inter-600.ttf");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-weight: 700;
+  src: url("../packages/motionir/fonts/Inter-700.ttf");
+}
+
+@font-face {
+  font-family: "Noto Sans JP";
+  font-weight: 400;
+  src: url("../packages/motionir/fonts/NotoSansJP-400.ttf");
+}
+
+@font-face {
+  font-family: "Noto Sans JP";
+  font-weight: 700;
+  src: url("../packages/motionir/fonts/NotoSansJP-700.ttf");
+}
+
 :root {
   --bg: #ffffff;
   --surface: #fafafa;

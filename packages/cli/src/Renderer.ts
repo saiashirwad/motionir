@@ -8,7 +8,9 @@ import {
   Path,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { SvgFont } from "@motionir/svg";
 import { RenderError } from "./errors.ts";
+import { fontFaces, fontsOf } from "./fonts.ts";
 import type { Sheet } from "./sheet.ts";
 
 const browsers = [
@@ -21,16 +23,23 @@ const browsers = [
 
 const pageEntry = new URL("./page.ts", import.meta.url).pathname;
 
-const documentOf = (sheet: Sheet, script: string) => `<!doctype html>
+const documentOf = (
+  sheet: Sheet,
+  fonts: ReadonlyArray<SvgFont>,
+  script: string,
+) => `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
-<style>html, body { margin: 0; background: transparent; } canvas { display: block; }</style>
+<style>
+html, body { margin: 0; background: transparent; } canvas { display: block; }
+${fontFaces(fonts)}
+</style>
 </head>
 <body>
 <canvas></canvas>
 <script type="application/json" id="sheet">${JSON.stringify(sheet).replaceAll("<", "\\u003c")}</script>
-<script>${script}</script>
+<script type="module">${script}</script>
 </body>
 </html>
 `;
@@ -86,13 +95,17 @@ export class Renderer extends Context.Service<
           });
           const page = path.join(directory, "page.html");
           const png = path.join(directory, "frame.png");
-          yield* fs.writeFileString(page, documentOf(sheet, yield* script));
+          yield* fs.writeFileString(
+            page,
+            documentOf(sheet, yield* fontsOf(sheet.ir), yield* script),
+          );
           const [width, height] = sheet.size;
           const log = yield* spawner.string(
             ChildProcess.make(binary, [
               "--headless=new",
               "--disable-gpu",
               "--hide-scrollbars",
+              "--virtual-time-budget=10000",
               "--default-background-color=00000000",
               `--force-device-scale-factor=${sheet.scale}`,
               `--window-size=${Math.ceil(width)},${Math.ceil(height)}`,
@@ -108,6 +121,7 @@ export class Renderer extends Context.Service<
           return yield* fs.readFile(png);
         },
         Effect.scoped,
+        Effect.provideService(FileSystem.FileSystem, fs),
         Effect.catchTags({
           PlatformError: (cause) =>
             Effect.fail(new RenderError({ message: cause.message })),

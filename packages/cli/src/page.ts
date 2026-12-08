@@ -5,6 +5,7 @@ import type { Sheet } from "./sheet.ts";
 const sheet: Sheet = JSON.parse(
   document.getElementById("sheet")?.textContent ?? "",
 );
+await Promise.all([...document.fonts].map((face) => face.load()));
 const canvas = document.querySelector("canvas")!;
 const context = canvas.getContext("2d")!;
 const { scale, cells } = sheet;

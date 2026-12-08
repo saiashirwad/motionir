@@ -1,14 +1,7 @@
 import { expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { inter, notoSansJP, parseFace, type Face } from "motionir/fonts";
+import { chrome, measured } from "./support/chrome.ts";
 
 const files = [
   ...[400, 500, 600, 700].map((weight) => `Inter-${weight}.ttf`),
@@ -102,19 +95,6 @@ test("parseFace rejects bytes that are not a TrueType font", () => {
   expect(() => parseFace(new Uint8Array(64).fill(7))).toThrow("not TrueType");
 });
 
-const chrome = [
-  process.env.MOTIONIR_CHROME,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-].find((path) => path !== undefined && existsSync(path));
-if (chrome === undefined)
-  console.warn(
-    "font.test.ts: no Chrome found, set MOTIONIR_CHROME to measure the bundled fonts in a browser",
-  );
-
 const strings = [
   "Start free trial",
   "Hello, World",
@@ -178,64 +158,33 @@ const predict = (text: string, weight: number) => {
   };
 };
 
-const measure = (binary: string) => {
-  const directory = mkdtempSync(join(tmpdir(), "motionir-fonts-"));
-  const page = join(directory, "page.html");
-  const faces = [...inter, ...notoSansJP].map((face, i) => [
-    face.family,
-    url(files[i]!),
-    face.weight,
-  ]);
-  writeFileSync(
-    page,
-    `<!doctype html><meta charset="utf-8"><script>
-(async () => {
-  for (const [family, source, weight] of ${JSON.stringify(faces)})
-    document.fonts.add(await new FontFace(family, \`url(\${source})\`, { weight: String(weight) }).load());
-  const context = document.createElement("canvas").getContext("2d");
-  context.fontKerning = "none";
-  context.textRendering = "optimizeSpeed";
-  const results = [];
-  for (const weight of ${JSON.stringify(weights)}) {
-    context.font = \`\${weight} ${size}px Inter, Noto Sans JP\`;
-    for (const text of ${JSON.stringify(strings)}) {
-      const m = context.measureText(text);
-      results.push({
-        width: m.width,
-        left: m.actualBoundingBoxLeft,
-        right: m.actualBoundingBoxRight,
-        ascent: m.actualBoundingBoxAscent,
-        descent: m.actualBoundingBoxDescent,
-      });
-    }
+const measure = () =>
+  measured<ReadonlyArray<ReturnType<typeof predict>>>(`
+context.textAlign = "left";
+const results = [];
+for (const weight of ${JSON.stringify(weights)}) {
+  context.font = \`\${weight} ${size}px Inter, Noto Sans JP\`;
+  for (const text of ${JSON.stringify(strings)}) {
+    const m = context.measureText(text);
+    results.push({
+      width: m.width,
+      left: m.actualBoundingBoxLeft,
+      right: m.actualBoundingBoxRight,
+      ascent: m.actualBoundingBoxAscent,
+      descent: m.actualBoundingBoxDescent,
+    });
   }
-  document.body.textContent = JSON.stringify(results);
-})();
-</script><body></body>`,
-  );
-  const dom = Bun.spawnSync([
-    binary,
-    "--headless=new",
-    "--disable-gpu",
-    "--allow-file-access-from-files",
-    "--virtual-time-budget=10000",
-    "--dump-dom",
-    `file://${page}`,
-  ]).stdout.toString();
-  rmSync(directory, { recursive: true });
-  return JSON.parse(dom.match(/<body>(.*)<\/body>/s)![1]!) as ReadonlyArray<
-    ReturnType<typeof predict>
-  >;
-};
+}
+document.body.textContent = JSON.stringify(results);`);
 
 test.skipIf(chrome === undefined)(
   "Chrome canvas widths and ink boxes at 100px are what the faces predict",
   () => {
-    const measured = measure(chrome!);
+    const measurements = measure();
     weights
       .flatMap((weight) => strings.map((text) => predict(text, weight)))
       .forEach((predicted, i) => {
-        const canvas = measured[i]!;
+        const canvas = measurements[i]!;
         expect(Math.abs(canvas.width - predicted.width)).toBeLessThanOrEqual(
           0.01,
         );

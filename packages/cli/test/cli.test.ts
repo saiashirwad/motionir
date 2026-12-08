@@ -10,11 +10,14 @@ import {
 import { Prover, SceneLoader } from "@motionir/effect";
 import { describe, expect, test } from "bun:test";
 import {
+  Console,
   Context,
   Effect,
   FileSystem,
   Layer,
+  Option,
   Path,
+  Record,
   Ref,
   Runtime,
   Schema,
@@ -390,3 +393,40 @@ describe("emit", () => {
     }).pipe(Effect.scoped),
   );
 });
+
+test("frames draw text with the bundled faces, not a fallback", () =>
+  Effect.gen(function* () {
+    const renderer = yield* Renderer;
+    const { scene } = yield* (yield* SceneLoader).load(launch, Option.none());
+    const shot = (ir: Sheet["ir"]) =>
+      renderer.render({
+        ir,
+        scale: 1,
+        size: ir.size,
+        cells: [
+          {
+            label: "",
+            trace: { time: 0, params: {}, events: [] },
+            marks: [],
+            box: [0, 0, ...ir.size],
+          },
+        ],
+      });
+    const unbundled = Record.map(scene.ir.layers, (layer) =>
+      layer.kind === "text" ? { ...layer, font: "Unbundled" } : layer,
+    );
+    expect(yield* shot(scene.ir)).not.toEqual(
+      yield* shot({ ...scene.ir, layers: unbundled }),
+    );
+  }).pipe(
+    Effect.catchIf(
+      ({ message }) => message.startsWith("no Chrome"),
+      ({ message }) => Console.warn(message),
+    ),
+    Effect.provide(
+      Layer.mergeAll(SceneLoader.layer, Renderer.layerChrome).pipe(
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+    Effect.runPromise,
+  ));

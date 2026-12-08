@@ -1,20 +1,27 @@
 import { emit as emitLottie } from "@motionir/lottie";
 import { SceneLoader } from "@motionir/effect";
-import { emit as emitSvg } from "@motionir/svg";
+import { emit as emitSvg, type SvgFont } from "@motionir/svg";
 import { Console, Effect, Option, Path } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { Scene } from "motionir";
 import type { EmitOptions } from "motionir/target";
-import { EmitError } from "./errors.ts";
+import { EmitError, FileError } from "./errors.ts";
+import { fontFaces, fontsOf } from "./fonts.ts";
 import { event, file, json, out, param, scene, stateOf } from "./input.ts";
 import { EmitOutput, print, reporting, save } from "./output.ts";
 
 const targets = {
   svg: {
     extension: "svg",
-    emit: (scene: Scene, name: string, options: EmitOptions) => {
+    emit: (
+      scene: Scene,
+      name: string,
+      options: EmitOptions,
+      fonts: ReadonlyArray<SvgFont>,
+    ) => {
       const { output, report } = emitSvg(scene, {
         ...options,
+        fonts,
         title: name,
         idPrefix: name,
         repeatCount: "indefinite",
@@ -36,6 +43,7 @@ const targets = {
 const previewOf = (
   name: string,
   [width, height]: Scene["ir"]["size"],
+  fonts: ReadonlyArray<SvgFont>,
   figures: ReadonlyArray<string>,
 ) => `<!doctype html>
 <html lang="en">
@@ -45,12 +53,14 @@ const previewOf = (
 <style>
 body { margin: 0; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; background: #09090b; }
 img, div { width: ${width}px; height: ${height}px; background: #000; border-radius: 8px; }
+${fontFaces(fonts)}
 </style>
 <script src="https://unpkg.com/lottie-web@5.12.2/build/player/lottie_svg.min.js"></script>
 </head>
 <body>
 ${figures.join("\n")}
-<script>
+<script type="module">
+await Promise.all([...document.fonts].map((face) => face.load()));
 for (const container of document.querySelectorAll("[data-lottie]"))
   lottie.loadAnimation({ container, renderer: "svg", loop: true, autoplay: true, path: container.dataset.lottie });
 </script>
@@ -99,14 +109,20 @@ export const emit = Command.make(
       );
       const chosen =
         input.target.length > 0 ? input.target : (["svg", "lottie"] as const);
+      const fonts = yield* Effect.mapError(
+        fontsOf(scene.ir),
+        ({ message }) => new FileError({ path: "motionir/fonts", message }),
+      );
       const outputs = yield* Effect.forEach(
         chosen,
         Effect.fn(function* (target) {
           const { extension, emit } = targets[target];
-          const { text, report } = emit(scene, name, {
-            ...state,
-            fps: input.fps,
-          });
+          const { text, report } = emit(
+            scene,
+            name,
+            { ...state, fps: input.fps },
+            fonts,
+          );
           const dropped = report.notes.filter(
             ({ handling }) => handling === "dropped",
           );
@@ -131,6 +147,7 @@ export const emit = Command.make(
           previewOf(
             name,
             scene.ir.size,
+            fonts,
             chosen.map((target) => targets[target].preview(name)),
           ),
         );
