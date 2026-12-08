@@ -1,19 +1,12 @@
 import { Schema } from "effect";
-import type { Location, SceneIR } from "motionir";
-import { prove, type Check } from "motionir/prove";
-import { LocationSchema, OutcomeSchema, SceneIRSchema } from "motionir/schema";
+import { prove } from "motionir/prove";
+import { CheckSchema, OutcomeSchema, SceneSchema } from "motionir/schema";
 import { proofsOf, seconds } from "./proofs.ts";
 import { ticksOf } from "./ticks.ts";
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null;
-
-const Sources = Schema.Record(Schema.String, LocationSchema);
-
 export const LoadedScene = Schema.Struct({
-  ir: SceneIRSchema,
+  ...SceneSchema.fields,
   refs: Schema.Struct({}),
-  sources: Sources,
 });
 
 export const Loaded = Schema.Struct({
@@ -29,22 +22,9 @@ export const Loaded = Schema.Struct({
       align: Schema.Literals(["start", "middle", "end"]),
     }),
   ),
-  sources: Sources,
+  sources: SceneSchema.fields.sources,
 });
 export type Loaded = typeof Loaded.Type;
-
-const isScene = (
-  value: unknown,
-): value is {
-  readonly ir: SceneIR;
-  readonly sources: Readonly<Record<string, Location>>;
-} => isRecord(value) && "ir" in value && "refs" in value && "sources" in value;
-
-const isCheck = (value: unknown): value is Check =>
-  isRecord(value) &&
-  "label" in value &&
-  "severity" in value &&
-  "holds" in value;
 
 const relative = (file: string): string => {
   const marker = file.lastIndexOf("/examples/");
@@ -56,13 +36,11 @@ export const loadedOf = (
   module: Readonly<Record<string, unknown>>,
 ): Loaded => {
   const exported = Object.values(module);
-  const found = exported.find(isScene);
+  const found = exported.find(Schema.is(SceneSchema));
   if (found === undefined)
     throw new Error(`examples/${name}.ts exports no scene`);
   const scene = { ir: found.ir, refs: {}, sources: found.sources };
-  const checks = exported.flatMap((value) =>
-    Array.isArray(value) ? value.filter(isCheck) : [],
-  );
+  const checks = exported.filter(Schema.is(Schema.Array(CheckSchema))).flat();
   const duration = scene.ir.duration;
   const [width, height] = scene.ir.size;
   return {

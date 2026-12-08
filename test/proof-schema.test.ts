@@ -5,21 +5,12 @@ import { Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { prove, type Check, type Outcome } from "motionir/prove";
 import { at } from "motionir/query";
-import { CheckSchema, OutcomeSchema } from "motionir/schema";
+import { CheckSchema, OutcomeSchema, SceneSchema } from "motionir/schema";
 
 const dirs = [
   join(import.meta.dir, "..", "examples"),
   join(import.meta.dir, "fixtures"),
 ];
-
-const isScene = (value: unknown): value is Scene =>
-  typeof value === "object" && value !== null && "ir" in value;
-
-const isCheck = (value: unknown): value is Check =>
-  typeof value === "object" &&
-  value !== null &&
-  "label" in value &&
-  "holds" in value;
 
 const examples = await Promise.all(
   dirs
@@ -32,11 +23,11 @@ const examples = await Promise.all(
       const exported: ReadonlyArray<unknown> = Object.values(
         await import(join(dir, file)),
       );
-      const scene = exported.find(isScene);
+      const scene = exported.find(Schema.is(SceneSchema));
       if (scene === undefined) throw new Error(`${file} exports no scene`);
-      const checks = exported.flatMap((value) =>
-        Array.isArray(value) ? value.filter(isCheck) : [],
-      );
+      const checks = exported
+        .filter(Schema.is(Schema.Array(CheckSchema)))
+        .flat();
       return { name: file.slice(0, -3), scene, checks };
     }),
 );

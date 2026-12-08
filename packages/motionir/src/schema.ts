@@ -388,6 +388,12 @@ export const LocationSchema: Schema.Codec<Location> = Schema.Struct({
   column: Schema.Finite,
 });
 
+export const SceneSchema = Schema.Struct({
+  ir: SceneIRSchema,
+  refs: Schema.Unknown,
+  sources: Schema.Record(Schema.String, LocationSchema),
+});
+
 const CheckStruct = Schema.Struct({
   label: Schema.String,
   severity: Severity,
