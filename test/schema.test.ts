@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Effect, SchemaIssue } from "effect";
 import {
   capabilities,
   easing,
@@ -7,7 +8,6 @@ import {
   linear,
   path,
   scene,
-  SceneError,
 } from "motionir";
 import { decodeIR } from "motionir/schema";
 
@@ -21,15 +21,15 @@ const valid = () => ({
   params: {},
 });
 
-const issuesOf = (input: unknown) => {
-  try {
-    decodeIR(input);
-  } catch (e) {
-    expect(e).toBeInstanceOf(SceneError);
-    return (e as SceneError).issues;
-  }
-  throw new Error("did not throw");
-};
+const decode = (input: unknown) => Effect.runSync(decodeIR(input));
+
+const issuesOf = (input: unknown) =>
+  SchemaIssue.makeFormatterStandardSchemaV1()(
+    Effect.runSync(Effect.flip(decodeIR(input))).issue,
+  ).issues.map(({ path = [], message }) => ({
+    path: path.join("."),
+    message,
+  }));
 
 const mutate = (change: (draft: any) => void) => {
   const draft = valid();
@@ -74,17 +74,17 @@ const demo = scene({ size: [100, 80], duration: 2 }, (s) => {
 
 describe("decodeIR", () => {
   test("decodes a valid scene IR", () => {
-    const ir = decodeIR(valid());
+    const ir = decode(valid());
     expect(ir.root).toBe("root");
     expect(Object.isFrozen(ir)).toBe(true);
   });
 
   test("round trips a built scene with clip, paths, gradients and text metrics through JSON", () => {
-    expect(decodeIR(JSON.parse(JSON.stringify(demo.ir)))).toEqual(demo.ir);
+    expect(decode(JSON.parse(JSON.stringify(demo.ir)))).toEqual(demo.ir);
   });
 
   test("capabilities works directly on decoded SceneIR", () => {
-    const decoded = decodeIR(JSON.parse(JSON.stringify(demo.ir)));
+    const decoded = decode(JSON.parse(JSON.stringify(demo.ir)));
     expect(capabilities(decoded)).toEqual(capabilities(demo));
   });
 });

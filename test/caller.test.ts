@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 import {
   capabilities,
   easing,
@@ -168,7 +169,9 @@ test("owner caller example", () => {
   }).during;
   const onStageSpans = intervals(checkout, onStage(checkout.refs.sheet)).during;
   const caps = capabilities(checkout);
-  const decoded = decodeIR(JSON.parse(JSON.stringify(checkout.ir)));
+  const decoded = Effect.runSync(
+    decodeIR(JSON.parse(JSON.stringify(checkout.ir))),
+  );
   expect(report.outcomes.length).toBe(checks.length);
   expect(frame.param("screen")).toBe("paying");
   expect(frame.holds(onStage(checkout.refs.sheet))).toBe(true);

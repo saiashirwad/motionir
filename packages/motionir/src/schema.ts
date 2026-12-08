@@ -1,4 +1,4 @@
-import { Result, Schema, SchemaIssue, SchemaTransformation } from "effect";
+import { Effect, flow, Schema, SchemaTransformation } from "effect";
 import {
   channels,
   isBool,
@@ -18,17 +18,8 @@ import {
 } from "./ast.ts";
 import { freeze } from "./build.ts";
 import type { Binding, Continuous, Event, Location, SceneIR } from "./ir.ts";
-import {
-  SceneError,
-  type Check,
-  type Counterexample,
-  type Interval,
-  type Issue,
-  type Outcome,
-} from "./types.ts";
+import type { Check, Counterexample, Interval, Outcome } from "./types.ts";
 import { validateIR } from "./validate.ts";
-
-export type { Issue };
 
 const Vec = Schema.Tuple([Schema.Finite, Schema.Finite]);
 const Color = Schema.Tuple([
@@ -197,7 +188,19 @@ export const SceneIRSchema = Schema.Struct({
   bindings: Schema.Record(Schema.String, Bindings),
   clocks: Schema.Record(Schema.String, Clock),
   params: Schema.Record(Schema.String, Param),
-});
+}).check(
+  Schema.makeFilter((ir) =>
+    validateIR(ir).map(({ path, message }) => ({
+      path: path.split("."),
+      issue: message,
+    })),
+  ),
+);
+
+export const decodeIR = flow(
+  Schema.decodeUnknownEffect(SceneIRSchema, { errors: "all" }),
+  Effect.map(freeze),
+);
 
 type Plain<T> = T extends Num
   ? PlainOf<NumData>
@@ -512,27 +515,3 @@ export const EmitReportSchema = Schema.Struct({
   ),
   ok: Schema.Boolean,
 });
-
-const pathOf = (
-  path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>,
-): string =>
-  path
-    .map((each) => String(typeof each === "object" ? each.key : each))
-    .join(".");
-
-const toIssues = (issue: SchemaIssue.Issue): ReadonlyArray<Issue> =>
-  SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues.map(
-    ({ path = [], message }) => ({ path: pathOf(path), message }),
-  );
-
-export function decodeIR(input: unknown): SceneIR {
-  const decoded = Schema.decodeUnknownResult(SceneIRSchema)(input, {
-    errors: "all",
-  });
-  if (Result.isFailure(decoded))
-    throw new SceneError(toIssues(decoded.failure.issue));
-  const ir = decoded.success as unknown as SceneIR;
-  const issues = validateIR(ir);
-  if (issues.length > 0) throw new SceneError(issues);
-  return freeze(ir);
-}

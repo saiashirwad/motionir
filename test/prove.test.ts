@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import {
   easing,
   hex,
@@ -633,7 +634,9 @@ describe("reports", () => {
   const two = crossing(0);
 
   test("decoded IR can be proved directly", () => {
-    const decoded = decodeIR(JSON.parse(JSON.stringify(two.ir)));
+    const decoded = Effect.runSync(
+      decodeIR(JSON.parse(JSON.stringify(two.ir))),
+    );
     const report = prove(decoded, [check("apart", apart("a", "b"))]);
     expect(report.ok).toBe(false);
     expect(report.outcomes[0]!.status).toBe("fail");
