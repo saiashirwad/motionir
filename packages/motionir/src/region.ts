@@ -613,22 +613,27 @@ export function regionView(motion: Motion, region: Region): View {
       clock.edge === "enter"
         ? current === clock.value && before !== clock.value
         : before === clock.value && current !== clock.value;
-    let level: ChoiceState | Origin = stateOf(r, clock.param);
+    const state = stateOf(r, clock.param);
+    if (state.kind === "settled")
+      return { span: { lo: D, hi: D }, dim: undefined };
+    if (state.kind === "free")
+      return { span: { lo: 0, hi: D }, dim: `choice:${clock.param}:0` };
+    let current = state.now;
+    let age = state.age;
+    let prior = state.from;
     let depth = 0;
     let lo = 0;
     let hi = 0;
     let widest = 0;
     let widestWidth = -1;
-    while (level.kind === "moving") {
-      const width = level.age.hi - level.age.lo;
+    for (;;) {
+      const width = age.hi - age.lo;
       if (width > widestWidth) {
         widestWidth = width;
         widest = depth;
       }
-      lo += level.age.lo;
-      hi += level.age.hi;
-      const current = "now" in level ? level.now : level.value;
-      const prior: Origin = level.from;
+      lo += age.lo;
+      hi += age.hi;
       if (prior.kind === "free") {
         if (lo >= D) return { span: { lo: D, hi: D }, dim: undefined };
         return {
@@ -643,16 +648,13 @@ export function regionView(motion: Motion, region: Region): View {
           dim: `age:${clock.param}:${widest}`,
         };
       }
-      if (lo >= D) return { span: { lo: D, hi: D }, dim: undefined };
-      level = prior;
+      if (lo >= D || prior.kind === "settled")
+        return { span: { lo: D, hi: D }, dim: undefined };
+      current = prior.value;
+      age = prior.age;
+      prior = prior.from;
       depth++;
     }
-    if (level.kind === "settled")
-      return { span: { lo: D, hi: D }, dim: undefined };
-    return {
-      span: { lo: Math.min(lo, D), hi: D },
-      dim: `choice:${clock.param}:0`,
-    };
   };
 
   const past = (
