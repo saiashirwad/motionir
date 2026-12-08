@@ -2,6 +2,7 @@ import { cubic, easing, keyframes, scene } from "motionir";
 import {
   apart,
   inside,
+  is,
   legible,
   onStage,
   readableSize,
@@ -10,6 +11,8 @@ import {
 import { check } from "motionir/prove";
 
 const PADDING = 16;
+const BADGE_WIDTH = 56;
+const BADGE_PADDING = 11;
 const widths = { regular: 312, compact: 216 } as const;
 const copy = {
   en: { plan: "Pro plan", cta: "Start free trial", note: "Cancel anytime" },
@@ -21,22 +24,29 @@ const copy = {
   ja: { plan: "プロプラン", cta: "無料で試す", note: "いつでも解約可能" },
 } as const;
 const prices = {
-  monthly: { en: "$12 / month", de: "12 € / Monat", ja: "¥1,800 / 月" },
-  yearly: { en: "$96 / year", de: "96 € / Jahr", ja: "¥14,400 / 年" },
+  monthly: { en: "$12 / month", de: "12 €/Monat", ja: "¥1,800 / 月" },
+  yearly: { en: "$96 / year", de: "96 €/Jahr", ja: "¥14,400 / 年" },
 } as const;
+const savingSteps = Array.from(
+  { length: 21 },
+  (_, i) => [i * 5, `-${i * 5}%`, easing.step] as const,
+);
 
 export const bugLocaleOverflow = scene(
   { size: [360, 300], duration: 3 },
   (s) => {
     const locale = s.choice("locale", ["en", "de", "ja"]);
-    const billing = s.choice("billing", ["monthly", "yearly"]);
+    const billing = s.choice("billing", ["monthly", "yearly"], {
+      transition: 0.45,
+      ease: cubic(0.34, 1.56, 0.64, 1),
+    });
     const layout = s.choice("layout", ["regular", "compact"], {
       transition: 0.4,
       ease: cubic(0.3, 0, 0.2, 1),
     });
     const theme = s.choice("theme", ["dark", "light"]);
+    const discount = s.range("discount", { min: 0, max: 100, initial: 20 });
     const intro = s.span("intro", { duration: 0.5 });
-    const sweep = s.loop("sweep", { period: 3 });
 
     const ink = theme.match({ dark: "#fafafa", light: "#111114" });
     const muted = theme.match({ dark: "#a1a1aa", light: "#52525b" });
@@ -66,7 +76,7 @@ export const bugLocaleOverflow = scene(
         });
         const plan = g.text("plan", {
           content: localized("plan"),
-          offset: [0, -82],
+          offset: [0, -84],
           fontSize: 14,
           weight: 600,
           fill: muted,
@@ -82,6 +92,27 @@ export const bugLocaleOverflow = scene(
           fill: ink,
         });
 
+        const saving = g.group(
+          "saving",
+          {
+            offset: billing.match({ monthly: [260, -46], yearly: [136, -46] }),
+          },
+          (b) => {
+            const chip = b.rect("chip", {
+              size: [BADGE_WIDTH, 26],
+              radius: 13,
+              fill: "#15803d",
+            });
+            const label = b.text("label", {
+              content: keyframes(discount, ...savingSteps),
+              fontSize: 13,
+              weight: 700,
+              fill: "#ffffff",
+            });
+            return { chip, label };
+          },
+        );
+
         const button = g.group("button", { offset: [0, 28] }, (b) => {
           const pill = b.rect("pill", {
             size: layout.match({
@@ -90,16 +121,6 @@ export const bugLocaleOverflow = scene(
             }),
             radius: 26,
             fill: "#4338ca",
-          });
-          b.ellipse("spark", {
-            size: [8, 8],
-            fill: "#c7d2fe",
-            offset: keyframes(
-              sweep,
-              [0, [-90, -26], easing.inOut],
-              [1.5, [90, -26], easing.inOut],
-              [3, [-90, -26]],
-            ),
           });
           const label = b.text("label", {
             content: localized("cta"),
@@ -117,21 +138,32 @@ export const bugLocaleOverflow = scene(
           weight: 500,
           fill: muted,
         });
-        return { surface, plan, price, button, note };
+        return { surface, plan, price, saving, button, note };
       },
     );
 
-    return { card, locale, billing, layout, theme };
+    return { card, locale, billing, layout, theme, discount };
   },
 );
 
-const { card } = bugLocaleOverflow.refs;
+const { card, billing } = bugLocaleOverflow.refs;
 const { pill, label } = card.button;
+const { chip } = card.saving;
 
 export const bugLocaleOverflowChecks = [
   check(
     "BUG: button label keeps its padding in every locale and layout",
     width(label).le(width(pill).sub(2 * PADDING)),
+  ),
+  check(
+    "BUG: savings chip never touches the price, in any locale, while it springs in",
+    apart(card.price, chip),
+  ),
+  check(
+    "BUG: savings label keeps its padding for every discount",
+    is(billing, "yearly").implies(
+      width(card.saving.label).le(BADGE_WIDTH - 2 * BADGE_PADDING),
+    ),
   ),
   check("Card stays on stage through the intro", onStage(card.surface)),
   check(
@@ -152,8 +184,10 @@ export const bugLocaleOverflowChecks = [
     }),
   ),
   check(
-    "Button label is legible on the button",
-    legible({ layers: [label], background: pill }),
+    "Button and savings labels are legible on their fills",
+    legible({ layers: [label], background: pill }).and(
+      legible({ layers: [card.saving.label], background: chip }),
+    ),
   ),
   check(
     "Button stays inside the card in both layouts",
