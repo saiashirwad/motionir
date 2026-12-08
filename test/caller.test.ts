@@ -27,26 +27,26 @@ import { decodeIR } from "@motionir/effect/schema";
 const specs = [
   {
     id: "tee",
-    label: { en: "Tee", ja: "シャツ" },
+    label: { en: "Tee", de: "Hemd" },
     price: "$24",
     swatch: "#ef4444",
   },
   {
     id: "cap",
-    label: { en: "Cap", ja: "帽子" },
+    label: { en: "Cap", de: "Kappe" },
     price: "$18",
     swatch: "#3b82f6",
   },
   {
     id: "mug",
-    label: { en: "Mug", ja: "マグ" },
+    label: { en: "Mug", de: "Becher" },
     price: "$12",
     swatch: "#22c55e",
   },
 ] as const;
 
 type Theme = "light" | "dark";
-type Locale = "en" | "ja";
+type Locale = "en" | "de";
 
 function bagRow(
   s: Scope,
@@ -117,7 +117,7 @@ export const checkout = scene({ size: [480, 420], duration: 4 }, (s) => {
     transition: 0.25,
   });
   const theme = s.choice("theme", ["light", "dark"], { transition: 0.2 });
-  const locale = s.choice("locale", ["en", "ja"]);
+  const locale = s.choice("locale", ["en", "de"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
 
   const sheet = s.group(
@@ -162,7 +162,7 @@ test("owner caller example", () => {
   const report = prove(checkout, checks);
   const frame = at(checkout, {
     time: 1.2,
-    params: { screen: "paying", theme: "dark", locale: "ja", tip: 15 },
+    params: { screen: "paying", theme: "dark", locale: "de", tip: 15 },
   });
   const spans = intervals(checkout, shown(checkout.refs.sheet.spinner), {
     params: { screen: "paying" },

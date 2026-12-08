@@ -14,8 +14,10 @@ export {
 export { capabilities } from "./capabilities.ts";
 export { SceneError } from "./types.ts";
 export type {
+  Anchor,
   Binding,
   Bindings,
+  Box,
   ClipShape,
   Clock,
   Color,
@@ -68,9 +70,7 @@ export type {
   SpanOptions,
   StaggerOptions,
   StrokeProps,
-  TextMeasurer,
   TextProps,
-  TextStyle,
   TransformProps,
   Value,
 } from "./types.ts";

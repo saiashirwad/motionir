@@ -321,33 +321,28 @@ describe("props", () => {
   });
 
   test("layer specific fields stay on the layer and text bakes metrics", () => {
-    const s = scene(
-      {
-        size: [10, 10],
-        measureText: (text, style) => [
-          text.length * style.fontSize,
-          style.fontSize * 1.2,
+    const s = scene({ size: [10, 10] }, (r) => {
+      r.text("t", { content: "A A" });
+      r.path("p", {
+        points: [
+          [0, 0],
+          [1, 1],
         ],
-      },
-      (r) => {
-        r.text("t", { content: "hi" });
-        r.path("p", {
-          points: [
-            [0, 0],
-            [1, 1],
-          ],
-          closed: true,
-        });
-        r.image("i", { src: "a.png" });
-        r.hole("h");
-      },
-    );
+        closed: true,
+      });
+      r.image("i", { src: "a.png" });
+      r.hole("h");
+    });
     expect(s.ir.layers.t).toEqual({
       kind: "text",
-      font: "system-ui, sans-serif",
+      font: "Inter",
       fontSize: 16,
       weight: 400,
-      metrics: { hi: { min: [-16, -9.6], max: [16, 9.6] } },
+      anchor: "middle",
+      baseline: 5.8203125,
+      metrics: {
+        "A A": { min: [-13.2890625, -9.6796875], max: [13.2890625, 9.6796875] },
+      },
     });
     expect(s.ir.layers.p).toEqual({
       kind: "path",
@@ -360,7 +355,7 @@ describe("props", () => {
     expect(s.ir.layers.i).toEqual({ kind: "image", src: "a.png" });
     expect(s.ir.layers.h).toEqual({ kind: "hole" });
     expect(s.ir.bindings.t).toEqual({
-      content: { kind: "const", value: "hi" },
+      content: { kind: "const", value: "A A" },
     });
   });
 

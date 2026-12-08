@@ -446,20 +446,20 @@ describe("legible", () => {
     passes(clipped, onStage(clipped.refs.win.ticker));
   });
 
-  test("baked custom text metrics govern inside proofs", () => {
-    const narrow = scene(
-      { size: [200, 100], measureText: (text) => [text.length * 30, 20] },
-      (s) => {
-        const card = s.rect("card", { size: [100, 40], offset: [100, 50] });
-        const title = s.text("title", {
-          content: "Wide",
-          fontSize: 14,
-          offset: [100, 50],
-        });
-        return { card, title };
-      },
-    );
-    failure(narrow, inside(narrow.refs.title, narrow.refs.card));
+  test("the anchored metrics box governs inside proofs", () => {
+    const row = scene({ size: [200, 100] }, (s) => {
+      const left = s.rect("left", { size: [60, 40], offset: [130, 50] });
+      const around = s.rect("around", { size: [60, 40], offset: [100, 50] });
+      const title = s.text("title", {
+        content: "Wide",
+        fontSize: 20,
+        anchor: "start",
+        offset: [100, 50],
+      });
+      return { left, around, title };
+    });
+    passes(row, inside(row.refs.title, row.refs.left));
+    failure(row, inside(row.refs.title, row.refs.around));
   });
 });
 

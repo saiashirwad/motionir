@@ -71,6 +71,8 @@ const layers: Readonly<Record<string, Layer>> = {
     font: "sans",
     fontSize: 10,
     weight: 400,
+    anchor: "start",
+    baseline: 3,
     metrics: {
       hi: { min: [0, -6], max: [11, 6] },
       bonjour: { min: [-2, -6], max: [40, 7] },
@@ -256,30 +258,6 @@ describe("text, paths, clips and gradients", () => {
     expect(fr.layer("label").content).toBe("bonjour");
     expect(fr.value("label", "size")).toEqual([42, 13]);
     near(fr.bounds("label"), [98, 4], [140, 17]);
-  });
-
-  test("CJK characters use wide metrics and custom measureText overrides estimates", () => {
-    const cjk = scene({ size: [200, 100] }, (s) => {
-      const jp = s.text("jp", {
-        content: "分析",
-        fontSize: 20,
-        offset: [100, 50],
-      });
-      return { jp };
-    });
-    expect(at(cjk, 0).value(cjk.refs.jp, "size")[0]).toBeCloseTo(40, 9);
-    const custom = scene(
-      { size: [200, 100], measureText: (text) => [text.length * 15, 30] },
-      (s) => {
-        const t = s.text("t", {
-          content: "hi",
-          fontSize: 10,
-          offset: [100, 50],
-        });
-        return { t };
-      },
-    );
-    expect(at(custom, 0).value(custom.refs.t, "size")).toEqual([30, 30]);
   });
 
   test("a text layer rejects a size binding", () => {

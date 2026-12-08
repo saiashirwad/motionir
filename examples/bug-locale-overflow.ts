@@ -8,11 +8,12 @@ import {
   readableSize,
   width,
 } from "motionir/expr";
+import { inter, notoSansJP } from "motionir/fonts";
 import { check } from "motionir/prove";
 
 const PADDING = 16;
 const BADGE_WIDTH = 56;
-const BADGE_PADDING = 11;
+const BADGE_PADDING = 9;
 const widths = { regular: 312, compact: 216 } as const;
 const copy = {
   en: { plan: "Pro plan", cta: "Start free trial", note: "Cancel anytime" },
@@ -33,7 +34,7 @@ const savingSteps = Array.from(
 );
 
 export const bugLocaleOverflow = scene(
-  { size: [360, 300], duration: 3 },
+  { size: [360, 300], duration: 3, fonts: [...inter, ...notoSansJP] },
   (s) => {
     const locale = s.choice("locale", ["en", "de", "ja"]);
     const billing = s.choice("billing", ["monthly", "yearly"], {
@@ -95,7 +96,7 @@ export const bugLocaleOverflow = scene(
         const saving = g.group(
           "saving",
           {
-            offset: billing.match({ monthly: [260, -46], yearly: [136, -46] }),
+            offset: billing.match({ monthly: [260, -46], yearly: [126, -46] }),
           },
           (b) => {
             const chip = b.rect("chip", {

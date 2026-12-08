@@ -1,5 +1,7 @@
 import { caller } from "./caller.ts";
-import { estimateTextSize, stringsOf } from "./evaluate.ts";
+import { stringsOf } from "./evaluate.ts";
+import type { Face } from "./font.ts";
+import { inter } from "./fonts/inter.ts";
 import {
   freeze,
   time as timeId,
@@ -18,7 +20,7 @@ import {
   type SceneIR,
   type Vec,
 } from "./ir.ts";
-import { centered } from "./space.ts";
+import { baselineOf, boxOf, stackOf, uncovered } from "./text.ts";
 import {
   SceneError,
   type ChoiceRef,
@@ -293,6 +295,7 @@ interface State {
   readonly params: Record<string, Param>;
   readonly sources: Record<string, Location>;
   readonly taken: Set<string>;
+  readonly fonts: ReadonlyArray<Face>;
 }
 
 const structural = new Set([
@@ -300,9 +303,9 @@ const structural = new Set([
   "closed",
   "segments",
   "shape",
-  "font",
   "fontSize",
   "weight",
+  "anchor",
   "src",
   "stroke",
 ]);
@@ -595,19 +598,36 @@ function makeScope(
         props,
         caller(),
       ),
-    text: (id, props) =>
-      declareLayer(
+    text(id, props) {
+      const source = caller();
+      const { fontSize = 16, weight = 400, anchor = "middle" } = props;
+      const stack = stackOf(state.fonts, weight);
+      const font = stack.map((face) => face.family).join(", ");
+      const strings = stringsOf(state.params, toBinding(props.content));
+      const issues = strings.flatMap((text) =>
+        uncovered(stack, text).map((char) => ({
+          path: `layers.${full(id)}`,
+          message: `${font} has no glyph for ${JSON.stringify(char)}`,
+        })),
+      );
+      if (issues.length > 0) throw new SceneError(issues);
+      return declareLayer(
         id,
         {
           kind: "text",
-          font: props.font ?? "system-ui, sans-serif",
-          fontSize: props.fontSize ?? 16,
-          weight: props.weight ?? 400,
-          metrics: {},
+          font,
+          fontSize,
+          weight,
+          anchor,
+          baseline: baselineOf(stack, fontSize),
+          metrics: Object.fromEntries(
+            strings.map((text) => [text, boxOf(stack, fontSize, anchor, text)]),
+          ),
         },
         props,
-        caller(),
-      ),
+        source,
+      );
+    },
     image: (id, props) =>
       declareLayer(id, { kind: "image", src: props.src }, props, caller()),
     hole: (id, props = {}) =>
@@ -702,11 +722,9 @@ export function scene<R>(
     params: {},
     sources: {},
     taken: new Set([rootId]),
+    fonts: options.fonts ?? inter,
   };
   const refs = body(makeScope(state, "", rootId, "group"));
-  const measure =
-    options.measureText ??
-    ((text, style) => estimateTextSize(text, style.fontSize));
   const layers = Object.fromEntries(
     Object.entries(state.layers).map(([id, layer]): [string, Layer] => {
       if (layer.kind === "group")
@@ -720,20 +738,6 @@ export function scene<R>(
             children: state.children.get(id) ?? [],
           },
         ];
-      if (layer.kind === "text") {
-        const style = {
-          font: layer.font,
-          fontSize: layer.fontSize,
-          weight: layer.weight,
-        };
-        const metrics = Object.fromEntries(
-          stringsOf(
-            state.params,
-            state.bindings[id]?.content as Binding<string> | undefined,
-          ).map((text) => [text, centered(measure(text, style))]),
-        );
-        return [id, { ...layer, metrics }];
-      }
       return [id, layer];
     }),
   );

@@ -157,6 +157,8 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
     font: Schema.String,
     fontSize: Schema.Finite,
     weight: Schema.Finite,
+    anchor: Schema.Literals(["start", "middle", "end"]),
+    baseline: Schema.Finite,
     metrics: Schema.Record(
       Schema.String,
       Schema.Struct({ min: Vec, max: Vec }),

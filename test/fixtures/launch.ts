@@ -18,6 +18,7 @@ import {
   speedLimit,
   within,
 } from "motionir/expr";
+import { inter, notoSansJP } from "motionir/fonts";
 import { check } from "motionir/prove";
 import { track } from "motionir/query";
 
@@ -81,255 +82,273 @@ const captions = [
 
 const stroke = "#80808033" as const;
 
-export const launch = scene({ size: [720, 480], duration: 10 }, (s) => {
-  const intro = s.span("intro", { start: 0, duration: 0.8 });
-  const subtitle = s.span("subtitle", { after: intro, duration: 0.5 });
-  const cards = s.stagger("features", {
-    count: 4,
-    start: 2.2,
-    duration: 0.5,
-    step: 0.25,
-  });
-  const stats = s.span("stats-in", { start: 4.4, duration: 0.6 });
-  const cta = s.span("cta-in", { start: 6.5, duration: 0.6 });
-  const glow = s.loop("glow", { period: 3 });
-  const locale = s.choice("locale", ["en", "de", "ja"], { transition: 0.2 });
-  const theme = s.choice("theme", ["light", "dark"]);
+export const launch = scene(
+  { size: [720, 480], duration: 10, fonts: [...inter, ...notoSansJP] },
+  (s) => {
+    const intro = s.span("intro", { start: 0, duration: 0.8 });
+    const subtitle = s.span("subtitle", { after: intro, duration: 0.5 });
+    const cards = s.stagger("features", {
+      count: 4,
+      start: 2.2,
+      duration: 0.5,
+      step: 0.25,
+    });
+    const stats = s.span("stats-in", { start: 4.4, duration: 0.6 });
+    const cta = s.span("cta-in", { start: 6.5, duration: 0.6 });
+    const glow = s.loop("glow", { period: 3 });
+    const locale = s.choice("locale", ["en", "de", "ja"], { transition: 0.2 });
+    const theme = s.choice("theme", ["light", "dark"]);
 
-  const label = (
-    g: Scope,
-    id: string,
-    strings: Strings,
-    props: {
-      fontSize: number;
-      weight?: number;
-      fill: Binding<PaintInput>;
-      offset?: Vec;
-      visible?: Binding<boolean>;
-    },
-  ) => g.text(id, { content: locale.match(strings), ...props });
+    const label = (
+      g: Scope,
+      id: string,
+      strings: Strings,
+      props: {
+        fontSize: number;
+        weight?: number;
+        fill: Binding<PaintInput>;
+        offset?: Vec;
+        visible?: Binding<boolean>;
+      },
+    ) => g.text(id, { content: locale.match(strings), ...props });
 
-  const backdrop = s.rect("backdrop", {
-    size: [720, 480],
-    offset: [360, 240],
-    fill: theme.match({ light: "#f5f5f5", dark: "#0a0a0a" }),
-  });
-  const safe = s.rect("safe-area", { size: [648, 432], offset: [360, 240] });
+    const backdrop = s.rect("backdrop", {
+      size: [720, 480],
+      offset: [360, 240],
+      fill: theme.match({ light: "#f5f5f5", dark: "#0a0a0a" }),
+    });
+    const safe = s.rect("safe-area", { size: [648, 432], offset: [360, 240] });
 
-  const logo = s.group(
-    "logo",
-    { offset: [60, 44], visible: intro.started },
-    (g) => {
-      g.ellipse("mark", { size: [28, 28], fill: violet });
-      const pulse = g.path("pulse", {
-        points: [
-          [-9, 0],
-          [-4, 0],
-          [-1, -7],
-          [3, 7],
-          [6, 0],
-          [9, 0],
-        ],
-        stroke: { color: "#ffffff", width: 2 },
-        rotate: keyframes(glow, [0, 0], [3, 360]),
-      });
-      const word = g.text("wordmark", {
-        content: "Pulse",
-        offset: [40, 0],
-        fontSize: 15,
-        weight: 600,
-        fill: theme.match(ink),
-      });
-      return { pulse, word };
-    },
-  );
-
-  const hero = s.group(
-    "hero",
-    {
-      offset: keyframes(intro, [0, [360, 110], easing.out], [0.25, [360, 125]]),
-      opacity: keyframes(intro, [0, 0.2], [0.25, 1]),
-    },
-    (g) => {
-      const card = g.rect("card", {
-        size: [460, 130],
-        radius: 16,
-        fill: theme.match(surface),
-        stroke: { color: stroke, width: 1 },
-      });
-      const headline = label(
-        g,
-        "headline",
-        {
-          en: "Introducing Pulse",
-          de: "Wir stellen vor: Pulse",
-          ja: "Pulse 登場",
-        },
-        { fontSize: 36, weight: 700, fill: theme.match(ink), offset: [0, -14] },
-      );
-      const sub = label(
-        g,
-        "sub",
-        {
-          en: "Realtime analytics for every app",
-          de: "Echtzeit-Analysen für jede einzelne Anwendung",
-          ja: "すべてのアプリにリアルタイム分析",
-        },
-        {
+    const logo = s.group(
+      "logo",
+      { offset: [60, 44], visible: intro.started },
+      (g) => {
+        g.ellipse("mark", { size: [28, 28], fill: violet });
+        const pulse = g.path("pulse", {
+          points: [
+            [-9, 0],
+            [-4, 0],
+            [-1, -7],
+            [3, 7],
+            [6, 0],
+            [9, 0],
+          ],
+          stroke: { color: "#ffffff", width: 2 },
+          rotate: keyframes(glow, [0, 0], [3, 360]),
+        });
+        const word = g.text("wordmark", {
+          content: "Pulse",
+          offset: [40, 0],
           fontSize: 15,
-          fill: theme.match(gray),
-          offset: [0, 26],
-          visible: subtitle.started,
-        },
-      );
-      return { card, headline, sub };
-    },
-  );
+          weight: 600,
+          fill: theme.match(ink),
+        });
+        return { pulse, word };
+      },
+    );
 
-  const tiles = features.map((feature, i) =>
-    s.group(
-      `feature${i}`,
+    const hero = s.group(
+      "hero",
       {
         offset: keyframes(
-          cards[i]!,
-          [0, [135 + i * 150, 340], easing.out],
-          [0.5, [135 + i * 150, 300]],
+          intro,
+          [0, [360, 110], easing.out],
+          [0.25, [360, 125]],
         ),
-        opacity: keyframes(cards[i]!, [0, 0], [0.5, 1]),
+        opacity: keyframes(intro, [0, 0.2], [0.25, 1]),
       },
       (g) => {
-        const panel = g.rect("panel", {
-          size: [140, 108],
-          radius: 12,
+        const card = g.rect("card", {
+          size: [460, 130],
+          radius: 16,
           fill: theme.match(surface),
           stroke: { color: stroke, width: 1 },
         });
-        g.ellipse("icon", {
-          size: [24, 24],
-          offset: [-46, -30],
-          fill: feature.color,
-        });
-        const title = label(g, "title", feature.title, {
-          fontSize: 14,
-          weight: 600,
-          fill: theme.match(ink),
-          offset: [0, -2],
-        });
-        const body = label(g, "body", feature.body, {
-          fontSize: 12,
-          fill: theme.match(gray),
-          offset: [0, 24],
-        });
-        return { panel, title, body };
+        const headline = label(
+          g,
+          "headline",
+          {
+            en: "Introducing Pulse",
+            de: "Wir stellen vor: Pulse",
+            ja: "Pulse 登場",
+          },
+          {
+            fontSize: 36,
+            weight: 700,
+            fill: theme.match(ink),
+            offset: [0, -14],
+          },
+        );
+        const sub = label(
+          g,
+          "sub",
+          {
+            en: "Realtime analytics for every app",
+            de: "Echtzeit-Analysen für jede einzelne Anwendung",
+            ja: "すべてのアプリにリアルタイム分析",
+          },
+          {
+            fontSize: 15,
+            fill: theme.match(gray),
+            offset: [0, 26],
+            visible: subtitle.started,
+          },
+        );
+        return { card, headline, sub };
       },
-    ),
-  );
+    );
 
-  const statBar = s.group(
-    "stats",
-    {
-      offset: keyframes(stats, [0, [360, 232], easing.out], [0.6, [360, 216]]),
-      opacity: keyframes(stats, [0, 0], [0.3, 1]),
-    },
-    (g) => {
-      const bg = g.rect("bg", {
-        size: [300, 48],
-        radius: 12,
-        fill: linear(
-          [0, 0],
-          [1, 0],
-          [
-            [0, "#6d28d9"],
-            [1, violet],
-          ],
-        ),
-      });
-      const number = g.text("number", {
-        content: "3× faster",
-        offset: [0, -9],
-        fontSize: 24,
-        weight: 700,
-        fill: "#ffffff",
-      });
-      const note = g.text("note", {
-        content: "than our last release",
-        offset: [0, 15],
-        fontSize: 12,
-        fill: "#ede9fe",
-      });
-      return { bg, number, note };
-    },
-  );
-
-  const button = s.group(
-    "cta",
-    { offset: [360, 392], opacity: keyframes(cta, [0, 0], [0.6, 1]) },
-    (g) => {
-      const bg = g.rect("bg", {
-        size: [180, 44],
-        radius: 22,
-        fill: theme.match(ink),
-      });
-      const text = label(
-        g,
-        "label",
-        { en: "Start free", de: "Kostenlos starten", ja: "無料で始める" },
+    const tiles = features.map((feature, i) =>
+      s.group(
+        `feature${i}`,
         {
-          fontSize: 15,
-          weight: 600,
-          fill: theme.match({ light: "#ffffff", dark: "#0a0a0a" }),
+          offset: keyframes(
+            cards[i]!,
+            [0, [135 + i * 150, 340], easing.out],
+            [0.5, [135 + i * 150, 300]],
+          ),
+          opacity: keyframes(cards[i]!, [0, 0], [0.5, 1]),
         },
-      );
-      return { bg, text };
-    },
-  );
+        (g) => {
+          const panel = g.rect("panel", {
+            size: [140, 108],
+            radius: 12,
+            fill: theme.match(surface),
+            stroke: { color: stroke, width: 1 },
+          });
+          g.ellipse("icon", {
+            size: [24, 24],
+            offset: [-46, -30],
+            fill: feature.color,
+          });
+          const title = label(g, "title", feature.title, {
+            fontSize: 14,
+            weight: 600,
+            fill: theme.match(ink),
+            offset: [0, -2],
+          });
+          const body = label(g, "body", feature.body, {
+            fontSize: 12,
+            fill: theme.match(gray),
+            offset: [0, 24],
+          });
+          return { panel, title, body };
+        },
+      ),
+    );
 
-  const url = s.text("url", {
-    content: "pulse.dev/start",
-    offset: [360, 422],
-    fontSize: 12,
-    fill: theme.match(gray),
-    visible: cta.started,
-  });
-
-  const bar = s.group(
-    "captions",
-    {
-      offset: [360, 452],
-      opacity: keyframes(time, [0, 0, easing.step], [0.4, 1]),
-    },
-    (g) => {
-      const back = g.rect("bar", {
-        size: [440, 28],
-        radius: 6,
-        fill: "#000000b3",
-      });
-      const line = g.text("line", {
-        content: keyframes(
-          time,
-          ...captions.map(([line, from]) => [from, line, easing.step] as const),
+    const statBar = s.group(
+      "stats",
+      {
+        offset: keyframes(
+          stats,
+          [0, [360, 232], easing.out],
+          [0.6, [360, 216]],
         ),
-        fontSize: 13,
-        fill: "#ffffff",
-      });
-      return { back, line };
-    },
-  );
+        opacity: keyframes(stats, [0, 0], [0.3, 1]),
+      },
+      (g) => {
+        const bg = g.rect("bg", {
+          size: [300, 48],
+          radius: 12,
+          fill: linear(
+            [0, 0],
+            [1, 0],
+            [
+              [0, "#6d28d9"],
+              [1, violet],
+            ],
+          ),
+        });
+        const number = g.text("number", {
+          content: "3× faster",
+          offset: [0, -9],
+          fontSize: 24,
+          weight: 700,
+          fill: "#ffffff",
+        });
+        const note = g.text("note", {
+          content: "than our last release",
+          offset: [0, 15],
+          fontSize: 12,
+          fill: "#ede9fe",
+        });
+        return { bg, number, note };
+      },
+    );
 
-  return {
-    backdrop,
-    safe,
-    logo,
-    hero,
-    tiles,
-    statBar,
-    button,
-    url,
-    bar,
-    locale,
-    theme,
-  };
-});
+    const button = s.group(
+      "cta",
+      { offset: [360, 392], opacity: keyframes(cta, [0, 0], [0.6, 1]) },
+      (g) => {
+        const bg = g.rect("bg", {
+          size: [180, 44],
+          radius: 22,
+          fill: theme.match(ink),
+        });
+        const text = label(
+          g,
+          "label",
+          { en: "Start free", de: "Kostenlos starten", ja: "無料で始める" },
+          {
+            fontSize: 15,
+            weight: 600,
+            fill: theme.match({ light: "#ffffff", dark: "#0a0a0a" }),
+          },
+        );
+        return { bg, text };
+      },
+    );
+
+    const url = s.text("url", {
+      content: "pulse.dev/start",
+      offset: [360, 422],
+      fontSize: 12,
+      fill: theme.match(gray),
+      visible: cta.started,
+    });
+
+    const bar = s.group(
+      "captions",
+      {
+        offset: [360, 452],
+        opacity: keyframes(time, [0, 0, easing.step], [0.4, 1]),
+      },
+      (g) => {
+        const back = g.rect("bar", {
+          size: [440, 28],
+          radius: 6,
+          fill: "#000000b3",
+        });
+        const line = g.text("line", {
+          content: keyframes(
+            time,
+            ...captions.map(
+              ([line, from]) => [from, line, easing.step] as const,
+            ),
+          ),
+          fontSize: 13,
+          fill: "#ffffff",
+        });
+        return { back, line };
+      },
+    );
+
+    return {
+      backdrop,
+      safe,
+      logo,
+      hero,
+      tiles,
+      statBar,
+      button,
+      url,
+      bar,
+      locale,
+      theme,
+    };
+  },
+);
 
 const { refs } = launch;
 

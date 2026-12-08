@@ -176,25 +176,6 @@ export function paintMaxAlpha(paint: Paint): number {
   return paintChannelRange(paint, 3)[1];
 }
 
-const isWide = (cp: number): boolean =>
-  (cp >= 0x1100 && cp <= 0x115f) ||
-  (cp >= 0x2e80 && cp <= 0xa4cf) ||
-  (cp >= 0xac00 && cp <= 0xd7a3) ||
-  (cp >= 0xf900 && cp <= 0xfaff) ||
-  (cp >= 0xfe10 && cp <= 0xfe6f) ||
-  (cp >= 0xff00 && cp <= 0xff60) ||
-  (cp >= 0xffe0 && cp <= 0xffe6) ||
-  cp >= 0x1f300;
-
-export function estimateTextSize(content: string, fontSize: number): Vec {
-  let units = 0;
-  for (const ch of content) {
-    const cp = ch.codePointAt(0)!;
-    units += isWide(cp) ? 1 : 0.56;
-  }
-  return [units * fontSize, fontSize * 1.25];
-}
-
 export function stringsOf(
   params: SceneIR["params"],
   binding: Binding<string> | undefined,

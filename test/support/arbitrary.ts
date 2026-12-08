@@ -27,6 +27,16 @@ const contents = (
         ? binding.keyframes.map((key) => key.value)
         : [...Object.values(binding.cases), binding.default].flatMap(contents);
 
+const textOf = (fontSize: number): Extract<Layer, { kind: "text" }> => ({
+  kind: "text",
+  font: "sans",
+  fontSize,
+  weight: 400,
+  anchor: (["start", "middle", "end"] as const)[fontSize % 3]!,
+  baseline: 0,
+  metrics: {},
+});
+
 export interface Random {
   next(): number;
   between(lo: number, hi: number): number;
@@ -264,13 +274,7 @@ export function arbitrary(seed: number): Arbitrary {
         : roll < 0.6
           ? { kind: "ellipse" }
           : roll < 0.85
-            ? {
-                kind: "text",
-                font: "sans",
-                fontSize: r.int(8, 24),
-                weight: 400,
-                metrics: {},
-              }
+            ? textOf(r.int(8, 24))
             : {
                 kind: "path",
                 segments: [
@@ -325,26 +329,25 @@ export function arbitrary(seed: number): Arbitrary {
       }
     }
     bindings[id] = own;
-    if (layer.kind === "text")
+    if (layer.kind === "text") {
+      const { fontSize, anchor } = layer;
+      const lead = { start: 0, middle: 0.5, end: 1 }[anchor];
       layers[id] = {
         ...layer,
         metrics: Object.fromEntries(
           contents(own.content as Binding<string> | undefined).map((text) => {
-            const left = round(r.between(-60, 10));
-            const top = round(r.between(-20, 0));
+            const width = text.length * fontSize * 0.56;
             return [
               text,
               {
-                min: [left, top],
-                max: [
-                  left + round(r.between(0, 80)),
-                  top + round(r.between(4, 30)),
-                ],
+                min: [-lead * width, -fontSize],
+                max: [(1 - lead) * width, fontSize * 0.25],
               },
             ];
           }),
         ),
       };
+    }
   }
   const ir: SceneIR = {
     size: [400, 300],

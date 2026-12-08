@@ -257,6 +257,9 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
             ...(finite(layer.weight)
               ? []
               : [issue(path, "weight must be a finite number")]),
+            ...(finite(layer.baseline)
+              ? []
+              : [issue(path, "baseline must be a finite number")]),
             ...Object.entries(layer.metrics).flatMap(([text, { min, max }]) =>
               finite(...min, ...max) && min[0] <= max[0] && min[1] <= max[1]
                 ? []

@@ -66,6 +66,8 @@ const layers: Readonly<Record<string, Layer>> = {
     font: "serif",
     fontSize: 20,
     weight: 700,
+    anchor: "middle",
+    baseline: 7,
     metrics: {
       hello: { min: [-28, -12.5], max: [28, 12.5] },
       salut: { min: [-28, -12.5], max: [28, 12.5] },

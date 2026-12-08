@@ -1,0 +1,65 @@
+import { expect, test } from "bun:test";
+import { scene, SceneError, type Anchor, type SceneOptions } from "motionir";
+import { inter, notoSansJP } from "motionir/fonts";
+import { at } from "motionir/query";
+
+const boxOf = (
+  content: string,
+  props: { readonly anchor?: Anchor; readonly weight?: number } = {},
+  options: Partial<SceneOptions> = {},
+) => {
+  const { ir } = scene({ size: [10, 10], ...options }, (s) => {
+    s.text("t", { content, fontSize: 16, ...props });
+  });
+  return at(ir, 0).bounds("t")!;
+};
+
+test("a box is the summed advances by the line box, centred on the layer", () => {
+  expect(boxOf("A A")).toEqual({
+    min: [-13.2890625, -9.6796875],
+    max: [13.2890625, 9.6796875],
+  });
+});
+
+test("the anchor fixes the start, middle or end of the advances", () => {
+  for (const content of ["A", "A A", "AAAA"]) {
+    const start = boxOf(content, { anchor: "start" });
+    const middle = boxOf(content);
+    const end = boxOf(content, { anchor: "end" });
+    expect(start.min[0]).toBe(0);
+    expect(middle.min[0]).toBe(-middle.max[0]);
+    expect(end.max[0]).toBe(0);
+    expect(start.max[0]).toBe(-end.min[0]);
+  }
+});
+
+test("ink that leaves its advance or the line widens the box", () => {
+  expect(boxOf("j", { anchor: "start" }).min[0]).toBe((-26 * 16) / 2048);
+  expect(boxOf("Ǻ").min[1]).toBeLessThan(boxOf("A").min[1]);
+});
+
+test("a weight uses the face CSS font matching would pick", () => {
+  expect(boxOf("Wide", { weight: 450 })).toEqual(
+    boxOf("Wide", { weight: 500 }),
+  );
+  expect(boxOf("Wide", { weight: 800 })).toEqual(
+    boxOf("Wide", { weight: 700 }),
+  );
+  expect(boxOf("Wide", { weight: 700 })).not.toEqual(boxOf("Wide"));
+});
+
+test("a code point falls back to the first face of the stack that has it", () => {
+  const fonts = [...inter, ...notoSansJP];
+  const mixed = boxOf("A分析", { anchor: "start" }, { fonts });
+  expect(mixed.max[0]).toBe((1413 * 16) / 2048 + 32);
+  expect(mixed.min[1]).toBe(5.8203125 - 1.16 * 16);
+  expect(mixed.max[1]).toBe(5.8203125 + 0.288 * 16);
+});
+
+test("content with no glyph in the stack fails the build", () => {
+  expect(() => boxOf("A分")).toThrow(
+    new SceneError([
+      { path: "layers.t", message: 'Inter has no glyph for "分"' },
+    ]),
+  );
+});

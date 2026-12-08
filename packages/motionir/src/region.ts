@@ -1006,14 +1006,14 @@ export function regionView(motion: Motion, region: Region): View {
         ? [`time:${tag}`]
         : blamed.map((id) => `param:${id}|${tag}`);
     const w = (hi - lo) / 2 / keys.length;
-    return keys.reduce<Lin>((acc, key) => L.attach(acc, cell.symbol(key), w), {
-      c: (lo + hi) / 2,
-      k: 0,
-      e: [],
-      r: 0,
-      lo,
-      hi,
-    });
+    return keys.reduce<Lin>(
+      (acc, key) => {
+        const symbol = cell.symbol(key);
+        sources[symbol] ??= { kind: "property", layer, property: "content" };
+        return L.attach(acc, symbol, w);
+      },
+      { c: (lo + hi) / 2, k: 0, e: [], r: 0, lo, hi },
+    );
   };
 
   const textSize = (cell: Cell, layer: string): ReadonlyArray<Lin> => {

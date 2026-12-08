@@ -1,5 +1,7 @@
 import type { Predicate, RuleKind } from "./ast.ts";
+import type { Face } from "./font.ts";
 import type {
+  Anchor,
   Binding,
   Box,
   Color,
@@ -142,9 +144,9 @@ export type PathProps = ShapeProps &
 export interface TextProps extends TransformProps {
   readonly content: Prop<"content">;
   readonly fill?: Prop<"fill">;
-  readonly font?: string;
   readonly fontSize?: number;
   readonly weight?: number;
+  readonly anchor?: Anchor;
 }
 
 export interface ImageProps extends TransformProps {
@@ -169,18 +171,10 @@ export interface StaggerOptions extends SpanOptions {
   readonly step: number;
 }
 
-export interface TextStyle {
-  readonly font: string;
-  readonly fontSize: number;
-  readonly weight: number;
-}
-
-export type TextMeasurer = (text: string, style: TextStyle) => Vec;
-
 export interface SceneOptions {
   readonly size: Vec;
   readonly duration?: number;
-  readonly measureText?: TextMeasurer;
+  readonly fonts?: ReadonlyArray<Face>;
 }
 
 export type GroupMembers = Readonly<Record<string, unknown>>;

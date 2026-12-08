@@ -6,6 +6,8 @@ export interface Box {
   readonly max: Vec;
 }
 
+export type Anchor = "start" | "middle" | "end";
+
 export type PaintStop = readonly [at: number, color: Color];
 
 export type Paint =
@@ -125,6 +127,8 @@ export type Layer =
       readonly font: string;
       readonly fontSize: number;
       readonly weight: number;
+      readonly anchor: Anchor;
+      readonly baseline: number;
       readonly metrics: Readonly<Record<string, Box>>;
     }
   | { readonly kind: "image"; readonly src: string }
