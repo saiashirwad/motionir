@@ -461,7 +461,7 @@ const head = {
   ms: Schema.Finite,
 };
 
-const OutcomeUnion = Schema.Union([
+export const OutcomeSchema = Schema.Union([
   Schema.Struct({
     ...head,
     status: Schema.Literal("pass"),
@@ -480,10 +480,36 @@ const OutcomeUnion = Schema.Union([
     status: Schema.Literal("unknown"),
     message: Schema.String,
   }),
-]);
+]) satisfies Schema.Codec<Outcome, unknown>;
 
-export const OutcomeSchema: Schema.Codec<Outcome, typeof OutcomeUnion.Encoded> =
-  OutcomeUnion;
+export const EmitReportSchema = Schema.Struct({
+  target: Schema.String,
+  duration: Schema.Finite,
+  size: Vec,
+  capabilities: Schema.Struct({
+    animated: Schema.Boolean,
+    interactive: Schema.Boolean,
+    loops: Schema.Boolean,
+    holes: Schema.Boolean,
+    images: Schema.Boolean,
+  }),
+  counts: Schema.Struct({
+    native: Schema.Int,
+    baked: Schema.Int,
+    approximated: Schema.Int,
+    dropped: Schema.Int,
+  }),
+  notes: Schema.Array(
+    Schema.Struct({
+      feature: Schema.String,
+      handling: Schema.Literals(["native", "baked", "approximated", "dropped"]),
+      layer: Schema.optionalKey(Schema.String),
+      property: Schema.optionalKey(Schema.String),
+      detail: Schema.String,
+    }),
+  ),
+  ok: Schema.Boolean,
+});
 
 const pathOf = (
   path: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>,
