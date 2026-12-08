@@ -65,6 +65,7 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
             command: options.agentCommand,
             prompt: prepared.prompt,
             cwd: prepared.dir,
+            env: prepared.env,
             timeout: Duration.seconds(options.timeoutSeconds),
           });
           const graded = yield* grader.grade(

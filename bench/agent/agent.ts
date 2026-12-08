@@ -210,6 +210,7 @@ export class AgentRunner extends Context.Service<
       readonly prompt: string;
       readonly cwd: string;
       readonly timeout: Duration.Input;
+      readonly env?: Readonly<Record<string, string | undefined>>;
     }): Effect.Effect<AgentInvocation, AgentError>;
   }
 >()("@motionir/bench/AgentRunner") {
@@ -223,6 +224,7 @@ export class AgentRunner extends Context.Service<
         readonly prompt: string;
         readonly cwd: string;
         readonly timeout: Duration.Input;
+        readonly env?: Readonly<Record<string, string | undefined>>;
       }) {
         const { bin, args } = buildArgv(options.command, options.prompt);
         if (bin === "") {
@@ -235,7 +237,12 @@ export class AgentRunner extends Context.Service<
         const execution = Effect.scoped(
           Effect.gen(function* () {
             const handle = yield* spawner.spawn(
-              ChildProcess.make(bin, args, { cwd: options.cwd }),
+              ChildProcess.make(bin, args, {
+                cwd: options.cwd,
+                ...(options.env === undefined
+                  ? {}
+                  : { env: options.env, extendEnv: true }),
+              }),
             );
             const [stdout, stderr, exitCode] = yield* Effect.all(
               [

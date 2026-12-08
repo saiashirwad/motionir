@@ -13,7 +13,11 @@ import { renderMarkdownSummary } from "./report.ts";
 import { benchLayer, runBenchmark } from "./run.ts";
 import { taskById, tasks } from "./tasks.ts";
 import { BenchmarkReportSchema } from "./types.ts";
-import { WorkspaceManager } from "./workspace.ts";
+import {
+  baselineDocsFrom,
+  sanitizePathForBaseline,
+  WorkspaceManager,
+} from "./workspace.ts";
 
 const runtimeLayer = Layer.provideMerge(benchLayer, BunServices.layer);
 
@@ -102,7 +106,7 @@ test("parseAgentTelemetry decodes agy JSON lines after warnings and ignores plai
   expect(parseAgentTelemetry("plain stdout with no json")).toEqual({});
 });
 
-test("workspaces isolate baseline vs loop and never include hidden graders", async () => {
+test("workspaces isolate baseline vs loop and close all CLI, prover, and doc leaks", async () => {
   const task = taskById("morph-button")!;
   let baselineDir = "";
   let loopDir = "";
@@ -115,11 +119,46 @@ test("workspaces isolate baseline vs loop and never include hidden graders", asy
 
       yield* Effect.scoped(
         Effect.gen(function* () {
+          const fakeBin = yield* fs.makeTempDirectoryScoped({
+            prefix: "motionir-fake-bin-",
+          });
+          yield* fs.writeFileString(
+            path.join(fakeBin, "motionir"),
+            "#!/bin/sh\n",
+          );
+          const delimiter = path.sep === "\\" ? ";" : ":";
+          const sanitized = yield* sanitizePathForBaseline(
+            `${fakeBin}${delimiter}/usr/bin`,
+          );
+          expect(sanitized.split(delimiter)).not.toContain(fakeBin);
+          expect(sanitized.split(delimiter)).toContain("/usr/bin");
+        }),
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
           const base = yield* workspaces.prepare(task, "baseline");
           baselineDir = base.dir;
-          expect(yield* fs.exists(path.join(base.dir, "docs", "llms.md"))).toBe(
-            true,
+          const docs = yield* fs.readFileString(
+            path.join(base.dir, "docs", "llms.md"),
           );
+          expect(docs).toContain("## `motionir`");
+          expect(docs).toContain("## `motionir/fonts`");
+          for (const forbidden of [
+            "motionir/prove",
+            "motionir/expr",
+            "motionir/query",
+            "@motionir/cli",
+            "@motionir/effect",
+            "motionir prove",
+            "motionir frame",
+            "motionir sheet",
+            "proveCheck",
+            "SKILL.md",
+          ]) {
+            expect(docs).not.toContain(forbidden);
+          }
+
           expect(
             yield* fs.exists(path.join(base.dir, "node_modules", "motionir")),
           ).toBe(true);
@@ -129,16 +168,54 @@ test("workspaces isolate baseline vs loop and never include hidden graders", asy
             ),
           ).toBe(false);
           expect(
-            yield* fs.exists(
-              path.join(base.dir, "node_modules", ".bin", "motionir"),
-            ),
+            yield* fs.exists(path.join(base.dir, "node_modules", ".bin")),
           ).toBe(false);
           expect(yield* fs.exists(path.join(base.dir, "bench"))).toBe(false);
-          const pkg = yield* fs.readFileString(
-            path.join(base.dir, "package.json"),
+
+          const pkg = Schema.decodeUnknownSync(
+            Schema.fromJsonString(
+              Schema.Struct({
+                scripts: Schema.optionalKey(
+                  Schema.Record(Schema.String, Schema.String),
+                ),
+              }),
+            ),
+          )(yield* fs.readFileString(path.join(base.dir, "package.json")));
+          expect(pkg.scripts).toBeUndefined();
+
+          const baseEnv = { ...process.env, PATH: base.env.PATH ?? "" };
+          const okImport = Bun.spawnSync(
+            [
+              "bun",
+              "-e",
+              `await import("motionir"); await import("motionir/fonts");`,
+            ],
+            { cwd: base.dir, env: baseEnv },
           );
-          expect(pkg.includes("motionir prove")).toBe(false);
-          expect(pkg.includes("bin.ts")).toBe(false);
+          expect(okImport.exitCode).toBe(0);
+
+          for (const blocked of [
+            "motionir/prove",
+            "motionir/expr",
+            "motionir/query",
+            "@motionir/cli",
+            "@motionir/effect",
+          ]) {
+            const attempt = Bun.spawnSync(
+              ["bun", "-e", `await import(${JSON.stringify(blocked)})`],
+              { cwd: base.dir, env: baseEnv },
+            );
+            expect(attempt.exitCode).not.toBe(0);
+          }
+
+          const cliAttempt = Bun.spawnSync(
+            ["sh", "-c", "command -v motionir"],
+            {
+              cwd: base.dir,
+              env: baseEnv,
+            },
+          );
+          expect(cliAttempt.exitCode).not.toBe(0);
         }),
       );
 
@@ -146,9 +223,11 @@ test("workspaces isolate baseline vs loop and never include hidden graders", asy
         Effect.gen(function* () {
           const loop = yield* workspaces.prepare(task, "loop");
           loopDir = loop.dir;
-          expect(yield* fs.exists(path.join(loop.dir, "docs", "llms.md"))).toBe(
-            true,
+          const docs = yield* fs.readFileString(
+            path.join(loop.dir, "docs", "llms.md"),
           );
+          expect(docs).toContain("## `motionir/prove`");
+          expect(docs).toContain("## `@motionir/cli`");
           expect(
             yield* fs.exists(
               path.join(loop.dir, "skills", "motionir", "SKILL.md"),
@@ -160,12 +239,21 @@ test("workspaces isolate baseline vs loop and never include hidden graders", asy
             ),
           ).toBe(true);
           expect(yield* fs.exists(path.join(loop.dir, "bench"))).toBe(false);
+          const loopEnv = { ...process.env, PATH: loop.env.PATH ?? "" };
+          const cliFound = Bun.spawnSync(["sh", "-c", "command -v motionir"], {
+            cwd: loop.dir,
+            env: loopEnv,
+          });
+          expect(cliFound.exitCode).toBe(0);
         }),
       );
 
       expect(yield* fs.exists(baselineDir)).toBe(false);
       expect(yield* fs.exists(loopDir)).toBe(false);
     }),
+  );
+  expect(baselineDocsFrom("## `motionir/prove`\n- `prove`")).not.toContain(
+    "prove",
   );
 });
 

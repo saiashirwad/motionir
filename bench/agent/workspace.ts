@@ -1,10 +1,20 @@
-import { Context, Effect, FileSystem, Layer, Path, Scope } from "effect";
+import {
+  Config,
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Scope,
+} from "effect";
 import { WorkspaceError, type BenchmarkTask, type Condition } from "./types.ts";
 
 export interface PreparedWorkspace {
   readonly dir: string;
   readonly sceneFile: string;
   readonly prompt: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
 }
 
 const repoRoot = new URL("../..", import.meta.url).pathname;
@@ -40,6 +50,61 @@ const packageJsonOf = (condition: Condition, cliBin: string): string =>
     2,
   )}\n`;
 
+const baselineAllowedSections = new Set([
+  "`motionir`",
+  "`motionir/fonts`",
+  "`motionir/canvas`",
+  "`@motionir/svg`",
+  "`@motionir/lottie`",
+  "Semantics & Gotchas",
+]);
+
+export function baselineDocsFrom(llmsMarkdown: string): string {
+  const out: string[] = [
+    "# motionir",
+    "",
+    "> 2D motion IR: author scenes in TypeScript and emit Canvas, SVG, or Lottie.",
+    "",
+    "Every module section below lists its exact runtime exports.",
+  ];
+  let keep = false;
+  let inSemantics = false;
+
+  for (const line of llmsMarkdown.split("\n")) {
+    if (line.startsWith("## ")) {
+      const title = line.slice(3).trim();
+      keep = baselineAllowedSections.has(title);
+      inSemantics = title === "Semantics & Gotchas";
+      if (keep) out.push("", line);
+      continue;
+    }
+    if (!keep) continue;
+    if (inSemantics && line.startsWith("- **Prover")) continue;
+    out.push(line);
+  }
+  return `${out.join("\n").trimEnd()}\n`;
+}
+
+const delimiterOf = (sep: string): string => (sep === "\\" ? ";" : ":");
+
+export const sanitizePathForBaseline = Effect.fn("sanitizePathForBaseline")(
+  function* (rawPath: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const delimiter = delimiterOf(path.sep);
+    const entries = rawPath.split(delimiter).filter((p) => p.length > 0);
+    const kept: string[] = [];
+    for (const entry of entries) {
+      const hasCli = yield* Effect.orElseSucceed(
+        fs.exists(path.join(entry, "motionir")),
+        () => false,
+      );
+      if (!hasCli) kept.push(entry);
+    }
+    return kept.join(delimiter);
+  },
+);
+
 export const buildPrompt = (
   task: BenchmarkTask,
   condition: Condition,
@@ -58,7 +123,7 @@ export const buildPrompt = (
         "You are authoring a 2D motion scene with the `motionir` library in this workspace.",
         "First read `skills/motionir/SKILL.md` (and `docs/llms.md` as needed), then follow the full feedback loop:",
         "1. Write `scene.ts` exporting one `scene(...)` and an exported array of `check(...)` invariants covering every constraint in the brief.",
-        "2. Run `bun run motionir prove scene.ts --json`.",
+        "2. Run `bun run motionir prove scene.ts --json` (or `motionir prove scene.ts --json`).",
         "3. On any failing check, run `bun run motionir frame scene.ts --check <index> --json` and inspect the PNG; also run `bun run motionir sheet scene.ts --json` and inspect the contact sheet PNG.",
         "4. Fix any issues and repeat until `prove --json` reports `ok: true` and `proved: true` and the visuals look right.",
         "Do not look outside this workspace directory.",
@@ -66,6 +131,23 @@ export const buildPrompt = (
         "Task brief:",
         task.brief,
       ].join("\n");
+
+const baselineMotionirPackageJson = `${JSON.stringify(
+  {
+    name: "motionir",
+    version: "0.1.0",
+    private: true,
+    type: "module",
+    exports: {
+      ".": "./index.ts",
+      "./fonts": "./fonts.ts",
+      "./fonts/*.ttf": "./fonts/*.ttf",
+      "./canvas": "./canvas.ts",
+    },
+  },
+  null,
+  2,
+)}\n`;
 
 export class WorkspaceManager extends Context.Service<
   WorkspaceManager,
@@ -83,6 +165,7 @@ export class WorkspaceManager extends Context.Service<
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = path.resolve(repoRoot);
+      const motionirPkg = path.join(root, "packages", "motionir");
       const cliBin = path.join(root, "packages", "cli", "src", "bin.ts");
       const llmsSource = path.join(root, "docs", "llms.md");
       const skillSource = path.join(root, "skills", "motionir", "SKILL.md");
@@ -123,12 +206,6 @@ export class WorkspaceManager extends Context.Service<
 
         yield* fs
           .symlink(
-            path.join(root, "packages", "motionir"),
-            path.join(nodeModules, "motionir"),
-          )
-          .pipe(mapErr(path.join(nodeModules, "motionir")));
-        yield* fs
-          .symlink(
             path.join(root, "packages", "svg"),
             path.join(scopedDir, "svg"),
           )
@@ -140,9 +217,16 @@ export class WorkspaceManager extends Context.Service<
           )
           .pipe(mapErr(path.join(scopedDir, "lottie")));
 
-        yield* fs
-          .copyFile(llmsSource, path.join(docsDir, "llms.md"))
+        const rawLlms = yield* fs
+          .readFileString(llmsSource)
           .pipe(mapErr(llmsSource));
+        yield* fs
+          .writeFileString(
+            path.join(docsDir, "llms.md"),
+            condition === "baseline" ? baselineDocsFrom(rawLlms) : rawLlms,
+          )
+          .pipe(mapErr(path.join(docsDir, "llms.md")));
+
         yield* fs
           .writeFileString(
             path.join(dir, "package.json"),
@@ -153,7 +237,58 @@ export class WorkspaceManager extends Context.Service<
           .writeFileString(path.join(dir, "tsconfig.json"), tsconfigJson)
           .pipe(mapErr(path.join(dir, "tsconfig.json")));
 
-        if (condition === "loop") {
+        const hostPath = Option.getOrElse(
+          yield* Effect.orElseSucceed(
+            Config.option(Config.String("PATH")),
+            () => Option.none<string>(),
+          ),
+          () => "",
+        );
+
+        let envPath = hostPath;
+        if (condition === "baseline") {
+          const proxyDir = path.join(nodeModules, "motionir");
+          yield* fs
+            .makeDirectory(proxyDir, { recursive: true })
+            .pipe(mapErr(proxyDir));
+          yield* fs
+            .writeFileString(
+              path.join(proxyDir, "package.json"),
+              baselineMotionirPackageJson,
+            )
+            .pipe(mapErr(path.join(proxyDir, "package.json")));
+          yield* fs
+            .writeFileString(
+              path.join(proxyDir, "index.ts"),
+              `export * from ${JSON.stringify(path.join(motionirPkg, "src", "index.ts"))};\n`,
+            )
+            .pipe(mapErr(path.join(proxyDir, "index.ts")));
+          yield* fs
+            .writeFileString(
+              path.join(proxyDir, "fonts.ts"),
+              `export * from ${JSON.stringify(path.join(motionirPkg, "src", "fonts.ts"))};\n`,
+            )
+            .pipe(mapErr(path.join(proxyDir, "fonts.ts")));
+          yield* fs
+            .writeFileString(
+              path.join(proxyDir, "canvas.ts"),
+              `export * from ${JSON.stringify(path.join(motionirPkg, "src", "canvas.ts"))};\n`,
+            )
+            .pipe(mapErr(path.join(proxyDir, "canvas.ts")));
+          yield* fs
+            .symlink(
+              path.join(motionirPkg, "fonts"),
+              path.join(proxyDir, "fonts"),
+            )
+            .pipe(mapErr(path.join(proxyDir, "fonts")));
+          envPath = yield* sanitizePathForBaseline(hostPath).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(Path.Path, path),
+          );
+        } else {
+          yield* fs
+            .symlink(motionirPkg, path.join(nodeModules, "motionir"))
+            .pipe(mapErr(path.join(nodeModules, "motionir")));
           const skillDir = path.join(dir, "skills", "motionir");
           const binDir = path.join(nodeModules, ".bin");
           const binPath = path.join(binDir, "motionir");
@@ -170,12 +305,16 @@ export class WorkspaceManager extends Context.Service<
             .writeFileString(binPath, `#!/bin/sh\nexec bun "${cliBin}" "$@"\n`)
             .pipe(mapErr(binPath));
           yield* fs.chmod(binPath, 0o755).pipe(mapErr(binPath));
+          const delimiter = delimiterOf(path.sep);
+          envPath =
+            hostPath.length > 0 ? `${binDir}${delimiter}${hostPath}` : binDir;
         }
 
         return {
           dir,
           sceneFile: path.join(dir, "scene.ts"),
           prompt: buildPrompt(task, condition),
+          env: { PATH: envPath },
         };
       });
 
