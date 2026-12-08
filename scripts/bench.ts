@@ -1,15 +1,23 @@
 import { prove } from "motionir/prove";
-import { demos } from "../examples/demos.ts";
+import { checkout, checkoutChecks } from "../examples/checkout.ts";
+import { deploy, deployChecks } from "../examples/deploy.ts";
+import { launch, launchChecks } from "../examples/launch.ts";
 
 const runs = Number(Bun.argv[2] ?? 10);
 
-for (const [name, demo] of Object.entries(demos)) {
+const scenes = {
+  launch: [launch, launchChecks],
+  checkout: [checkout, checkoutChecks],
+  deploy: [deploy, deployChecks],
+} as const;
+
+for (const [name, [scene, checks]] of Object.entries(scenes)) {
   const started = performance.now();
-  prove(demo.scene, demo.checks);
+  prove(scene, checks);
   const cold = performance.now() - started;
   const times = Array.from({ length: runs }, () => {
     const begin = performance.now();
-    prove(demo.scene, demo.checks);
+    prove(scene, checks);
     return performance.now() - begin;
   }).sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)]!;

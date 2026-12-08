@@ -1,5 +1,4 @@
 import {
-  capabilities,
   easing,
   keyframes,
   linear,
@@ -16,14 +15,11 @@ import {
   legible,
   onStage,
   readableSize,
-  shown,
   speedLimit,
   within,
 } from "motionir/expr";
 import { check } from "motionir/prove";
-import { at, intervals, track } from "motionir/query";
-import type { Demo } from "./demo.ts";
-import { box, spans } from "./format.ts";
+import { track } from "motionir/query";
 
 type Locale = "en" | "de" | "ja";
 type Strings = Readonly<Record<Locale, string>>;
@@ -412,36 +408,3 @@ export const launchChecks = [
     severity: "warning",
   }),
 ];
-
-export const demo: Demo = {
-  title: "Launch",
-  scene: launch,
-  checks: launchChecks,
-  facts: () => {
-    const caps = capabilities(launch);
-    const turn = track(launch, refs.logo.pulse, "rotate");
-    return [
-      ["stats visible", spans(intervals(launch, shown(refs.statBar)).during)],
-      ["hero bounds at 1.0s", box(at(launch, 1).bounds(refs.hero))],
-      [
-        "logo mark rotation",
-        `${turn.segments.length} segments, exact ${turn.exact}`,
-      ],
-      ["cta visible", spans(intervals(launch, shown(refs.button)).during)],
-      [
-        "german headline",
-        String(
-          at(launch, { time: 3, params: { locale: "de" } }).layer(
-            "hero/headline",
-          ).content,
-        ),
-      ],
-      [
-        "capabilities",
-        Object.entries(caps)
-          .map(([k, v]) => `${k}=${v}`)
-          .join(" "),
-      ],
-    ];
-  },
-};

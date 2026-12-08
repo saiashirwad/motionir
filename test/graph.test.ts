@@ -236,9 +236,7 @@ test("test support helpers may reach into packages/motionir/src directly", () =>
 });
 
 test("source files contain no comments", () => {
-  const files = [...packageSrc, ...examples, ...scripts, ...allTests].filter(
-    (path) => rel(path) !== "examples/playground/sources.json",
-  );
+  const files = [...packageSrc, ...examples, ...scripts, ...allTests];
   const offenders = files.flatMap((path) =>
     read(path)
       .split("\n")

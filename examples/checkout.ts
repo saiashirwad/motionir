@@ -1,5 +1,4 @@
 import {
-  capabilities,
   easing,
   keyframes,
   scene,
@@ -7,11 +6,9 @@ import {
   type ColorInput,
   type LayerRef,
 } from "motionir";
-import { apart, inside, legible, onStage, shown, within } from "motionir/expr";
+import { apart, inside, legible, onStage, within } from "motionir/expr";
 import { check } from "motionir/prove";
-import { at, intervals, track } from "motionir/query";
-import type { Demo } from "./demo.ts";
-import { box, spans } from "./format.ts";
+import { track } from "motionir/query";
 
 const ink = { light: "#0a0a0a", dark: "#fafafa" } as const;
 const muted = { light: "#63636b", dark: "#a1a1aa" } as const;
@@ -565,61 +562,3 @@ export const checkoutChecks = [
     apart(refs.phone.device, refs.insights.panel),
   ),
 ];
-
-export const demo: Demo = {
-  title: "Checkout",
-  scene: checkout,
-  checks: checkoutChecks,
-  facts: () => {
-    const turn = track(checkout, "phone/pay/spinner", "rotate", {
-      params: { screen: "paying" },
-    });
-    const paying = { params: { screen: "paying" } };
-    const payFill = at(checkout, {
-      time: 1,
-      params: { screen: "paying" },
-    }).value(refs.phone.pay.bg, "fill");
-    return [
-      [
-        "spinner visible while paying",
-        spans(intervals(checkout, shown("phone/pay/spinner"), paying).during),
-      ],
-      [
-        "spinner visible while shopping",
-        spans(intervals(checkout, shown("phone/pay/spinner")).during),
-      ],
-      [
-        "bag bounds at 1.2s",
-        box(
-          at(checkout, { time: 1.2, params: { screen: "bag" } }).bounds(
-            refs.phone.bag,
-          ),
-        ),
-      ],
-      [
-        "pay fill while paying",
-        payFill.kind === "solid"
-          ? payFill.color.map((n) => n.toFixed(2)).join(",")
-          : payFill.kind,
-      ],
-      [
-        "tooltip on day 2",
-        String(
-          at(checkout, { time: 1, params: { day: 2 } }).layer(
-            refs.insights.tip.text,
-          ).content,
-        ),
-      ],
-      [
-        "spinner rotation while paying",
-        `${turn.segments.length} segments, exact ${turn.exact}`,
-      ],
-      [
-        "capabilities",
-        Object.entries(capabilities(checkout))
-          .map(([k, v]) => `${k}=${v}`)
-          .join(" "),
-      ],
-    ];
-  },
-};

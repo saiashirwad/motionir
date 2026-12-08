@@ -1,25 +1,7 @@
-import {
-  capabilities,
-  easing,
-  keyframes,
-  linear,
-  path,
-  scene,
-  time,
-} from "motionir";
-import {
-  apart,
-  inside,
-  legible,
-  onStage,
-  overlaps,
-  shown,
-  within,
-} from "motionir/expr";
+import { easing, keyframes, linear, path, scene, time } from "motionir";
+import { apart, inside, legible, onStage, within } from "motionir/expr";
 import { check } from "motionir/prove";
-import { at, intervals, track } from "motionir/query";
-import type { Demo } from "./demo.ts";
-import { box, spans } from "./format.ts";
+import { at } from "motionir/query";
 
 const ink = "#171717" as const;
 const muted = "#666666" as const;
@@ -337,46 +319,3 @@ export const deployChecks = [
   check("Toast stays on stage", onStage(refs.toast)),
   check("Toast clears the logs", apart(refs.toast, refs.logs)),
 ];
-
-export const demo: Demo = {
-  title: "Deploy",
-  scene: deploy,
-  checks: deployChecks,
-  facts: () => {
-    const growth = track(deploy, refs.pipeline.bar, "size");
-    const failure = { params: { outcome: "failure" } };
-    return [
-      ["toast visible", spans(intervals(deploy, shown(refs.toast)).during)],
-      [
-        "banner overlaps bar on failure",
-        spans(
-          intervals(
-            deploy,
-            overlaps(refs.pipeline.banner, refs.pipeline.bar),
-            failure,
-          ).during,
-        ),
-      ],
-      [
-        "banner visible on failure",
-        spans(intervals(deploy, shown(refs.pipeline.banner), failure).during),
-      ],
-      [
-        "pipeline bounds at 4.0s, zoom 1.3",
-        box(
-          at(deploy, { time: 4, params: { zoom: 1.3 } }).bounds(refs.pipeline),
-        ),
-      ],
-      [
-        "progress bar growth",
-        `${growth.segments.length} segment${growth.segments.length === 1 ? "" : "s"}, exact ${growth.exact}`,
-      ],
-      [
-        "capabilities",
-        Object.entries(capabilities(deploy))
-          .map(([k, v]) => `${k}=${v}`)
-          .join(" "),
-      ],
-    ];
-  },
-};

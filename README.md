@@ -97,8 +97,5 @@ A scene's `ir` is plain JSON tables: `size`, `duration`, `root`, `layers`, `bind
 ## Commands
 
 - `bun run check`: typecheck and run all workspace tests
-- `bun run tour [launch|checkout|deploy]`: print facts, proofs, and SVG/Lottie emit summaries for an example
-- `bun run playground`: serve the playground at http://localhost:4321
-- `bun run sources`: regenerate the playground's source map
 
 See [VISION.md](VISION.md), [OPEN.md](OPEN.md) and [PROVENANCE.md](PROVENANCE.md).
