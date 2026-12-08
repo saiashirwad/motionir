@@ -1,7 +1,21 @@
 import type { Color, Ease, Paint, PathSeg, Property, Vec } from "motionir";
 import type { Curve, Segment } from "motionir/query";
-import { atomizeCurve, clamp, mapCurve, samplePaintColor, type LowerContext } from "motionir/target";
-import type { LottieBezier, LottieColor, LottieHandle, LottieKeyframe, LottieScalar, LottieVec2, LottieVec3 } from "./types.ts";
+import {
+  atomizeCurve,
+  clamp,
+  mapCurve,
+  samplePaintColor,
+  type LowerContext,
+} from "motionir/target";
+import type {
+  LottieBezier,
+  LottieColor,
+  LottieHandle,
+  LottieKeyframe,
+  LottieScalar,
+  LottieVec2,
+  LottieVec3,
+} from "./types.ts";
 
 export const round = (value: number, precision: number): number => {
   const factor = 10 ** precision;
@@ -12,17 +26,32 @@ export const round = (value: number, precision: number): number => {
 const linearEase: Ease = { kind: "linear" };
 const stepEase: Ease = { kind: "step" };
 
-const sameArray = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean =>
+const sameArray = (
+  a: ReadonlyArray<number>,
+  b: ReadonlyArray<number>,
+): boolean =>
   a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= 1e-6);
 
-export function handlesFor(ease: Ease, dim: number, precision: number): { readonly o: LottieHandle; readonly i: LottieHandle } {
-  const x1 = ease.kind === "cubic" ? round(clamp(ease.x1, 0, 1), precision) : 0.333;
+export function handlesFor(
+  ease: Ease,
+  dim: number,
+  precision: number,
+): { readonly o: LottieHandle; readonly i: LottieHandle } {
+  const x1 =
+    ease.kind === "cubic" ? round(clamp(ease.x1, 0, 1), precision) : 0.333;
   const y1 = ease.kind === "cubic" ? round(ease.y1, precision) : 0.333;
-  const x2 = ease.kind === "cubic" ? round(clamp(ease.x2, 0, 1), precision) : 0.667;
+  const x2 =
+    ease.kind === "cubic" ? round(clamp(ease.x2, 0, 1), precision) : 0.667;
   const y2 = ease.kind === "cubic" ? round(ease.y2, precision) : 0.667;
   return {
-    o: { x: Array.from({ length: dim }, () => x1), y: Array.from({ length: dim }, () => y1) },
-    i: { x: Array.from({ length: dim }, () => x2), y: Array.from({ length: dim }, () => y2) },
+    o: {
+      x: Array.from({ length: dim }, () => x1),
+      y: Array.from({ length: dim }, () => y1),
+    },
+    i: {
+      x: Array.from({ length: dim }, () => x2),
+      y: Array.from({ length: dim }, () => y2),
+    },
   };
 }
 
@@ -33,9 +62,15 @@ export function lowerArray(
   ctx: LowerContext,
   spatial = false,
   trackNote = true,
-): { readonly animated: false; readonly value: ReadonlyArray<number> } | { readonly animated: true; readonly keyframes: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>> } {
+):
+  | { readonly animated: false; readonly value: ReadonlyArray<number> }
+  | {
+      readonly animated: true;
+      readonly keyframes: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>;
+    } {
   const { duration, fps, precision } = ctx;
-  const clean = (arr: ReadonlyArray<number>): ReadonlyArray<number> => arr.map((v) => round(v, precision));
+  const clean = (arr: ReadonlyArray<number>): ReadonlyArray<number> =>
+    arr.map((v) => round(v, precision));
   const { animated, initial, endValue, atoms } = atomizeCurve(curve, {
     layer,
     property,
@@ -53,9 +88,19 @@ export function lowerArray(
   let prevWasHold = false;
   let lastFrame = -Infinity;
 
-  const pushJumpGuard = (targetFrame: number, nextValue: ReadonlyArray<number>) => {
-    if (prevEnd !== undefined && !prevWasHold && !sameArray(prevEnd, nextValue)) {
-      const preFrame = round(Math.max(lastFrame + 1e-4, targetFrame - 1e-3), precision + 1);
+  const pushJumpGuard = (
+    targetFrame: number,
+    nextValue: ReadonlyArray<number>,
+  ) => {
+    if (
+      prevEnd !== undefined &&
+      !prevWasHold &&
+      !sameArray(prevEnd, nextValue)
+    ) {
+      const preFrame = round(
+        Math.max(lastFrame + 1e-4, targetFrame - 1e-3),
+        precision + 1,
+      );
       keyframes.push({ t: preFrame, s: prevEnd, h: 1 });
       lastFrame = preFrame;
     }
@@ -64,10 +109,15 @@ export function lowerArray(
   for (const atom of atoms) {
     const f0 = round(atom.t0 * fps, precision);
     pushJumpGuard(f0, atom.v0);
-    const startFrame = f0 <= lastFrame ? round(lastFrame + 1e-4, precision + 1) : f0;
+    const startFrame =
+      f0 <= lastFrame ? round(lastFrame + 1e-4, precision + 1) : f0;
     const isHold = atom.ease.kind === "step" || sameArray(atom.v0, atom.v1);
     if (isHold) {
-      if (!(prevWasHold && prevEnd !== undefined && sameArray(prevEnd, atom.v0))) {
+      if (!(
+        prevWasHold &&
+        prevEnd !== undefined &&
+        sameArray(prevEnd, atom.v0)
+      )) {
         keyframes.push({ t: startFrame, s: atom.v0, h: 1 });
         lastFrame = startFrame;
       }
@@ -75,7 +125,11 @@ export function lowerArray(
       prevWasHold = true;
     } else {
       const { o, i } = handlesFor(atom.ease, atom.v0.length, precision);
-      keyframes.push(spatial ? { t: startFrame, s: atom.v0, o, i, to: zeros, ti: zeros } : { t: startFrame, s: atom.v0, o, i });
+      keyframes.push(
+        spatial
+          ? { t: startFrame, s: atom.v0, o, i, to: zeros, ti: zeros }
+          : { t: startFrame, s: atom.v0, o, i },
+      );
       lastFrame = startFrame;
       prevEnd = atom.v1;
       prevWasHold = false;
@@ -84,10 +138,14 @@ export function lowerArray(
 
   const opFrame = round(duration * fps, precision);
   pushJumpGuard(opFrame, endValue);
-  const finalFrame = opFrame <= lastFrame ? round(lastFrame + 1e-4, precision + 1) : opFrame;
+  const finalFrame =
+    opFrame <= lastFrame ? round(lastFrame + 1e-4, precision + 1) : opFrame;
   keyframes.push({ t: finalFrame, s: endValue });
 
-  if (keyframes.length <= 1 || keyframes.every((kf) => sameArray(kf.s, keyframes[0]!.s))) {
+  if (
+    keyframes.length <= 1 ||
+    keyframes.every((kf) => sameArray(kf.s, keyframes[0]!.s))
+  ) {
     return { animated: false, value: keyframes[0]!.s };
   }
   return { animated: true, keyframes };
@@ -100,22 +158,48 @@ function lowerTuple<T extends ReadonlyArray<number>>(
   ctx: LowerContext,
   spatial = false,
   trackNote = true,
-): { readonly a: 0; readonly k: T } | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<T>> } {
+):
+  | { readonly a: 0; readonly k: T }
+  | { readonly a: 1; readonly k: ReadonlyArray<LottieKeyframe<T>> } {
   const lowered = lowerArray(curve, layer, property, ctx, spatial, trackNote);
   return lowered.animated
     ? { a: 1, k: lowered.keyframes as ReadonlyArray<LottieKeyframe<T>> }
     : { a: 0, k: lowered.value as T };
 }
 
-export function lowerScalar(curve: Curve<number>, layer: string, property: Property, ctx: LowerContext, trackNote = true): LottieScalar {
-  const lowered = lowerArray(mapCurve(curve, (v): readonly [number] => [v]), layer, property, ctx, false, trackNote);
+export function lowerScalar(
+  curve: Curve<number>,
+  layer: string,
+  property: Property,
+  ctx: LowerContext,
+  trackNote = true,
+): LottieScalar {
+  const lowered = lowerArray(
+    mapCurve(curve, (v): readonly [number] => [v]),
+    layer,
+    property,
+    ctx,
+    false,
+    trackNote,
+  );
   return lowered.animated
-    ? { a: 1, k: lowered.keyframes as ReadonlyArray<LottieKeyframe<readonly [number]>> }
+    ? {
+        a: 1,
+        k: lowered.keyframes as ReadonlyArray<
+          LottieKeyframe<readonly [number]>
+        >,
+      }
     : { a: 0, k: lowered.value[0]! };
 }
 
-export const lowerVec2 = (curve: Curve<Vec>, layer: string, property: Property, ctx: LowerContext, spatial = false, trackNote = true): LottieVec2 =>
-  lowerTuple(curve, layer, property, ctx, spatial, trackNote);
+export const lowerVec2 = (
+  curve: Curve<Vec>,
+  layer: string,
+  property: Property,
+  ctx: LowerContext,
+  spatial = false,
+  trackNote = true,
+): LottieVec2 => lowerTuple(curve, layer, property, ctx, spatial, trackNote);
 
 export const lowerVec3 = (
   curve: Curve<readonly [number, number, number]>,
@@ -126,9 +210,20 @@ export const lowerVec3 = (
   trackNote = true,
 ): LottieVec3 => lowerTuple(curve, layer, property, ctx, spatial, trackNote);
 
-export const lowerColor = (curve: Curve<Color>, layer: string, property: Property, ctx: LowerContext, trackNote = true): LottieColor =>
+export const lowerColor = (
+  curve: Curve<Color>,
+  layer: string,
+  property: Property,
+  ctx: LowerContext,
+  trackNote = true,
+): LottieColor =>
   lowerTuple(
-    mapCurve(curve, (c): readonly [number, number, number, number] => [clamp(c[0], 0, 1), clamp(c[1], 0, 1), clamp(c[2], 0, 1), 1]),
+    mapCurve(curve, (c): readonly [number, number, number, number] => [
+      clamp(c[0], 0, 1),
+      clamp(c[1], 0, 1),
+      clamp(c[2], 0, 1),
+      1,
+    ]),
     layer,
     property,
     ctx,
@@ -136,8 +231,13 @@ export const lowerColor = (curve: Curve<Color>, layer: string, property: Propert
     trackNote,
   );
 
-function segmentCovering<T>(curve: Curve<T>, t: number): Segment<T> | undefined {
-  return curve.segments.find((seg) => seg.from <= t + 1e-12 && t <= seg.to + 1e-12 && seg.to > seg.from);
+function segmentCovering<T>(
+  curve: Curve<T>,
+  t: number,
+): Segment<T> | undefined {
+  return curve.segments.find(
+    (seg) => seg.from <= t + 1e-12 && t <= seg.to + 1e-12 && seg.to > seg.from,
+  );
 }
 
 export function composeOpacityCurve(
@@ -154,12 +254,27 @@ export function composeOpacityCurve(
 
   if (duration <= 0) {
     const value = evalAt(0);
-    return { exact: true, segments: [{ from: 0, to: 0, start: value, end: value, ease: stepEase, exact: true }], at: evalAt };
+    return {
+      exact: true,
+      segments: [
+        {
+          from: 0,
+          to: 0,
+          start: value,
+          end: value,
+          ease: stepEase,
+          exact: true,
+        },
+      ],
+      at: evalAt,
+    };
   }
 
   const rawMarks: number[] = [0, duration];
-  for (const c of opacityCurves) for (const seg of c.segments) rawMarks.push(seg.from, seg.to);
-  for (const c of visibleCurves) for (const seg of c.segments) rawMarks.push(seg.from, seg.to);
+  for (const c of opacityCurves)
+    for (const seg of c.segments) rawMarks.push(seg.from, seg.to);
+  for (const c of visibleCurves)
+    for (const seg of c.segments) rawMarks.push(seg.from, seg.to);
 
   const marks = rawMarks
     .filter((t) => t >= 0 && t <= duration)
@@ -173,42 +288,96 @@ export function composeOpacityCurve(
     const b = marks[i + 1]!;
     const mid = (a + b) / 2;
     if (!visibleCurves.every((c) => c.at(mid))) {
-      segments.push({ from: a, to: b, start: 0, end: 0, ease: stepEase, exact: true });
+      segments.push({
+        from: a,
+        to: b,
+        start: 0,
+        end: 0,
+        ease: stepEase,
+        exact: true,
+      });
       continue;
     }
 
-    const active: Array<{ readonly curve: Curve<number>; readonly seg: Segment<number> }> = [];
+    const active: Array<{
+      readonly curve: Curve<number>;
+      readonly seg: Segment<number>;
+    }> = [];
     let staticMult = 1;
     for (const op of opacityCurves) {
       const seg = segmentCovering(op, mid);
-      const flat = seg === undefined || (seg.exact && (seg.ease.kind === "step" || Math.abs(seg.start - seg.end) <= 1e-9));
+      const flat =
+        seg === undefined ||
+        (seg.exact &&
+          (seg.ease.kind === "step" || Math.abs(seg.start - seg.end) <= 1e-9));
       if (flat) staticMult *= clamp(op.at(mid), 0, 1);
       else active.push({ curve: op, seg });
     }
 
     if (active.length === 0) {
       const val = staticMult * 100;
-      segments.push({ from: a, to: b, start: val, end: val, ease: stepEase, exact: true });
+      segments.push({
+        from: a,
+        to: b,
+        start: val,
+        end: val,
+        ease: stepEase,
+        exact: true,
+      });
     } else if (active.length === 1) {
       const { curve: activeCurve, seg } = active[0]!;
-      const full = seg.exact && Math.abs(seg.from - a) <= 1e-9 && Math.abs(seg.to - b) <= 1e-9;
+      const full =
+        seg.exact &&
+        Math.abs(seg.from - a) <= 1e-9 &&
+        Math.abs(seg.to - b) <= 1e-9;
       segments.push(
         full
-          ? { from: a, to: b, start: clamp(seg.start, 0, 1) * staticMult * 100, end: clamp(seg.end, 0, 1) * staticMult * 100, ease: seg.ease, exact: true }
-          : { from: a, to: b, start: clamp(activeCurve.at(a), 0, 1) * staticMult * 100, end: clamp(activeCurve.at(b), 0, 1) * staticMult * 100, ease: linearEase, exact: false },
+          ? {
+              from: a,
+              to: b,
+              start: clamp(seg.start, 0, 1) * staticMult * 100,
+              end: clamp(seg.end, 0, 1) * staticMult * 100,
+              ease: seg.ease,
+              exact: true,
+            }
+          : {
+              from: a,
+              to: b,
+              start: clamp(activeCurve.at(a), 0, 1) * staticMult * 100,
+              end: clamp(activeCurve.at(b), 0, 1) * staticMult * 100,
+              ease: linearEase,
+              exact: false,
+            },
       );
     } else {
-      segments.push({ from: a, to: b, start: evalAt(a), end: evalAt(b), ease: linearEase, exact: false });
+      segments.push({
+        from: a,
+        to: b,
+        start: evalAt(a),
+        end: evalAt(b),
+        ease: linearEase,
+        exact: false,
+      });
     }
   }
 
   return { exact: segments.every((s) => s.exact), segments, at: evalAt };
 }
 
-export function segmentsToBeziers(segments: ReadonlyArray<PathSeg>, shift: Vec = [0, 0], precision = 4): ReadonlyArray<LottieBezier> {
+export function segmentsToBeziers(
+  segments: ReadonlyArray<PathSeg>,
+  shift: Vec = [0, 0],
+  precision = 4,
+): ReadonlyArray<LottieBezier> {
   const [dx, dy] = shift;
-  const pt = ([x, y]: Vec): [number, number] => [round(x + dx, precision), round(y + dy, precision)];
-  const rel = (target: Vec, origin: Vec): [number, number] => [round(target[0] - origin[0], precision), round(target[1] - origin[1], precision)];
+  const pt = ([x, y]: Vec): [number, number] => [
+    round(x + dx, precision),
+    round(y + dy, precision),
+  ];
+  const rel = (target: Vec, origin: Vec): [number, number] => [
+    round(target[0] - origin[0], precision),
+    round(target[1] - origin[1], precision),
+  ];
 
   const out: LottieBezier[] = [];
   let v: Array<[number, number]> = [];
@@ -273,40 +442,82 @@ export function segmentsToBeziers(segments: ReadonlyArray<PathSeg>, shift: Vec =
 
 const kappa = (4 * (Math.SQRT2 - 1)) / 3;
 
-export function rectToBezier(w: number, h: number, radius: number, shift: Vec = [0, 0], precision = 4): LottieBezier {
+export function rectToBezier(
+  w: number,
+  h: number,
+  radius: number,
+  shift: Vec = [0, 0],
+  precision = 4,
+): LottieBezier {
   const hw = Math.max(0, w) / 2;
   const hh = Math.max(0, h) / 2;
   const r = Math.min(Math.max(0, radius), hw, hh);
   const [dx, dy] = shift;
-  const p = (x: number, y: number): [number, number] => [round(x + dx, precision), round(y + dy, precision)];
-  const d = (x: number, y: number): [number, number] => [round(x, precision), round(y, precision)];
+  const p = (x: number, y: number): [number, number] => [
+    round(x + dx, precision),
+    round(y + dy, precision),
+  ];
+  const d = (x: number, y: number): [number, number] => [
+    round(x, precision),
+    round(y, precision),
+  ];
 
   if (r <= 1e-6) {
     return {
       c: true,
       v: [p(-hw, -hh), p(hw, -hh), p(hw, hh), p(-hw, hh)],
-      i: [[0, 0], [0, 0], [0, 0], [0, 0]],
-      o: [[0, 0], [0, 0], [0, 0], [0, 0]],
+      i: [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ],
+      o: [
+        [0, 0],
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ],
     };
   }
 
   const k = r * kappa;
   return {
     c: true,
-    v: [p(-hw + r, -hh), p(hw - r, -hh), p(hw, -hh + r), p(hw, hh - r), p(hw - r, hh), p(-hw + r, hh), p(-hw, hh - r), p(-hw, -hh + r)],
+    v: [
+      p(-hw + r, -hh),
+      p(hw - r, -hh),
+      p(hw, -hh + r),
+      p(hw, hh - r),
+      p(hw - r, hh),
+      p(-hw + r, hh),
+      p(-hw, hh - r),
+      p(-hw, -hh + r),
+    ],
     i: [d(-k, 0), [0, 0], d(0, -k), [0, 0], d(k, 0), [0, 0], d(0, k), [0, 0]],
     o: [[0, 0], d(k, 0), [0, 0], d(0, k), [0, 0], d(-k, 0), [0, 0], d(0, -k)],
   };
 }
 
-export function ellipseToBezier(w: number, h: number, shift: Vec = [0, 0], precision = 4): LottieBezier {
+export function ellipseToBezier(
+  w: number,
+  h: number,
+  shift: Vec = [0, 0],
+  precision = 4,
+): LottieBezier {
   const rx = Math.max(0, w) / 2;
   const ry = Math.max(0, h) / 2;
   const kx = rx * kappa;
   const ky = ry * kappa;
   const [dx, dy] = shift;
-  const p = (x: number, y: number): [number, number] => [round(x + dx, precision), round(y + dy, precision)];
-  const d = (x: number, y: number): [number, number] => [round(x, precision), round(y, precision)];
+  const p = (x: number, y: number): [number, number] => [
+    round(x + dx, precision),
+    round(y + dy, precision),
+  ];
+  const d = (x: number, y: number): [number, number] => [
+    round(x, precision),
+    round(y, precision),
+  ];
   return {
     c: true,
     v: [p(0, -ry), p(rx, 0), p(0, ry), p(-rx, 0)],
@@ -315,16 +526,29 @@ export function ellipseToBezier(w: number, h: number, shift: Vec = [0, 0], preci
   };
 }
 
-export function encodeGradientStops(paint: Paint, offsets: ReadonlyArray<number>, includeAlpha: boolean, precision: number): ReadonlyArray<number> {
+export function encodeGradientStops(
+  paint: Paint,
+  offsets: ReadonlyArray<number>,
+  includeAlpha: boolean,
+  precision: number,
+): ReadonlyArray<number> {
   const out: number[] = [];
   const colors = offsets.map((offset) => samplePaintColor(paint, offset));
   for (let i = 0; i < offsets.length; i++) {
     const c = colors[i]!;
-    out.push(round(clamp(offsets[i]!, 0, 1), precision), round(clamp(c[0], 0, 1), precision), round(clamp(c[1], 0, 1), precision), round(clamp(c[2], 0, 1), precision));
+    out.push(
+      round(clamp(offsets[i]!, 0, 1), precision),
+      round(clamp(c[0], 0, 1), precision),
+      round(clamp(c[1], 0, 1), precision),
+      round(clamp(c[2], 0, 1), precision),
+    );
   }
   if (includeAlpha) {
     for (let i = 0; i < offsets.length; i++) {
-      out.push(round(clamp(offsets[i]!, 0, 1), precision), round(clamp(colors[i]![3], 0, 1), precision));
+      out.push(
+        round(clamp(offsets[i]!, 0, 1), precision),
+        round(clamp(colors[i]![3], 0, 1), precision),
+      );
     }
   }
   return out;

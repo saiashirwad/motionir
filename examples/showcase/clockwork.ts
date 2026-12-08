@@ -15,13 +15,27 @@ export const clockwork = scene({ size: [300, 300], duration: 12 }, (s) => {
   const bezel = s.group("watch", { offset: [150, 150] }, (g) => {
     const rim = g.ellipse("rim", {
       size: [244, 244],
-      fill: linear([0, 0], [1, 1], [[0, "#94a3b8"], [0.5, "#e2e8f0"], [1, "#475569"]]),
+      fill: linear(
+        [0, 0],
+        [1, 1],
+        [
+          [0, "#94a3b8"],
+          [0.5, "#e2e8f0"],
+          [1, "#475569"],
+        ],
+      ),
     });
     const dial = g.ellipse("dial", {
       size: [224, 224],
       fill: theme.match({
-        obsidian: radial([0.5, 0.45], 0.6, [[0, "#1e293b"], [1, "#020617"]]),
-        ivory: radial([0.5, 0.45], 0.6, [[0, "#ffffff"], [1, "#e2e8f0"]]),
+        obsidian: radial([0.5, 0.45], 0.6, [
+          [0, "#1e293b"],
+          [1, "#020617"],
+        ]),
+        ivory: radial([0.5, 0.45], 0.6, [
+          [0, "#ffffff"],
+          [1, "#e2e8f0"],
+        ]),
       }),
       stroke: { color: "#64748b44", width: 1 },
     });
@@ -41,21 +55,29 @@ export const clockwork = scene({ size: [300, 300], duration: 12 }, (s) => {
       });
     }
 
-    const dateWin = g.clip("date-window", { offset: [54, 0], size: [28, 22], radius: 4 }, (d) => {
-      const card = d.rect("box", {
-        size: [28, 22],
-        radius: 4,
-        fill: theme.match({ obsidian: "#0f172a", ivory: "#f8fafc" }),
-        stroke: { color: "#64748b", width: 1 },
-      });
-      const day = d.text("day", {
-        content: keyframes(time, [0, "07", easing.step], [6, "08", easing.step]),
-        fontSize: 12,
-        weight: 700,
-        fill: theme.match({ obsidian: "#f8fafc", ivory: "#0f172a" }),
-      });
-      return { card, day };
-    });
+    const dateWin = g.clip(
+      "date-window",
+      { offset: [54, 0], size: [28, 22], radius: 4 },
+      (d) => {
+        const card = d.rect("box", {
+          size: [28, 22],
+          radius: 4,
+          fill: theme.match({ obsidian: "#0f172a", ivory: "#f8fafc" }),
+          stroke: { color: "#64748b", width: 1 },
+        });
+        const day = d.text("day", {
+          content: keyframes(
+            time,
+            [0, "07", easing.step],
+            [6, "08", easing.step],
+          ),
+          fontSize: 12,
+          weight: 700,
+          fill: theme.match({ obsidian: "#f8fafc", ivory: "#0f172a" }),
+        });
+        return { card, day };
+      },
+    );
 
     const hourHand = g.group(
       "hour",
@@ -87,12 +109,25 @@ export const clockwork = scene({ size: [300, 300], duration: 12 }, (s) => {
       "second",
       { rotate: keyframes(secLoop, [0, 0], [6, 360]) },
       (sec) => {
-        sec.rect("needle", { size: [2, 108], radius: 1, offset: [0, -34], fill: "#ef4444" });
-        sec.ellipse("counter", { size: [8, 8], offset: [0, 22], fill: "#ef4444" });
+        sec.rect("needle", {
+          size: [2, 108],
+          radius: 1,
+          offset: [0, -34],
+          fill: "#ef4444",
+        });
+        sec.ellipse("counter", {
+          size: [8, 8],
+          offset: [0, 22],
+          fill: "#ef4444",
+        });
       },
     );
 
-    g.ellipse("pin", { size: [10, 10], fill: "#ef4444", stroke: { color: "#ffffff", width: 2 } });
+    g.ellipse("pin", {
+      size: [10, 10],
+      fill: "#ef4444",
+      stroke: { color: "#ffffff", width: 2 },
+    });
 
     return { rim, dial, dateWin, hourHand, minuteHand, secondHand };
   });
@@ -102,7 +137,19 @@ export const clockwork = scene({ size: [300, 300], duration: 12 }, (s) => {
 
 export const clockworkChecks = [
   check("Watch stays on stage", onStage(clockwork.refs.bezel.rim)),
-  check("Date stays inside window", inside(clockwork.refs.bezel.dateWin.day, clockwork.refs.bezel.dateWin.card)),
-  check("Date is legible", legible({ layers: [clockwork.refs.bezel.dateWin.day], background: clockwork.refs.bezel.dateWin.card })),
-  check("Second hand sweeps 0-360", within(clockwork.refs.bezel.secondHand, "rotate", [0, 360])),
+  check(
+    "Date stays inside window",
+    inside(clockwork.refs.bezel.dateWin.day, clockwork.refs.bezel.dateWin.card),
+  ),
+  check(
+    "Date is legible",
+    legible({
+      layers: [clockwork.refs.bezel.dateWin.day],
+      background: clockwork.refs.bezel.dateWin.card,
+    }),
+  ),
+  check(
+    "Second hand sweeps 0-360",
+    within(clockwork.refs.bezel.secondHand, "rotate", [0, 360]),
+  ),
 ];

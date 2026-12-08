@@ -1,5 +1,21 @@
 import { own } from "./evaluate.ts";
-import { add, cosRange, cosSin, fresh, hull as span, isConstant, lit, max, min, mul, neg, range, scale, type Cell, type Lin } from "./lin.ts";
+import {
+  add,
+  cosRange,
+  cosSin,
+  fresh,
+  hull as span,
+  isConstant,
+  lit,
+  max,
+  min,
+  mul,
+  neg,
+  range,
+  scale,
+  type Cell,
+  type Lin,
+} from "./lin.ts";
 import { pathBounds } from "./space.ts";
 import { clipsOf, isContainer, parentsOf } from "./tree.ts";
 import type { View } from "./view.ts";
@@ -21,7 +37,12 @@ export interface Signals {
   edges(layer: string): Edges | undefined;
 }
 
-const empty: Edges = { left: lit(Infinity), top: lit(Infinity), right: lit(-Infinity), bottom: lit(-Infinity) };
+const empty: Edges = {
+  left: lit(Infinity),
+  top: lit(Infinity),
+  right: lit(-Infinity),
+  bottom: lit(-Infinity),
+};
 
 const ids = new WeakMap<View, number>();
 let counter = 0;
@@ -48,8 +69,12 @@ export function signalsOf(view: View, cell: Cell): Signals {
     if (layer === undefined) throw new Error(`unknown layer ${id}`);
     return layer;
   };
-  const scalar = (id: string, property: "rotate" | "opacity"): Lin => view.over(id, property, cell);
-  const pair = (id: string, property: "offset" | "scale" | "size"): readonly [Lin, Lin] => {
+  const scalar = (id: string, property: "rotate" | "opacity"): Lin =>
+    view.over(id, property, cell);
+  const pair = (
+    id: string,
+    property: "offset" | "scale" | "size",
+  ): readonly [Lin, Lin] => {
     const [x, y] = view.over(id, property, cell);
     return [x, y];
   };
@@ -62,7 +87,14 @@ export function signalsOf(view: View, cell: Cell): Signals {
   const localOf = (id: string): Affine => {
     const { ox, oy, sx, sy, rotate } = pose(id);
     const [cos, sin] = cosSin(cell, rotate);
-    return [mul(cell, cos, sx), mul(cell, sin, sx), neg(mul(cell, sin, sy)), mul(cell, cos, sy), ox, oy];
+    return [
+      mul(cell, cos, sx),
+      mul(cell, sin, sx),
+      neg(mul(cell, sin, sy)),
+      mul(cell, cos, sy),
+      ox,
+      oy,
+    ];
   };
   const compose = (m: Affine, n: Affine): Affine => [
     add(mul(cell, m[0], n[0]), mul(cell, m[2], n[1])),
@@ -76,8 +108,13 @@ export function signalsOf(view: View, cell: Cell): Signals {
     memo(worlds, id, () => {
       layerOf(id);
       const parent = parents.get(id);
-      const made = parent === undefined ? localOf(id) : compose(world(parent), localOf(id));
-      return made.map((x, i) => (x.r === 0 ? x : fresh(cell, x, `time:world:${tag}:${id}:${i}`))) as unknown as Affine;
+      const made =
+        parent === undefined
+          ? localOf(id)
+          : compose(world(parent), localOf(id));
+      return made.map((x, i) =>
+        x.r === 0 ? x : fresh(cell, x, `time:world:${tag}:${id}:${i}`),
+      ) as unknown as Affine;
     });
   const opacity = (id: string): Lin =>
     memo(alphas, id, () => {
@@ -86,7 +123,9 @@ export function signalsOf(view: View, cell: Cell): Signals {
       const local = scalar(id, "opacity");
       if (parent === undefined) return local;
       const prod = mul(cell, local, opacity(parent));
-      return prod.r === 0 ? prod : fresh(cell, prod, `time:opacity:${tag}:${id}`);
+      return prod.r === 0
+        ? prod
+        : fresh(cell, prod, `time:opacity:${tag}:${id}`);
     });
   const shown = (id: string): boolean | undefined =>
     memo(visible, id, () => {
@@ -100,7 +139,9 @@ export function signalsOf(view: View, cell: Cell): Signals {
       const parent = parents.get(id);
       const above = parent === undefined ? true : shown(parent);
       if (above === false) return false;
-      return positive === true && above === true && flag === true ? true : undefined;
+      return positive === true && above === true && flag === true
+        ? true
+        : undefined;
     });
   const alone = (id: string): boolean | undefined =>
     memo(solo, id, () => {
@@ -110,7 +151,14 @@ export function signalsOf(view: View, cell: Cell): Signals {
       if (hi <= 0) return false;
       return lo > 0 && !flags.includes(false) ? true : undefined;
     });
-  const boxCorners = (box: { readonly min: readonly [number, number]; readonly max: readonly [number, number] } | undefined): ReadonlyArray<readonly [Lin, Lin]> => {
+  const boxCorners = (
+    box:
+      | {
+          readonly min: readonly [number, number];
+          readonly max: readonly [number, number];
+        }
+      | undefined,
+  ): ReadonlyArray<readonly [Lin, Lin]> => {
     if (box === undefined) return [];
     const [[x0, y0], [x1, y1]] = [box.min, box.max];
     return [
@@ -135,10 +183,25 @@ export function signalsOf(view: View, cell: Cell): Signals {
     if (layer.kind === "path") return boxCorners(pathBounds(layer.segments));
     return sizeCorners(id);
   };
-  const arc = (id: string, points: ReadonlyArray<readonly [Lin, Lin]>): ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]> | undefined => {
+  const arc = (
+    id: string,
+    points: ReadonlyArray<readonly [Lin, Lin]>,
+  ):
+    | ReadonlyArray<
+        readonly [readonly [number, number], readonly [number, number]]
+      >
+    | undefined => {
     const { ox, oy, sx, sy, rotate } = pose(id);
-    if (isConstant(rotate) || !isConstant(ox) || !isConstant(oy) || !isConstant(sx) || !isConstant(sy)) return undefined;
-    for (const [px, py] of points) if (!isConstant(px) || !isConstant(py)) return undefined;
+    if (
+      isConstant(rotate) ||
+      !isConstant(ox) ||
+      !isConstant(oy) ||
+      !isConstant(sx) ||
+      !isConstant(sy)
+    )
+      return undefined;
+    for (const [px, py] of points)
+      if (!isConstant(px) || !isConstant(py)) return undefined;
     const parent = parents.get(id);
     const outer = parent === undefined ? undefined : world(parent);
     if (outer !== undefined && !outer.every(isConstant)) return undefined;
@@ -149,7 +212,11 @@ export function signalsOf(view: View, cell: Cell): Signals {
     const e = outer ? outer[4].c : 0;
     const f = outer ? outer[5].c : 0;
     const [l, h] = range(cell, scale(rotate, Math.PI / 180));
-    const spanArc = (p0: number, p1: number, p2: number): readonly [number, number] => {
+    const spanArc = (
+      p0: number,
+      p1: number,
+      p2: number,
+    ): readonly [number, number] => {
       const radius = Math.hypot(p1, p2);
       const phase = Math.atan2(p2, p1);
       const [lo, hi] = cosRange(l - phase, h - phase);
@@ -163,20 +230,42 @@ export function signalsOf(view: View, cell: Cell): Signals {
       ] as const;
     });
   };
-  const transformedEdges = (id: string, points: ReadonlyArray<readonly [Lin, Lin]>): Edges => {
+  const transformedEdges = (
+    id: string,
+    points: ReadonlyArray<readonly [Lin, Lin]>,
+  ): Edges => {
     if (points.length === 0) return empty;
     const m = world(id);
     const exact = arc(id, points);
-    const xs = points.map(([x, y], i) => clampLin(add(add(mul(cell, m[0], x), mul(cell, m[2], y)), m[4]), exact?.[i]?.[0]));
-    const ys = points.map(([x, y], i) => clampLin(add(add(mul(cell, m[1], x), mul(cell, m[3], y)), m[5]), exact?.[i]?.[1]));
-    const fold = (values: ReadonlyArray<Lin>, pick: typeof min) => values.slice(1).reduce((acc, v) => pick(cell, acc, v), values[0]!);
-    return { left: fold(xs, min), top: fold(ys, min), right: fold(xs, max), bottom: fold(ys, max) };
+    const xs = points.map(([x, y], i) =>
+      clampLin(
+        add(add(mul(cell, m[0], x), mul(cell, m[2], y)), m[4]),
+        exact?.[i]?.[0],
+      ),
+    );
+    const ys = points.map(([x, y], i) =>
+      clampLin(
+        add(add(mul(cell, m[1], x), mul(cell, m[3], y)), m[5]),
+        exact?.[i]?.[1],
+      ),
+    );
+    const fold = (values: ReadonlyArray<Lin>, pick: typeof min) =>
+      values.slice(1).reduce((acc, v) => pick(cell, acc, v), values[0]!);
+    return {
+      left: fold(xs, min),
+      top: fold(ys, min),
+      right: fold(xs, max),
+      bottom: fold(ys, max),
+    };
   };
   const apertureEdges = (id: string): Edges =>
     memo(apertures, id, () => {
       const layer = layerOf(id);
       if (layer.kind !== "clip") return empty;
-      const points = layer.shape.kind === "path" ? boxCorners(pathBounds(layer.shape.segments)) : sizeCorners(id);
+      const points =
+        layer.shape.kind === "path"
+          ? boxCorners(pathBounds(layer.shape.segments))
+          : sizeCorners(id);
       return transformedEdges(id, points);
     })!;
   const intersectEdges = (a: Edges, b: Edges): Edges | undefined => {
@@ -190,13 +279,31 @@ export function signalsOf(view: View, cell: Cell): Signals {
     const [btLo, btHi] = range(cell, b.top);
     const [bbLo, bbHi] = range(cell, b.bottom);
     const eps = 1e-12;
-    if (alLo > brHi + eps || blLo > arHi + eps || atLo > bbHi + eps || btLo > abHi + eps) return empty;
-    if (alHi < brLo - eps && blHi < arLo - eps && atHi < bbLo - eps && btHi < abLo - eps) {
-      return { left: max(cell, a.left, b.left), top: max(cell, a.top, b.top), right: min(cell, a.right, b.right), bottom: min(cell, a.bottom, b.bottom) };
+    if (
+      alLo > brHi + eps ||
+      blLo > arHi + eps ||
+      atLo > bbHi + eps ||
+      btLo > abHi + eps
+    )
+      return empty;
+    if (
+      alHi < brLo - eps &&
+      blHi < arLo - eps &&
+      atHi < bbLo - eps &&
+      btHi < abLo - eps
+    ) {
+      return {
+        left: max(cell, a.left, b.left),
+        top: max(cell, a.top, b.top),
+        right: min(cell, a.right, b.right),
+        bottom: min(cell, a.bottom, b.bottom),
+      };
     }
     return undefined;
   };
-  const childrenUnion = (children: ReadonlyArray<string>): Edges | undefined => {
+  const childrenUnion = (
+    children: ReadonlyArray<string>,
+  ): Edges | undefined => {
     const join = (a: Edges, b: Edges): Edges => ({
       left: min(cell, a.left, b.left),
       top: min(cell, a.top, b.top),
@@ -218,7 +325,12 @@ export function signalsOf(view: View, cell: Cell): Signals {
     if (out === undefined) return undefined;
     for (const box of maybe) {
       const grown = join(out, box);
-      out = { left: span(cell, out.left, grown.left), top: span(cell, out.top, grown.top), right: span(cell, out.right, grown.right), bottom: span(cell, out.bottom, grown.bottom) };
+      out = {
+        left: span(cell, out.left, grown.left),
+        top: span(cell, out.top, grown.top),
+        right: span(cell, out.right, grown.right),
+        bottom: span(cell, out.bottom, grown.bottom),
+      };
     }
     return out;
   };

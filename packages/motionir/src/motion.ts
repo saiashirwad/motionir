@@ -1,7 +1,21 @@
 import { horizon, own, verify, type Base } from "./evaluate.ts";
 import { buildFrame } from "./frame.ts";
-import type { Binding, Event, Property, PropertyMap, SceneIR, Trace } from "./ir.ts";
-import { compile, paramAt, timingOf, type Source, type Timing, type Track } from "./track.ts";
+import type {
+  Binding,
+  Event,
+  Property,
+  PropertyMap,
+  SceneIR,
+  Trace,
+} from "./ir.ts";
+import {
+  compile,
+  paramAt,
+  timingOf,
+  type Source,
+  type Timing,
+  type Track,
+} from "./track.ts";
 import type { FrameBase, Piece } from "./types.ts";
 
 export interface Timeline {
@@ -26,7 +40,8 @@ const empty: Base = { params: {}, events: none };
 
 const capacity = 64;
 
-const grow = (current: number, target: number): number => Math.max(target, current > 0 ? current * 2 : target);
+const grow = (current: number, target: number): number =>
+  Math.max(target, current > 0 ? current * 2 : target);
 
 const vacant = (record: Readonly<Record<string, unknown>>): boolean => {
   for (const key in record) if (Object.hasOwn(record, key)) return false;
@@ -50,7 +65,9 @@ export function motionOf(ir: SceneIR): Motion {
       ? `|${until}`
       : JSON.stringify([
           until,
-          Object.entries(base.params).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+          Object.entries(base.params).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
           base.events,
         ]);
 
@@ -70,7 +87,9 @@ export function motionOf(ir: SceneIR): Motion {
       const key = signature(base, end);
       const hit = timelines.get(key);
       const remember = (entry: Timeline) => {
-        const byEvents = recent.get(base.params) ?? new WeakMap<object, Map<number, Timeline>>();
+        const byEvents =
+          recent.get(base.params) ??
+          new WeakMap<object, Map<number, Timeline>>();
         recent.set(base.params, byEvents);
         const byEnd = byEvents.get(base.events) ?? new Map<number, Timeline>();
         byEvents.set(base.events, byEnd);
@@ -84,7 +103,8 @@ export function motionOf(ir: SceneIR): Motion {
       }
       const made = makeTimeline(motion, base, end, shared, timings);
       timelines.set(key, made);
-      if (timelines.size > capacity) timelines.delete(timelines.keys().next().value!);
+      if (timelines.size > capacity)
+        timelines.delete(timelines.keys().next().value!);
       remember(made);
       return made;
     },
@@ -103,7 +123,10 @@ function keyed(binding: Binding<unknown>): ReadonlyArray<Keyed> {
     case "keyframes":
       return [binding];
     case "match":
-      return [...Object.values(binding.cases), ...(binding.default === undefined ? [] : [binding.default])].flatMap(keyed);
+      return [
+        ...Object.values(binding.cases),
+        ...(binding.default === undefined ? [] : [binding.default]),
+      ].flatMap(keyed);
   }
 }
 
@@ -155,7 +178,10 @@ function makeTimeline(
     ir,
     base,
     until,
-    track: <P extends Property>(layer: string, property: P): Track<PropertyMap[P]> => {
+    track: <P extends Property>(
+      layer: string,
+      property: P,
+    ): Track<PropertyMap[P]> => {
       const key = `${layer}\u0000${property}`;
       const hit = tracks.get(key);
       if (hit !== undefined) return hit as Track<PropertyMap[P]>;
@@ -169,7 +195,10 @@ function makeTimeline(
 
       const fresh = compile(src, layer, property);
       const ids = Object.keys(fresh.reads).sort();
-      const cacheKey = ids.length === 0 ? freeKey : `${freeKey}\u0000${ids.map((id) => `${id}=${fresh.reads[id]}`).join("\u0001")}`;
+      const cacheKey =
+        ids.length === 0
+          ? freeKey
+          : `${freeKey}\u0000${ids.map((id) => `${id}=${fresh.reads[id]}`).join("\u0001")}`;
       const existing = shared.get(cacheKey);
       if (existing !== undefined) {
         tracks.set(key, existing);
@@ -183,7 +212,10 @@ function makeTimeline(
     timing: (id) => src.timing(id),
     clock: (id) => src.timing(id).pieces,
     param: (id, time) => paramAt(src, id, time),
-    frame: (time) => (time > until ? motion.timeline(base, grow(until, time)).frame(time) : buildFrame(ir, timeline, time)),
+    frame: (time) =>
+      time > until
+        ? motion.timeline(base, grow(until, time)).frame(time)
+        : buildFrame(ir, timeline, time),
     moments: () => {
       marks ??= collectMoments(ir, src, until);
       return marks;
@@ -193,9 +225,14 @@ function makeTimeline(
   return timeline;
 }
 
-function collectMoments(ir: SceneIR, src: Source, until: number): ReadonlyArray<number> {
+function collectMoments(
+  ir: SceneIR,
+  src: Source,
+  until: number,
+): ReadonlyArray<number> {
   const marks: number[] = [0, until];
-  for (const id of Object.keys(ir.clocks)) for (const piece of src.timing(id).pieces) marks.push(piece.from, piece.to);
+  for (const id of Object.keys(ir.clocks))
+    for (const piece of src.timing(id).pieces) marks.push(piece.from, piece.to);
   for (const bindings of Object.values(ir.bindings)) {
     for (const binding of Object.values(bindings)) {
       if (binding === undefined) continue;
@@ -209,7 +246,11 @@ function collectMoments(ir: SceneIR, src: Source, until: number): ReadonlyArray<
           if (low === high) continue;
           for (const kf of keyframes) {
             if (kf.at > low && kf.at < high) {
-              marks.push(piece.from + ((kf.at - piece.start) / (piece.end - piece.start)) * (piece.to - piece.from));
+              marks.push(
+                piece.from +
+                  ((kf.at - piece.start) / (piece.end - piece.start)) *
+                    (piece.to - piece.from),
+              );
             }
           }
         }
@@ -219,11 +260,16 @@ function collectMoments(ir: SceneIR, src: Source, until: number): ReadonlyArray<
   for (const event of src.base.events) {
     const param = own(ir.params, event.param);
     marks.push(event.at);
-    if (param?.kind === "choice" && param.transition > 0) marks.push(event.at + param.transition);
+    if (param?.kind === "choice" && param.transition > 0)
+      marks.push(event.at + param.transition);
   }
-  return [...new Set(marks.filter((t) => t >= 0 && t <= until))].sort((a, b) => a - b);
+  return [...new Set(marks.filter((t) => t >= 0 && t <= until))].sort(
+    (a, b) => a - b,
+  );
 }
 
 export function frameOf(ir: SceneIR, trace: Trace): FrameBase {
-  return motionOf(ir).timeline({ params: trace.params, events: trace.events }).frame(trace.time);
+  return motionOf(ir)
+    .timeline({ params: trace.params, events: trace.events })
+    .frame(trace.time);
 }

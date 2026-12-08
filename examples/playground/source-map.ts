@@ -10,6 +10,11 @@ export const sourceMapOf = (): Record<string, Record<string, Location>> =>
   Object.fromEntries(
     Object.entries(demos).map(([name, demo]) => [
       name,
-      Object.fromEntries(Object.entries(demo.scene.sources).map(([id, location]) => [id, { ...location, file: relative(location.file) }])),
+      Object.fromEntries(
+        Object.entries(demo.scene.sources).map(([id, location]) => [
+          id,
+          { ...location, file: relative(location.file) },
+        ]),
+      ),
     ]),
   );

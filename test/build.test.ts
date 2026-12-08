@@ -1,32 +1,85 @@
 import { describe, expect, test } from "bun:test";
-import { conic, easing, hex, keyframes, linear, path, radial, scene, SceneError, solid, type ChoiceRef, type ClockRef, type Scope } from "motionir";
+import {
+  conic,
+  easing,
+  hex,
+  keyframes,
+  linear,
+  path,
+  radial,
+  scene,
+  SceneError,
+  solid,
+  type ChoiceRef,
+  type ClockRef,
+  type Scope,
+} from "motionir";
 
 const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
   const intro = s.span("intro", { start: 0, duration: 0.4 });
-  const rows = s.stagger("rows", { count: 3, after: intro, duration: 0.35, step: 0.1 });
+  const rows = s.stagger("rows", {
+    count: 3,
+    after: intro,
+    duration: 0.35,
+    step: 0.1,
+  });
   const spin = s.loop("spin", { period: 0.9 });
-  const screen = s.choice("screen", ["bag", "paying", "done"], { transition: 0.25 });
+  const screen = s.choice("screen", ["bag", "paying", "done"], {
+    transition: 0.25,
+  });
   const theme = s.choice("theme", ["light", "dark"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
   const sheet = s.group(
     "sheet",
-    { offset: keyframes(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]), opacity: keyframes(intro, [0, 0], [0.4, 1]) },
+    {
+      offset: keyframes(intro, [0, [16, 0], easing.out], [0.4, [0, 0]]),
+      opacity: keyframes(intro, [0, 0], [0.4, 1]),
+    },
     (g) => {
-      const card = g.rect("bg", { size: [212, 48], radius: 10, fill: theme.match({ light: "#ffffff", dark: "#18181b" }), stroke: { width: 1, color: "#e4e4e7" } });
-      const label = g.text("title", { content: screen.match({ done: "Paid" }, { default: "Pay" }), fontSize: 14 });
-      g.ellipse("spinner", { size: [18, 18], rotate: keyframes(spin, [0, 0], [0.9, 360]), visible: screen.is("paying") });
+      const card = g.rect("bg", {
+        size: [212, 48],
+        radius: 10,
+        fill: theme.match({ light: "#ffffff", dark: "#18181b" }),
+        stroke: { width: 1, color: "#e4e4e7" },
+      });
+      const label = g.text("title", {
+        content: screen.match({ done: "Paid" }, { default: "Pay" }),
+        fontSize: 14,
+      });
+      g.ellipse("spinner", {
+        size: [18, 18],
+        rotate: keyframes(spin, [0, 0], [0.9, 360]),
+        visible: screen.is("paying"),
+      });
       g.rect("bar", { size: keyframes(tip, [0, [10, 4]], [20, [200, 4]]) });
       return { card, label, row: rows[0]! };
     },
   );
-  const plain = s.group("plain", (g) => { g.rect("x", { size: [4, 4] }); });
+  const plain = s.group("plain", (g) => {
+    g.rect("x", { size: [4, 4] });
+  });
   return { sheet, plain, screen, theme, tip, intro, rows };
 });
 
 describe("ids and prefixing", () => {
   test("layers, clocks and params inside groups are prefixed", () => {
-    expect(Object.keys(demo.ir.layers)).toEqual(["root", "sheet", "sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar", "plain", "plain/x"]);
-    expect(Object.keys(demo.ir.clocks)).toEqual(["intro", "rows/0", "rows/1", "rows/2", "spin"]);
+    expect(Object.keys(demo.ir.layers)).toEqual([
+      "root",
+      "sheet",
+      "sheet/bg",
+      "sheet/title",
+      "sheet/spinner",
+      "sheet/bar",
+      "plain",
+      "plain/x",
+    ]);
+    expect(Object.keys(demo.ir.clocks)).toEqual([
+      "intro",
+      "rows/0",
+      "rows/1",
+      "rows/2",
+      "spin",
+    ]);
     expect(Object.keys(demo.ir.params)).toEqual(["screen", "theme", "tip"]);
   });
 
@@ -35,7 +88,12 @@ describe("ids and prefixing", () => {
       r.group("a", (a) => {
         const c = a.span("c", { duration: 1 });
         const i = a.choice("i", ["x", "y"]);
-        a.group("b", (b) => { b.rect("r", { opacity: keyframes(c, [0, 0], [1, 1]), visible: i.is("x") }); });
+        a.group("b", (b) => {
+          b.rect("r", {
+            opacity: keyframes(c, [0, 0], [1, 1]),
+            visible: i.is("x"),
+          });
+        });
       }),
     );
     expect(Object.keys(s.ir.layers)).toEqual(["root", "a", "a/b", "a/b/r"]);
@@ -44,24 +102,45 @@ describe("ids and prefixing", () => {
     expect(s.ir.bindings["a/b/r"]?.opacity).toEqual({
       kind: "keyframes",
       clock: "a/c",
-      keyframes: [{ at: 0, value: 0, ease: easing.linear }, { at: 1, value: 1, ease: easing.linear }],
+      keyframes: [
+        { at: 0, value: 0, ease: easing.linear },
+        { at: 1, value: 1, ease: easing.linear },
+      ],
     });
   });
 
   test("children follow declaration order under their groups", () => {
-    expect(demo.ir.layers.root).toEqual({ kind: "group", children: ["sheet", "plain"] });
-    expect(demo.ir.layers.sheet).toEqual({ kind: "group", children: ["sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar"] });
+    expect(demo.ir.layers.root).toEqual({
+      kind: "group",
+      children: ["sheet", "plain"],
+    });
+    expect(demo.ir.layers.sheet).toEqual({
+      kind: "group",
+      children: ["sheet/bg", "sheet/title", "sheet/spinner", "sheet/bar"],
+    });
   });
 });
 
 describe("group return rules", () => {
   test("a group returning nothing yields its layer ref", () => {
-    expect(demo.refs.plain).toEqual({ ref: "layer", id: "plain", kind: "group" });
+    expect(demo.refs.plain).toEqual({
+      ref: "layer",
+      id: "plain",
+      kind: "group",
+    });
   });
 
   test("a group returning members merges them onto its layer ref", () => {
-    expect({ ref: demo.refs.sheet.ref, id: demo.refs.sheet.id, kind: demo.refs.sheet.kind }).toEqual({ ref: "layer", id: "sheet", kind: "group" });
-    expect(demo.refs.sheet.card).toEqual({ ref: "layer", id: "sheet/bg", kind: "rect" });
+    expect({
+      ref: demo.refs.sheet.ref,
+      id: demo.refs.sheet.id,
+      kind: demo.refs.sheet.kind,
+    }).toEqual({ ref: "layer", id: "sheet", kind: "group" });
+    expect(demo.refs.sheet.card).toEqual({
+      ref: "layer",
+      id: "sheet/bg",
+      kind: "rect",
+    });
     expect(demo.refs.sheet.label.kind).toBe("text");
     expect(demo.refs.sheet.row.id).toBe("rows/0");
   });
@@ -70,12 +149,19 @@ describe("group return rules", () => {
     const screen: ChoiceRef<"bag" | "paying" | "done"> = demo.refs.screen;
     const clock: ClockRef = demo.refs.sheet.row;
     const scope: ((s: Scope) => void) | undefined = undefined;
-    expect([screen.id, clock.id, scope]).toEqual(["screen", "rows/0", undefined]);
+    expect([screen.id, clock.id, scope]).toEqual([
+      "screen",
+      "rows/0",
+      undefined,
+    ]);
   });
 });
 
 describe("sources", () => {
-  const line = (needle: string) => (Bun.file(import.meta.path).text() as Promise<string>).then((t) => t.split("\n").findIndex((l) => l.includes(needle)) + 1);
+  const line = (needle: string) =>
+    (Bun.file(import.meta.path).text() as Promise<string>).then(
+      (t) => t.split("\n").findIndex((l) => l.includes(needle)) + 1,
+    );
 
   test("point at the declaring call in this file", async () => {
     for (const [id, needle] of [
@@ -95,15 +181,27 @@ describe("sources", () => {
   });
 
   test("every declaration has a source", () => {
-    const ids = [...Object.keys(demo.ir.layers), ...Object.keys(demo.ir.clocks), ...Object.keys(demo.ir.params)];
-    for (const id of ids) if (id !== "root") expect(demo.sources[id]).toBeDefined();
+    const ids = [
+      ...Object.keys(demo.ir.layers),
+      ...Object.keys(demo.ir.clocks),
+      ...Object.keys(demo.ir.params),
+    ];
+    for (const id of ids)
+      if (id !== "root") expect(demo.sources[id]).toBeDefined();
   });
 });
 
 describe("clock math", () => {
   test("after and stagger resolve to seconds", () => {
-    expect(demo.ir.clocks.intro).toEqual({ kind: "span", parent: "time", start: 0, duration: 0.4 });
-    const starts = ["rows/0", "rows/1", "rows/2"].map((id) => (demo.ir.clocks[id] as { start: number }).start);
+    expect(demo.ir.clocks.intro).toEqual({
+      kind: "span",
+      parent: "time",
+      start: 0,
+      duration: 0.4,
+    });
+    const starts = ["rows/0", "rows/1", "rows/2"].map(
+      (id) => (demo.ir.clocks[id] as { start: number }).start,
+    );
     expect(starts[0]).toBeCloseTo(0.4);
     expect(starts[1]).toBeCloseTo(0.5);
     expect(starts[2]).toBeCloseTo(0.6);
@@ -115,7 +213,12 @@ describe("clock math", () => {
       r.span("b", { after: a, gap: 0.5, duration: 1 });
       r.loop("l", { period: 1, parent: a });
     });
-    expect(s.ir.clocks.b).toEqual({ kind: "span", parent: "time", start: 3.5, duration: 1 });
+    expect(s.ir.clocks.b).toEqual({
+      kind: "span",
+      parent: "time",
+      start: 3.5,
+      duration: 1,
+    });
     expect(s.ir.clocks.l).toEqual({ kind: "loop", parent: "a", period: 1 });
   });
 
@@ -140,7 +243,10 @@ describe("clock math", () => {
   });
 
   test("range drives keyframes directly", () => {
-    expect(demo.ir.bindings["sheet/bar"]?.size).toMatchObject({ kind: "keyframes", clock: "tip" });
+    expect(demo.ir.bindings["sheet/bar"]?.size).toMatchObject({
+      kind: "keyframes",
+      clock: "tip",
+    });
   });
 });
 
@@ -152,7 +258,10 @@ describe("match and is", () => {
       cases: { done: { kind: "const", value: "Paid" } },
       default: { kind: "const", value: "Pay" },
     });
-    expect(demo.ir.bindings["sheet/bg"]?.fill).toMatchObject({ kind: "match", param: "theme" });
+    expect(demo.ir.bindings["sheet/bg"]?.fill).toMatchObject({
+      kind: "match",
+      param: "theme",
+    });
   });
 
   test("is lists true cases and a false default", () => {
@@ -169,12 +278,27 @@ describe("match and is", () => {
       const c = r.choice("c", ["a", "b"]);
       r.rect("x", { opacity: c.match({ a: 1 }) });
     });
-    expect(s.ir.bindings.x?.opacity).toEqual({ kind: "match", param: "c", cases: { a: { kind: "const", value: 1 } } });
+    expect(s.ir.bindings.x?.opacity).toEqual({
+      kind: "match",
+      param: "c",
+      cases: { a: { kind: "const", value: 1 } },
+    });
   });
 
   test("choice options land in the IR", () => {
-    expect(demo.ir.params.screen).toEqual({ kind: "choice", values: ["bag", "paying", "done"], initial: "bag", transition: 0.25, ease: easing.linear });
-    expect(demo.ir.params.tip).toEqual({ kind: "range", min: 0, max: 20, initial: 10 });
+    expect(demo.ir.params.screen).toEqual({
+      kind: "choice",
+      values: ["bag", "paying", "done"],
+      initial: "bag",
+      transition: 0.25,
+      ease: easing.linear,
+    });
+    expect(demo.ir.params.tip).toEqual({
+      kind: "range",
+      min: 0,
+      max: 20,
+      initial: 10,
+    });
   });
 });
 
@@ -197,17 +321,47 @@ describe("props", () => {
   });
 
   test("layer specific fields stay on the layer and text bakes metrics", () => {
-    const s = scene({ size: [10, 10], measureText: (text, style) => [text.length * style.fontSize, style.fontSize * 1.2] }, (r) => {
-      r.text("t", { content: "hi" });
-      r.path("p", { points: [[0, 0], [1, 1]], closed: true });
-      r.image("i", { src: "a.png" });
-      r.hole("h");
+    const s = scene(
+      {
+        size: [10, 10],
+        measureText: (text, style) => [
+          text.length * style.fontSize,
+          style.fontSize * 1.2,
+        ],
+      },
+      (r) => {
+        r.text("t", { content: "hi" });
+        r.path("p", {
+          points: [
+            [0, 0],
+            [1, 1],
+          ],
+          closed: true,
+        });
+        r.image("i", { src: "a.png" });
+        r.hole("h");
+      },
+    );
+    expect(s.ir.layers.t).toEqual({
+      kind: "text",
+      font: "system-ui, sans-serif",
+      fontSize: 16,
+      weight: 400,
+      metrics: { hi: [32, 19.2] },
     });
-    expect(s.ir.layers.t).toEqual({ kind: "text", font: "system-ui, sans-serif", fontSize: 16, weight: 400, metrics: { hi: [32, 19.2] } });
-    expect(s.ir.layers.p).toEqual({ kind: "path", segments: [{ kind: "move", to: [0, 0] }, { kind: "line", to: [1, 1] }, { kind: "close" }] });
+    expect(s.ir.layers.p).toEqual({
+      kind: "path",
+      segments: [
+        { kind: "move", to: [0, 0] },
+        { kind: "line", to: [1, 1] },
+        { kind: "close" },
+      ],
+    });
     expect(s.ir.layers.i).toEqual({ kind: "image", src: "a.png" });
     expect(s.ir.layers.h).toEqual({ kind: "hole" });
-    expect(s.ir.bindings.t).toEqual({ content: { kind: "const", value: "hi" } });
+    expect(s.ir.bindings.t).toEqual({
+      content: { kind: "const", value: "hi" },
+    });
   });
 
   test("path builder compiles quad and arc to exact cubics", () => {
@@ -234,21 +388,60 @@ describe("props", () => {
 
   test("clip container and gradient paints compile cleanly", () => {
     const s = scene({ size: [100, 100] }, (r) => {
-      const card = r.clip("card", { shape: "rect", size: [80, 60], radius: 8 }, (g) => {
-        const bg = g.rect("bg", { size: [80, 60], fill: linear([0, 0], [1, 1], [[0, "#111"], [1, "#333"]]) });
-        const halo = g.ellipse("halo", { size: [40, 40], fill: radial([0.5, 0.5], 0.5, [[0, "#fff"], [1, "#0000"]]) });
-        const dial = g.ellipse("dial", { size: [20, 20], fill: conic([0.5, 0.5], 0, [[0, "#f00"], [1, "#00f"]]) });
-        return { bg, halo, dial };
-      });
+      const card = r.clip(
+        "card",
+        { shape: "rect", size: [80, 60], radius: 8 },
+        (g) => {
+          const bg = g.rect("bg", {
+            size: [80, 60],
+            fill: linear(
+              [0, 0],
+              [1, 1],
+              [
+                [0, "#111"],
+                [1, "#333"],
+              ],
+            ),
+          });
+          const halo = g.ellipse("halo", {
+            size: [40, 40],
+            fill: radial([0.5, 0.5], 0.5, [
+              [0, "#fff"],
+              [1, "#0000"],
+            ]),
+          });
+          const dial = g.ellipse("dial", {
+            size: [20, 20],
+            fill: conic([0.5, 0.5], 0, [
+              [0, "#f00"],
+              [1, "#00f"],
+            ]),
+          });
+          return { bg, halo, dial };
+        },
+      );
       return { card };
     });
-    expect(s.ir.layers.card).toEqual({ kind: "clip", shape: { kind: "rect" }, children: ["card/bg", "card/halo", "card/dial"] });
+    expect(s.ir.layers.card).toEqual({
+      kind: "clip",
+      shape: { kind: "rect" },
+      children: ["card/bg", "card/halo", "card/dial"],
+    });
     expect(s.refs.card.ref).toBe("layer");
     expect(s.refs.card.kind).toBe("clip");
     expect(s.refs.card.bg.id).toBe("card/bg");
-    expect(s.ir.bindings["card/bg"]?.fill).toMatchObject({ kind: "const", value: { kind: "linear" } });
-    expect(s.ir.bindings["card/halo"]?.fill).toMatchObject({ kind: "const", value: { kind: "radial" } });
-    expect(s.ir.bindings["card/dial"]?.fill).toMatchObject({ kind: "const", value: { kind: "conic" } });
+    expect(s.ir.bindings["card/bg"]?.fill).toMatchObject({
+      kind: "const",
+      value: { kind: "linear" },
+    });
+    expect(s.ir.bindings["card/halo"]?.fill).toMatchObject({
+      kind: "const",
+      value: { kind: "radial" },
+    });
+    expect(s.ir.bindings["card/dial"]?.fill).toMatchObject({
+      kind: "const",
+      value: { kind: "conic" },
+    });
   });
 
   test("hex parses short and long forms", () => {
@@ -269,19 +462,43 @@ describe("errors", () => {
   };
 
   test("redeclared id", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("a"); s.ellipse("a"); }))).toEqual([{ path: "layers.a", message: "a is declared twice" }]);
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => {
+          s.rect("a");
+          s.ellipse("a");
+        }),
+      ),
+    ).toEqual([{ path: "layers.a", message: "a is declared twice" }]);
   });
 
   test("id shared across tables", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("a"); s.loop("a", { period: 1 }); }))[0]?.path).toBe("clocks.a");
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => {
+          s.rect("a");
+          s.loop("a", { period: 1 });
+        }),
+      )[0]?.path,
+    ).toBe("clocks.a");
   });
 
   test("root id is taken", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.rect("root"); }))[0]?.path).toBe("layers.root");
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => {
+          s.rect("root");
+        }),
+      )[0]?.path,
+    ).toBe("layers.root");
   });
 
   test("group return key collision with LayerRef", () => {
-    expect(issues(() => scene({ size: [1, 1] }, (s) => s.group("g", () => ({ id: "oops" }))))[0]?.path).toBe("layers.g");
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => s.group("g", () => ({ id: "oops" }))),
+      )[0]?.path,
+    ).toBe("layers.g");
   });
 
   test("span specifying both start and after", () => {
@@ -316,8 +533,17 @@ describe("errors", () => {
   });
 
   test("validation issues surface", () => {
-    expect(issues(() => scene({ size: [0, 5] }, () => undefined))[0]).toEqual({ path: "size", message: "size must be two positive finite numbers" });
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.loop("l", { period: 0 }); }))[0]?.path).toBe("clocks.l");
+    expect(issues(() => scene({ size: [0, 5] }, () => undefined))[0]).toEqual({
+      path: "size",
+      message: "size must be two positive finite numbers",
+    });
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => {
+          s.loop("l", { period: 0 });
+        }),
+      )[0]?.path,
+    ).toBe("clocks.l");
     expect(
       issues(() =>
         scene({ size: [1, 1] }, (s) => {
@@ -326,7 +552,13 @@ describe("errors", () => {
         }),
       )[0]?.message,
     ).toBe("keyframes must be sorted by at");
-    expect(issues(() => scene({ size: [1, 1] }, (s) => { s.choice("c", ["a", "a"]); }))[0]?.path).toBe("params.c");
+    expect(
+      issues(() =>
+        scene({ size: [1, 1] }, (s) => {
+          s.choice("c", ["a", "a"]);
+        }),
+      )[0]?.path,
+    ).toBe("params.c");
   });
 });
 

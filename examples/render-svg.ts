@@ -36,7 +36,8 @@ function parseArgs(argv: ReadonlyArray<string>): {
       loop = false;
     } else if (arg === "--param") {
       const pair = argv[++i];
-      if (pair === undefined || !pair.includes("=")) throw new Error("expected --param key=value");
+      if (pair === undefined || !pair.includes("="))
+        throw new Error("expected --param key=value");
       const eq = pair.indexOf("=");
       const key = pair.slice(0, eq);
       const raw = pair.slice(eq + 1);
@@ -60,7 +61,14 @@ function parseArgs(argv: ReadonlyArray<string>): {
   };
 }
 
-function galleryHtml(entries: ReadonlyArray<{ readonly name: string; readonly title: string; readonly file: string; readonly size: readonly [number, number] }>): string {
+function galleryHtml(
+  entries: ReadonlyArray<{
+    readonly name: string;
+    readonly title: string;
+    readonly file: string;
+    readonly size: readonly [number, number];
+  }>,
+): string {
   const cards = entries
     .map(
       ({ name, title, file, size }) => `      <figure class="card">
@@ -103,11 +111,19 @@ if (args.out !== undefined && args.names.length > 1) {
   throw new Error("--out can only be used when rendering a single example");
 }
 
-const rendered: Array<{ readonly name: string; readonly title: string; readonly file: string; readonly size: readonly [number, number] }> = [];
+const rendered: Array<{
+  readonly name: string;
+  readonly title: string;
+  readonly file: string;
+  readonly size: readonly [number, number];
+}> = [];
 
 for (const name of args.names) {
   const entry = catalog[name];
-  if (entry === undefined) throw new Error(`unknown example ${name}; try ${Object.keys(catalog).join(", ")}`);
+  if (entry === undefined)
+    throw new Error(
+      `unknown example ${name}; try ${Object.keys(catalog).join(", ")}`,
+    );
   const { output, report } = emit(entry.scene, {
     title: entry.title,
     idPrefix: name,
@@ -124,10 +140,17 @@ for (const name of args.names) {
   );
   for (const note of report.notes) {
     if (note.handling === "dropped" || note.handling === "approximated") {
-      console.log(`  [${note.handling}] ${note.layer ?? "scene"} ${note.feature}: ${note.detail}`);
+      console.log(
+        `  [${note.handling}] ${note.layer ?? "scene"} ${note.feature}: ${note.detail}`,
+      );
     }
   }
-  rendered.push({ name, title: entry.title, file: `${name}.svg`, size: report.size });
+  rendered.push({
+    name,
+    title: entry.title,
+    file: `${name}.svg`,
+    size: report.size,
+  });
 }
 
 if (args.out === undefined && rendered.length === Object.keys(catalog).length) {

@@ -28,6 +28,7 @@ export const load = (search: string): Loaded => {
     proofs: proofsOf(prove(scene, demo.checks)),
     facts: [...demo.facts(), ["Duration", seconds(duration)]],
     ticks: ticksOf(duration),
-    sources: (sourceLocations as Record<string, Record<string, Location>>)[name] ?? {},
+    sources:
+      (sourceLocations as Record<string, Record<string, Location>>)[name] ?? {},
   };
 };

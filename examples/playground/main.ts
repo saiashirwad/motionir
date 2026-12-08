@@ -9,7 +9,11 @@ const loaded = load(location.search);
 
 const app = () =>
   BrowserHost.mount(playground(loaded), {}, document.body).pipe(
-    Layer.provide(Layer.merge(act, copy).pipe(Layer.provideMerge(Layer.merge(live(loaded.scene), frames)))),
+    Layer.provide(
+      Layer.merge(act, copy).pipe(
+        Layer.provideMerge(Layer.merge(live(loaded.scene), frames)),
+      ),
+    ),
   );
 
 Layer.launch(app()).pipe(Effect.runFork);

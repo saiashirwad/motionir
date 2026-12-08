@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { conic, easing, keyframes, linear, path, radial, scene, time } from "motionir";
+import {
+  conic,
+  easing,
+  keyframes,
+  linear,
+  path,
+  radial,
+  scene,
+  time,
+} from "motionir";
 import { at } from "motionir/query";
 import { TargetError } from "motionir/target";
 import {
@@ -31,18 +40,24 @@ function assertFiniteJson(value: unknown, pathLabel = "root"): void {
     return;
   }
   if (typeof value === "object" && value !== null) {
-    for (const [k, v] of Object.entries(value)) assertFiniteJson(v, `${pathLabel}.${k}`);
+    for (const [k, v] of Object.entries(value))
+      assertFiniteJson(v, `${pathLabel}.${k}`);
   }
 }
 
-function validateKeyframes(kfs: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>, label: string): void {
+function validateKeyframes(
+  kfs: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>,
+  label: string,
+): void {
   expect(kfs.length, `${label} keyframes non-empty`).toBeGreaterThan(0);
   const dim = kfs[0]!.s.length;
   for (let idx = 0; idx < kfs.length; idx++) {
     const kf = kfs[idx]!;
     expect(kf.s.length, `${label}[${idx}] dim`).toBe(dim);
     if (idx > 0) {
-      expect(kf.t, `${label}[${idx}] strictly increasing`).toBeGreaterThan(kfs[idx - 1]!.t);
+      expect(kf.t, `${label}[${idx}] strictly increasing`).toBeGreaterThan(
+        kfs[idx - 1]!.t,
+      );
     }
     if (kf.o !== undefined) {
       for (const x of kf.o.x) {
@@ -59,23 +74,36 @@ function validateKeyframes(kfs: ReadonlyArray<LottieKeyframe<ReadonlyArray<numbe
   }
 }
 
-function validateCompLayers(layers: ReadonlyArray<LottieLayer>, assetIds: ReadonlySet<string>, label: string): void {
+function validateCompLayers(
+  layers: ReadonlyArray<LottieLayer>,
+  assetIds: ReadonlySet<string>,
+  label: string,
+): void {
   const inds = new Set<number>();
   for (const layer of layers) {
-    expect(Number.isInteger(layer.ind) && layer.ind >= 1, `${label}/${layer.nm} ind`).toBe(true);
+    expect(
+      Number.isInteger(layer.ind) && layer.ind >= 1,
+      `${label}/${layer.nm} ind`,
+    ).toBe(true);
     expect(inds.has(layer.ind), `${label}/${layer.nm} unique ind`).toBe(false);
     inds.add(layer.ind);
   }
   for (const layer of layers) {
     if (layer.parent !== undefined) {
-      expect(inds.has(layer.parent), `${label}/${layer.nm} parent ${layer.parent}`).toBe(true);
+      expect(
+        inds.has(layer.parent),
+        `${label}/${layer.nm} parent ${layer.parent}`,
+      ).toBe(true);
     }
     if (layer.ks.o.a === 1) validateKeyframes(layer.ks.o.k, `${layer.nm}.o`);
     if (layer.ks.r.a === 1) validateKeyframes(layer.ks.r.k, `${layer.nm}.r`);
     if (layer.ks.p.a === 1) validateKeyframes(layer.ks.p.k, `${layer.nm}.p`);
     if (layer.ks.s.a === 1) validateKeyframes(layer.ks.s.k, `${layer.nm}.s`);
     if (layer.ty === 0 || layer.ty === 2) {
-      expect(assetIds.has(layer.refId), `${layer.nm} refId ${layer.refId}`).toBe(true);
+      expect(
+        assetIds.has(layer.refId),
+        `${layer.nm} refId ${layer.refId}`,
+      ).toBe(true);
     }
     if (layer.ty === 4) {
       for (const item of layer.shapes) {
@@ -84,11 +112,15 @@ function validateCompLayers(layers: ReadonlyArray<LottieLayer>, assetIds: Readon
             if (sub.ty === "gf") {
               const p = sub.g.p;
               if (sub.g.k.a === 0) {
-                expect(sub.g.k.k.length === p * 4 || sub.g.k.k.length === p * 6).toBe(true);
+                expect(
+                  sub.g.k.k.length === p * 4 || sub.g.k.k.length === p * 6,
+                ).toBe(true);
               } else {
                 validateKeyframes(sub.g.k.k, `${layer.nm}.gf`);
                 for (const kf of sub.g.k.k) {
-                  expect(kf.s.length === p * 4 || kf.s.length === p * 6).toBe(true);
+                  expect(kf.s.length === p * 4 || kf.s.length === p * 6).toBe(
+                    true,
+                  );
                 }
               }
             }
@@ -113,10 +145,17 @@ function validateLottie(anim: LottieAnimation): void {
   }
 }
 
-function cubicBezierY(x1: number, y1: number, x2: number, y2: number, p: number): number {
+function cubicBezierY(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  p: number,
+): number {
   if (p <= 0) return 0;
   if (p >= 1) return 1;
-  const bez = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
+  const bez = (a: number, b: number, t: number) =>
+    3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 40; i++) {
@@ -127,7 +166,10 @@ function cubicBezierY(x1: number, y1: number, x2: number, y2: number, p: number)
   return bez(y1, y2, (lo + hi) / 2);
 }
 
-function evalKeyframes(kfs: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>, frame: number): ReadonlyArray<number> {
+function evalKeyframes(
+  kfs: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>,
+  frame: number,
+): ReadonlyArray<number> {
   if (frame <= kfs[0]!.t) return kfs[0]!.s;
   const last = kfs[kfs.length - 1]!;
   if (frame >= last.t) return last.s;
@@ -150,13 +192,20 @@ function evalKeyframes(kfs: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>
   return last.s;
 }
 
-const evalScalar = (prop: LottieScalar, frame: number): number => (prop.a === 0 ? prop.k : evalKeyframes(prop.k, frame)[0]!);
-const evalVec2 = (prop: LottieVec2, frame: number): readonly [number, number] => {
+const evalScalar = (prop: LottieScalar, frame: number): number =>
+  prop.a === 0 ? prop.k : evalKeyframes(prop.k, frame)[0]!;
+const evalVec2 = (
+  prop: LottieVec2,
+  frame: number,
+): readonly [number, number] => {
   if (prop.a === 0) return prop.k;
   const v = evalKeyframes(prop.k, frame);
   return [v[0]!, v[1]!];
 };
-const evalVec3 = (prop: LottieVec3, frame: number): readonly [number, number, number] => {
+const evalVec3 = (
+  prop: LottieVec3,
+  frame: number,
+): readonly [number, number, number] => {
   if (prop.a === 0) return prop.k;
   const v = evalKeyframes(prop.k, frame);
   return [v[0]!, v[1]!, v[2]!];
@@ -180,25 +229,44 @@ describe("@motionir/lottie", () => {
   test("emits valid Lottie JSON with reverse z-order, clip precomp+mask, curved path, gradients, and text", () => {
     const s = scene({ size: [320, 200] }, (b) => {
       b.rect("back", { size: [320, 200], offset: [160, 100], fill: "#111827" });
-      b.clip("window", { offset: [160, 100], size: [200, 120], radius: 12 }, (g) => {
-        g.rect("bg", {
-          size: [200, 120],
-          radius: 12,
-          fill: linear([0, 0], [1, 1], [[0, "#1e1b4b"], [1, "#312e81"]]),
-        });
-        g.ellipse("orb", {
-          size: [40, 40],
-          offset: [-50, 0],
-          fill: radial([0.5, 0.5], 0.5, [[0, "#ffffff"], [1, "#38bdf8"]]),
-          stroke: { color: "#0ea5e9", width: 2 },
-        });
-        g.path("arc", {
-          segments: path().arc([0, 0], 18, -90, 90),
-          offset: [50, 0],
-          stroke: { color: "#f8fafc", width: 2 },
-        });
-        g.text("label", { content: "Pulse", fontSize: 16, weight: 600, fill: "#ffffff" });
-      });
+      b.clip(
+        "window",
+        { offset: [160, 100], size: [200, 120], radius: 12 },
+        (g) => {
+          g.rect("bg", {
+            size: [200, 120],
+            radius: 12,
+            fill: linear(
+              [0, 0],
+              [1, 1],
+              [
+                [0, "#1e1b4b"],
+                [1, "#312e81"],
+              ],
+            ),
+          });
+          g.ellipse("orb", {
+            size: [40, 40],
+            offset: [-50, 0],
+            fill: radial([0.5, 0.5], 0.5, [
+              [0, "#ffffff"],
+              [1, "#38bdf8"],
+            ]),
+            stroke: { color: "#0ea5e9", width: 2 },
+          });
+          g.path("arc", {
+            segments: path().arc([0, 0], 18, -90, 90),
+            offset: [50, 0],
+            stroke: { color: "#f8fafc", width: 2 },
+          });
+          g.text("label", {
+            content: "Pulse",
+            fontSize: 16,
+            weight: 600,
+            fill: "#ffffff",
+          });
+        },
+      );
     });
 
     const { output, report } = emit(s, { name: "Card", strict: true });
@@ -214,9 +282,19 @@ describe("@motionir/lottie", () => {
     if (clipLayer.ty === 0) {
       expect(clipLayer.hasMask).toBe(true);
       expect(clipLayer.masksProperties?.length).toBe(1);
-      const comp = output.assets.find((a): a is LottiePrecompAsset => a.id === clipLayer.refId)!;
-      expect(comp.layers.map((l) => l.nm)).toEqual(["window/label", "window/arc", "window/orb", "window/bg", "window/origin"]);
-      const arcLayer = comp.layers.find((l) => l.nm === "window/arc") as LottieShapeLayer;
+      const comp = output.assets.find(
+        (a): a is LottiePrecompAsset => a.id === clipLayer.refId,
+      )!;
+      expect(comp.layers.map((l) => l.nm)).toEqual([
+        "window/label",
+        "window/arc",
+        "window/orb",
+        "window/bg",
+        "window/origin",
+      ]);
+      const arcLayer = comp.layers.find(
+        (l) => l.nm === "window/arc",
+      ) as LottieShapeLayer;
       const group = arcLayer.shapes[0] as LottieShapeGroup;
       const sh = group.it.find((item) => item.ty === "sh")!;
       expect(sh.ty).toBe("sh");
@@ -238,7 +316,9 @@ describe("@motionir/lottie", () => {
 
     const { output, report } = emit(s, { fps: 60, strict: true });
     expect(report.ok).toBe(true);
-    expect(report.notes.some((n) => n.feature === "easing.overshoot")).toBe(false);
+    expect(report.notes.some((n) => n.feature === "easing.overshoot")).toBe(
+      false,
+    );
     validateLottie(output);
 
     const box = findLayer(output, "box");
@@ -282,7 +362,9 @@ describe("@motionir/lottie", () => {
     for (const t of [0, 0.25, 0.49, 0.51, 0.75, 1, 1.5, 2]) {
       const o = evalScalar(card.ks.o, t * 60) / 100;
       const frame = at(s, t);
-      const expected = frame.visible("panel/card") ? frame.opacity("panel/card") : 0;
+      const expected = frame.visible("panel/card")
+        ? frame.opacity("panel/card")
+        : 0;
       expect(o).toBeCloseTo(expected, 1);
     }
   });
@@ -293,7 +375,12 @@ describe("@motionir/lottie", () => {
         offset: [150, 40],
         fontSize: 16,
         fill: "#ffffff",
-        content: keyframes(time, [0, "One", easing.step], [1, "Two", easing.step], [2, "Three"]),
+        content: keyframes(
+          time,
+          [0, "One", easing.step],
+          [1, "Two", easing.step],
+          [2, "Three"],
+        ),
       });
     });
 
@@ -312,7 +399,10 @@ describe("@motionir/lottie", () => {
 
   test("bakes interrupted choice blends and matches at()", () => {
     const s = scene({ size: [200, 100], duration: 2 }, (b) => {
-      const mode = b.choice("mode", ["a", "b", "c"], { transition: 0.6, ease: easing.inOut });
+      const mode = b.choice("mode", ["a", "b", "c"], {
+        transition: 0.6,
+        ease: easing.inOut,
+      });
       b.rect("dot", {
         size: [20, 20],
         offset: mode.match({ a: [20, 50], b: [180, 50], c: [100, 50] }),
@@ -342,12 +432,22 @@ describe("@motionir/lottie", () => {
       b.rect("wheel", {
         size: [80, 80],
         offset: [60, 100],
-        fill: conic([0.5, 0.5], 45, [[0, "#ef4444"], [1, "#3b82f6"]]),
+        fill: conic([0.5, 0.5], 45, [
+          [0, "#ef4444"],
+          [1, "#3b82f6"],
+        ]),
       });
       b.text("gradText", {
         content: "Hi",
         offset: [100, 40],
-        fill: linear([0, 0], [1, 0], [[0, "#ffffff"], [1, "#94a3b8"]]),
+        fill: linear(
+          [0, 0],
+          [1, 0],
+          [
+            [0, "#ffffff"],
+            [1, "#94a3b8"],
+          ],
+        ),
       });
       b.hole("slot", { size: [60, 60], offset: [150, 100] });
     });
@@ -357,14 +457,31 @@ describe("@motionir/lottie", () => {
     expect(report.ok).toBe(false);
     expect(report.counts.approximated).toBe(2);
     expect(report.counts.dropped).toBe(1);
-    expect(report.notes.some((n) => n.feature === "paint.conic" && n.handling === "approximated")).toBe(true);
-    expect(report.notes.some((n) => n.feature === "paint.textGradient" && n.handling === "approximated")).toBe(true);
-    expect(report.notes.some((n) => n.feature === "layer.hole" && n.handling === "dropped")).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "paint.conic" && n.handling === "approximated",
+      ),
+    ).toBe(true);
+    expect(
+      report.notes.some(
+        (n) =>
+          n.feature === "paint.textGradient" && n.handling === "approximated",
+      ),
+    ).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "layer.hole" && n.handling === "dropped",
+      ),
+    ).toBe(true);
     expect(() => emit(s, { strict: true })).toThrow(TargetError);
   });
 
   test("compiles all three real demos, passes structural validation, and agrees with at()", () => {
-    const launchRes = emit(launch, { params: { locale: "ja", theme: "dark" }, fps: 60, strict: true });
+    const launchRes = emit(launch, {
+      params: { locale: "ja", theme: "dark" },
+      fps: 60,
+      strict: true,
+    });
     expect(launchRes.report.ok).toBe(true);
     validateLottie(launchRes.output);
 
@@ -373,28 +490,47 @@ describe("@motionir/lottie", () => {
     for (const t of [0, 0.1, 0.25, 0.5, 5, 10]) {
       const [hx, hy] = evalVec3(hero.ks.p, t * 60);
       const ho = evalScalar(heroCard.ks.o, t * 60) / 100;
-      const frame = at(launch, { time: t, params: { locale: "ja", theme: "dark" } });
+      const frame = at(launch, {
+        time: t,
+        params: { locale: "ja", theme: "dark" },
+      });
       expect(hx).toBeCloseTo(frame.value("hero", "offset")[0], 2);
       expect(hy).toBeCloseTo(frame.value("hero", "offset")[1], 2);
       expect(ho).toBeCloseTo(frame.opacity("hero/card"), 2);
     }
 
-    const checkoutRes = emit(checkout, { params: { screen: "paying", theme: "light", promo: "applied" }, fps: 60, strict: true });
+    const checkoutRes = emit(checkout, {
+      params: { screen: "paying", theme: "light", promo: "applied" },
+      fps: 60,
+      strict: true,
+    });
     expect(checkoutRes.report.ok).toBe(true);
     validateLottie(checkoutRes.output);
 
     const paySpinner = findLayer(checkoutRes.output, "phone/pay/spinner");
     for (const t of [0, 0.45, 0.89, 1.35, 3.0, 5.5]) {
       const deg = evalScalar(paySpinner.ks.r, t * 60);
-      const expected = at(checkout, { time: t, params: { screen: "paying", theme: "light", promo: "applied" } }).value("phone/pay/spinner", "rotate");
+      const expected = at(checkout, {
+        time: t,
+        params: { screen: "paying", theme: "light", promo: "applied" },
+      }).value("phone/pay/spinner", "rotate");
       expect(deg).toBeCloseTo(expected, 0);
     }
 
-    const deployRes = emit(deploy, { params: { outcome: "failure", env: "production", zoom: 1.1 }, fps: 60 });
+    const deployRes = emit(deploy, {
+      params: { outcome: "failure", env: "production", zoom: 1.1 },
+      fps: 60,
+    });
     expect(deployRes.report.ok).toBe(false);
     expect(deployRes.report.counts.dropped).toBe(1);
-    expect(deployRes.report.notes.some((n) => n.feature === "layer.hole" && n.layer === "logs")).toBe(true);
-    expect(deployRes.report.notes.some((n) => n.feature === "easing.overshoot")).toBe(false);
+    expect(
+      deployRes.report.notes.some(
+        (n) => n.feature === "layer.hole" && n.layer === "logs",
+      ),
+    ).toBe(true);
+    expect(
+      deployRes.report.notes.some((n) => n.feature === "easing.overshoot"),
+    ).toBe(false);
     validateLottie(deployRes.output);
 
     const bar = findLayer(deployRes.output, "pipeline/bar") as LottieShapeLayer;
@@ -403,10 +539,17 @@ describe("@motionir/lottie", () => {
     if (rc.ty === "rc") {
       for (const t of [0, 0.6, 1.8, 3.0, 5.4, 8]) {
         const [w] = evalVec2(rc.s, t * 60);
-        const expected = at(deploy, { time: t, params: { outcome: "failure", env: "production", zoom: 1.1 } }).value("pipeline/bar", "size")[0];
+        const expected = at(deploy, {
+          time: t,
+          params: { outcome: "failure", env: "production", zoom: 1.1 },
+        }).value("pipeline/bar", "size")[0];
         expect(w).toBeCloseTo(expected, 1);
       }
     }
-    expect(deployRes.output.assets.some((a) => !("layers" in a) && a.p.startsWith("data:image/svg+xml"))).toBe(true);
+    expect(
+      deployRes.output.assets.some(
+        (a) => !("layers" in a) && a.p.startsWith("data:image/svg+xml"),
+      ),
+    ).toBe(true);
   });
 });

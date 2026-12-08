@@ -14,19 +14,37 @@ export function multiply(m: Matrix, n: Matrix): Matrix {
 
 export function invert(m: Matrix): Matrix {
   const det = m[0] * m[3] - m[1] * m[2];
-  return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+  return [
+    m[3] / det,
+    -m[1] / det,
+    -m[2] / det,
+    m[0] / det,
+    (m[2] * m[5] - m[3] * m[4]) / det,
+    (m[1] * m[4] - m[0] * m[5]) / det,
+  ];
 }
 
 export function apply(m: Matrix, [x, y]: Vec): Vec {
   return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 }
 
-export function local(pose: { readonly offset: Vec; readonly rotate: number; readonly scale: Vec }): Matrix {
+export function local(pose: {
+  readonly offset: Vec;
+  readonly rotate: number;
+  readonly scale: Vec;
+}): Matrix {
   const radians = (pose.rotate * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   const [sx, sy] = pose.scale;
-  return [cos * sx, sin * sx, -sin * sy, cos * sy, pose.offset[0], pose.offset[1]];
+  return [
+    cos * sx,
+    sin * sx,
+    -sin * sy,
+    cos * sy,
+    pose.offset[0],
+    pose.offset[1],
+  ];
 }
 
 export function union(boxes: ReadonlyArray<Box>): Box | undefined {
@@ -49,7 +67,9 @@ export function intersect(a: Box, b: Box): Box | undefined {
   const minY = Math.max(a.min[1], b.min[1]);
   const maxX = Math.min(a.max[0], b.max[0]);
   const maxY = Math.min(a.max[1], b.max[1]);
-  return minX <= maxX && minY <= maxY ? { min: [minX, minY], max: [maxX, maxY] } : undefined;
+  return minX <= maxX && minY <= maxY
+    ? { min: [minX, minY], max: [maxX, maxY] }
+    : undefined;
 }
 
 export function transform(m: Matrix, box: Box): Box {
@@ -64,15 +84,28 @@ export function transform(m: Matrix, box: Box): Box {
   const cy = m[3] * y0;
   const dy = m[3] * y1;
   return {
-    min: [Math.min(ax, bx) + Math.min(cx, dx) + m[4], Math.min(ay, by) + Math.min(cy, dy) + m[5]],
-    max: [Math.max(ax, bx) + Math.max(cx, dx) + m[4], Math.max(ay, by) + Math.max(cy, dy) + m[5]],
+    min: [
+      Math.min(ax, bx) + Math.min(cx, dx) + m[4],
+      Math.min(ay, by) + Math.min(cy, dy) + m[5],
+    ],
+    max: [
+      Math.max(ax, bx) + Math.max(cx, dx) + m[4],
+      Math.max(ay, by) + Math.max(cy, dy) + m[5],
+    ],
   };
 }
 
-function cubicExtrema1D(p0: number, p1: number, p2: number, p3: number): readonly [number, number] {
+function cubicExtrema1D(
+  p0: number,
+  p1: number,
+  p2: number,
+  p3: number,
+): readonly [number, number] {
   const evalAt = (t: number) => {
     const u = 1 - t;
-    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+    return (
+      u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+    );
   };
   let lo = Math.min(p0, p3);
   let hi = Math.max(p0, p3);
@@ -127,8 +160,18 @@ export function pathBounds(segments: ReadonlyArray<PathSeg>): Box | undefined {
         cur = seg.to;
         break;
       case "cubic": {
-        const [x0, x1] = cubicExtrema1D(cur[0], seg.c1[0], seg.c2[0], seg.to[0]);
-        const [y0, y1] = cubicExtrema1D(cur[1], seg.c1[1], seg.c2[1], seg.to[1]);
+        const [x0, x1] = cubicExtrema1D(
+          cur[0],
+          seg.c1[0],
+          seg.c2[0],
+          seg.to[0],
+        );
+        const [y0, y1] = cubicExtrema1D(
+          cur[1],
+          seg.c1[1],
+          seg.c2[1],
+          seg.to[1],
+        );
         include(x0, y0, x1, y1);
         cur = seg.to;
         break;
@@ -141,9 +184,16 @@ export function pathBounds(segments: ReadonlyArray<PathSeg>): Box | undefined {
   return has ? { min: [minX, minY], max: [maxX, maxY] } : undefined;
 }
 
-export const centered = ([w, h]: Vec): Box => ({ min: [-w / 2, -h / 2], max: [w / 2, h / 2] });
+export const centered = ([w, h]: Vec): Box => ({
+  min: [-w / 2, -h / 2],
+  max: [w / 2, h / 2],
+});
 
-export const intersects = (a: Box, b: Box): boolean => a.min[0] < b.max[0] && b.min[0] < a.max[0] && a.min[1] < b.max[1] && b.min[1] < a.max[1];
+export const intersects = (a: Box, b: Box): boolean =>
+  a.min[0] < b.max[0] &&
+  b.min[0] < a.max[0] &&
+  a.min[1] < b.max[1] &&
+  b.min[1] < a.max[1];
 
 export const contains = (outer: Box, inner: Box, tolerance = 0): boolean =>
   inner.min[0] >= outer.min[0] - tolerance &&
@@ -151,9 +201,14 @@ export const contains = (outer: Box, inner: Box, tolerance = 0): boolean =>
   inner.max[0] <= outer.max[0] + tolerance &&
   inner.max[1] <= outer.max[1] + tolerance;
 
-export const covers = (box: Box, [x, y]: Vec): boolean => x >= box.min[0] && x <= box.max[0] && y >= box.min[1] && y <= box.max[1];
+export const covers = (box: Box, [x, y]: Vec): boolean =>
+  x >= box.min[0] && x <= box.max[0] && y >= box.min[1] && y <= box.max[1];
 
-export function coversRoundedRect([w, h]: Vec, radius: number, [x, y]: Vec): boolean {
+export function coversRoundedRect(
+  [w, h]: Vec,
+  radius: number,
+  [x, y]: Vec,
+): boolean {
   const hw = w / 2;
   const hh = h / 2;
   const ax = Math.abs(x);

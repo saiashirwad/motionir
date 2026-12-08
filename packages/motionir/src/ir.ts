@@ -5,14 +5,34 @@ export type PaintStop = readonly [at: number, color: Color];
 
 export type Paint =
   | { readonly kind: "solid"; readonly color: Color }
-  | { readonly kind: "linear"; readonly from: Vec; readonly to: Vec; readonly stops: ReadonlyArray<PaintStop> }
-  | { readonly kind: "radial"; readonly center: Vec; readonly radius: number; readonly stops: ReadonlyArray<PaintStop> }
-  | { readonly kind: "conic"; readonly center: Vec; readonly angle: number; readonly stops: ReadonlyArray<PaintStop> };
+  | {
+      readonly kind: "linear";
+      readonly from: Vec;
+      readonly to: Vec;
+      readonly stops: ReadonlyArray<PaintStop>;
+    }
+  | {
+      readonly kind: "radial";
+      readonly center: Vec;
+      readonly radius: number;
+      readonly stops: ReadonlyArray<PaintStop>;
+    }
+  | {
+      readonly kind: "conic";
+      readonly center: Vec;
+      readonly angle: number;
+      readonly stops: ReadonlyArray<PaintStop>;
+    };
 
 export type PathSeg =
   | { readonly kind: "move"; readonly to: Vec }
   | { readonly kind: "line"; readonly to: Vec }
-  | { readonly kind: "cubic"; readonly c1: Vec; readonly c2: Vec; readonly to: Vec }
+  | {
+      readonly kind: "cubic";
+      readonly c1: Vec;
+      readonly c2: Vec;
+      readonly to: Vec;
+    }
   | { readonly kind: "close" };
 
 export type ClipShape =
@@ -23,7 +43,13 @@ export type ClipShape =
 export type Ease =
   | { readonly kind: "linear" }
   | { readonly kind: "step" }
-  | { readonly kind: "cubic"; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
+  | {
+      readonly kind: "cubic";
+      readonly x1: number;
+      readonly y1: number;
+      readonly x2: number;
+      readonly y2: number;
+    };
 
 export interface PropertyMap {
   readonly offset: Vec;
@@ -51,7 +77,11 @@ export interface Keyframe<T> {
 
 export type Binding<T> =
   | { readonly kind: "const"; readonly value: T }
-  | { readonly kind: "keyframes"; readonly clock: string; readonly keyframes: ReadonlyArray<Keyframe<T>> }
+  | {
+      readonly kind: "keyframes";
+      readonly clock: string;
+      readonly keyframes: ReadonlyArray<Keyframe<T>>;
+    }
   | {
       readonly kind: "match";
       readonly param: string;
@@ -63,7 +93,11 @@ export type Bindings = { readonly [P in Property]?: Binding<PropertyMap[P]> };
 
 export type Layer =
   | { readonly kind: "group"; readonly children: ReadonlyArray<string> }
-  | { readonly kind: "clip"; readonly shape: ClipShape; readonly children: ReadonlyArray<string> }
+  | {
+      readonly kind: "clip";
+      readonly shape: ClipShape;
+      readonly children: ReadonlyArray<string>;
+    }
   | { readonly kind: "rect" }
   | { readonly kind: "ellipse" }
   | { readonly kind: "path"; readonly segments: ReadonlyArray<PathSeg> }
@@ -80,7 +114,12 @@ export type Layer =
 export type LayerKind = Layer["kind"];
 
 export type Clock =
-  | { readonly kind: "span"; readonly parent: string; readonly start: number; readonly duration: number }
+  | {
+      readonly kind: "span";
+      readonly parent: string;
+      readonly start: number;
+      readonly duration: number;
+    }
   | { readonly kind: "loop"; readonly parent: string; readonly period: number };
 
 export type Param =
@@ -91,7 +130,12 @@ export type Param =
       readonly transition: number;
       readonly ease: Ease;
     }
-  | { readonly kind: "range"; readonly min: number; readonly max: number; readonly initial: number };
+  | {
+      readonly kind: "range";
+      readonly min: number;
+      readonly max: number;
+      readonly initial: number;
+    };
 
 export interface SceneIR {
   readonly size: Vec;
@@ -104,8 +148,18 @@ export interface SceneIR {
 }
 
 export type Event =
-  | { readonly kind: "choose"; readonly at: number; readonly param: string; readonly value: string }
-  | { readonly kind: "set"; readonly at: number; readonly param: string; readonly value: number };
+  | {
+      readonly kind: "choose";
+      readonly at: number;
+      readonly param: string;
+      readonly value: string;
+    }
+  | {
+      readonly kind: "set";
+      readonly at: number;
+      readonly param: string;
+      readonly value: number;
+    };
 
 export interface Trace {
   readonly time: number;

@@ -3,35 +3,88 @@ import type { Paint, Property, PropertyMap } from "motionir";
 import { at } from "motionir/query";
 import { arbitrary, random } from "./support/arbitrary.ts";
 import { lin, motionOf } from "./support/internal.ts";
-import { clockTime, horizon, referenceFrame, valueOf, type Env } from "./support/reference.ts";
+import {
+  clockTime,
+  horizon,
+  referenceFrame,
+  valueOf,
+  type Env,
+} from "./support/reference.ts";
 
-const properties: ReadonlyArray<Property> = ["offset", "rotate", "scale", "opacity", "size", "fill", "radius", "strokeWidth", "strokeColor", "visible", "content"];
+const properties: ReadonlyArray<Property> = [
+  "offset",
+  "rotate",
+  "scale",
+  "opacity",
+  "size",
+  "fill",
+  "radius",
+  "strokeWidth",
+  "strokeColor",
+  "visible",
+  "content",
+];
 
 const isPaint = (value: unknown): value is Paint =>
-  typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value;
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  "kind" in value;
 
-const parts = (value: unknown): ReadonlyArray<number> => (typeof value === "number" ? [value] : (value as ReadonlyArray<number>));
+const parts = (value: unknown): ReadonlyArray<number> =>
+  typeof value === "number" ? [value] : (value as ReadonlyArray<number>);
 
-const nearNum = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a));
+const nearNum = (a: number, b: number, tolerance: number) =>
+  Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a));
 
 const close = (a: unknown, b: unknown, tolerance = 1e-9): boolean => {
   if (typeof a === "boolean" || typeof a === "string") return a === b;
   if (isPaint(a) && isPaint(b)) {
     if (a.kind !== b.kind) return false;
-    if (a.kind === "solid" && b.kind === "solid") return close(a.color, b.color, tolerance);
+    if (a.kind === "solid" && b.kind === "solid")
+      return close(a.color, b.color, tolerance);
     if (a.kind === "linear" && b.kind === "linear") {
-      return close(a.from, b.from, tolerance) && close(a.to, b.to, tolerance) && a.stops.length === b.stops.length && a.stops.every(([atA, cA], i) => nearNum(atA, b.stops[i]![0], tolerance) && close(cA, b.stops[i]![1], tolerance));
+      return (
+        close(a.from, b.from, tolerance) &&
+        close(a.to, b.to, tolerance) &&
+        a.stops.length === b.stops.length &&
+        a.stops.every(
+          ([atA, cA], i) =>
+            nearNum(atA, b.stops[i]![0], tolerance) &&
+            close(cA, b.stops[i]![1], tolerance),
+        )
+      );
     }
     if (a.kind === "radial" && b.kind === "radial") {
-      return close(a.center, b.center, tolerance) && nearNum(a.radius, b.radius, tolerance) && a.stops.length === b.stops.length && a.stops.every(([atA, cA], i) => nearNum(atA, b.stops[i]![0], tolerance) && close(cA, b.stops[i]![1], tolerance));
+      return (
+        close(a.center, b.center, tolerance) &&
+        nearNum(a.radius, b.radius, tolerance) &&
+        a.stops.length === b.stops.length &&
+        a.stops.every(
+          ([atA, cA], i) =>
+            nearNum(atA, b.stops[i]![0], tolerance) &&
+            close(cA, b.stops[i]![1], tolerance),
+        )
+      );
     }
     if (a.kind === "conic" && b.kind === "conic") {
-      return close(a.center, b.center, tolerance) && nearNum(a.angle, b.angle, tolerance) && a.stops.length === b.stops.length && a.stops.every(([atA, cA], i) => nearNum(atA, b.stops[i]![0], tolerance) && close(cA, b.stops[i]![1], tolerance));
+      return (
+        close(a.center, b.center, tolerance) &&
+        nearNum(a.angle, b.angle, tolerance) &&
+        a.stops.length === b.stops.length &&
+        a.stops.every(
+          ([atA, cA], i) =>
+            nearNum(atA, b.stops[i]![0], tolerance) &&
+            close(cA, b.stops[i]![1], tolerance),
+        )
+      );
     }
     return false;
   }
   const [x, y] = [parts(a), parts(b)];
-  return x.length === y.length && x.every((v, i) => nearNum(v, y[i]!, tolerance));
+  return (
+    x.length === y.length && x.every((v, i) => nearNum(v, y[i]!, tolerance))
+  );
 };
 
 const seeds = Array.from({ length: 120 }, (_, i) => i + 1);
@@ -49,21 +102,39 @@ describe("tracks reproduce the reference evaluator", () => {
         for (const id of Object.keys(ir.layers)) {
           for (const property of properties) {
             const track = timeline.track(id, property);
-            const knots = Array.from(track.knots).filter((k) => Number.isFinite(k) && k <= until);
-            const times = [0, until, ...Array.from({ length: 24 }, () => r.between(-0.5, until)), ...knots, ...knots.flatMap((k) => [k - 1e-7, k + 1e-7])];
+            const knots = Array.from(track.knots).filter(
+              (k) => Number.isFinite(k) && k <= until,
+            );
+            const times = [
+              0,
+              until,
+              ...Array.from({ length: 24 }, () => r.between(-0.5, until)),
+              ...knots,
+              ...knots.flatMap((k) => [k - 1e-7, k + 1e-7]),
+            ];
             for (const t of times) {
               if (t > until) continue;
               const want = valueOf(env, id, property, t);
               const got = track.at(t);
-              if (!close(got, want)) mismatches.push(`seed ${seed} ${id}.${property} t=${t}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+              if (!close(got, want))
+                mismatches.push(
+                  `seed ${seed} ${id}.${property} t=${t}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`,
+                );
             }
           }
         }
         for (const clock of Object.keys(ir.clocks)) {
-          for (const t of [0, until, ...Array.from({ length: 10 }, () => r.between(-0.5, until))]) {
+          for (const t of [
+            0,
+            until,
+            ...Array.from({ length: 10 }, () => r.between(-0.5, until)),
+          ]) {
             const got = timeline.timing(clock).at(t);
             const want = clockTime(env, clock, t);
-            if (!close(got, want)) mismatches.push(`seed ${seed} clock ${clock} t=${t}: got ${got} want ${want}`);
+            if (!close(got, want))
+              mismatches.push(
+                `seed ${seed} clock ${clock} t=${t}: got ${got} want ${want}`,
+              );
           }
         }
       }
@@ -79,7 +150,12 @@ describe("tracks reproduce the reference evaluator", () => {
       const scene = { ir, refs: {}, sources: {}, checks: [] };
       for (const base of bases) {
         const end = horizon(ir, base.events);
-        for (const time of [0, end, end + 1.3, ...Array.from({ length: 6 }, () => r.between(0, end + 0.5))]) {
+        for (const time of [
+          0,
+          end,
+          end + 1.3,
+          ...Array.from({ length: 6 }, () => r.between(0, end + 0.5)),
+        ]) {
           const mine = at(scene, { ...base, time });
           const theirs = referenceFrame(ir, { ...base, time });
           for (const id of Object.keys(ir.layers)) {
@@ -89,7 +165,9 @@ describe("tracks reproduce the reference evaluator", () => {
               a.visible === b.visible &&
               close(a.opacity, b.opacity) &&
               (a.bounds === undefined) === (b.bounds === undefined) &&
-              (a.bounds === undefined || (close(a.bounds.min, b.bounds!.min, 1e-8) && close(a.bounds.max, b.bounds!.max, 1e-8)));
+              (a.bounds === undefined ||
+                (close(a.bounds.min, b.bounds!.min, 1e-8) &&
+                  close(a.bounds.max, b.bounds!.max, 1e-8)));
             if (!ok) mismatches.push(`seed ${seed} ${id} t=${time}`);
           }
         }
@@ -114,11 +192,16 @@ describe("track enclosures", () => {
             const track = timeline.track(id, property);
             for (let n = 0; n < 3; n++) {
               const from = r.between(0, until);
-              const to = r.chance(0.5) ? Math.min(until, from + r.between(0, 0.05)) : r.between(from, until);
+              const to = r.chance(0.5)
+                ? Math.min(until, from + r.between(0, 0.05))
+                : r.between(from, until);
               if (!(to > from)) continue;
               const cell = lin.cell(from, to);
-              const enclosure = track.over(cell) as lin.Lin | ReadonlyArray<lin.Lin>;
-              const forms = Array.isArray(enclosure) ? enclosure : [enclosure as lin.Lin];
+              const enclosure = track.over(cell) as
+                lin.Lin | ReadonlyArray<lin.Lin>;
+              const forms = Array.isArray(enclosure)
+                ? enclosure
+                : [enclosure as lin.Lin];
               const ranges = forms.map((form) => lin.range(cell, form));
               for (let s = 1; s < 200; s++) {
                 const t = from + ((to - from) * s) / 200;
@@ -132,7 +215,10 @@ describe("track enclosures", () => {
                   v.forEach((x, i) => {
                     const [lo, hi] = ranges[i]!;
                     const slack = 1e-9 * Math.max(1, Math.abs(x));
-                    if (!(x >= lo - slack && x <= hi + slack)) misses.push(`seed ${seed} ${id}.${property}[${i}] t=${t} value ${x} outside [${lo}, ${hi}]`);
+                    if (!(x >= lo - slack && x <= hi + slack))
+                      misses.push(
+                        `seed ${seed} ${id}.${property}[${i}] t=${t} value ${x} outside [${lo}, ${hi}]`,
+                      );
                   });
                 }
               }
@@ -149,11 +235,54 @@ describe("track enclosures", () => {
       size: [100, 100] as const,
       duration: 2,
       root: "root",
-      layers: { root: { kind: "group", children: ["a", "b"] } as const, a: { kind: "rect" } as const, b: { kind: "rect" } as const },
+      layers: {
+        root: { kind: "group", children: ["a", "b"] } as const,
+        a: { kind: "rect" } as const,
+        b: { kind: "rect" } as const,
+      },
       bindings: {
-        root: { offset: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: [0, 0], ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 } }, { at: 2, value: [200, 50], ease: { kind: "linear" } }] } },
-        a: { offset: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: [0, 0], ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 } }, { at: 2, value: [200, 50], ease: { kind: "linear" } }] } },
-        b: { offset: { kind: "keyframes", clock: "time", keyframes: [{ at: 0, value: [10, 0], ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 } }, { at: 2, value: [210, 50], ease: { kind: "linear" } }] } },
+        root: {
+          offset: {
+            kind: "keyframes",
+            clock: "time",
+            keyframes: [
+              {
+                at: 0,
+                value: [0, 0],
+                ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
+              },
+              { at: 2, value: [200, 50], ease: { kind: "linear" } },
+            ],
+          },
+        },
+        a: {
+          offset: {
+            kind: "keyframes",
+            clock: "time",
+            keyframes: [
+              {
+                at: 0,
+                value: [0, 0],
+                ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
+              },
+              { at: 2, value: [200, 50], ease: { kind: "linear" } },
+            ],
+          },
+        },
+        b: {
+          offset: {
+            kind: "keyframes",
+            clock: "time",
+            keyframes: [
+              {
+                at: 0,
+                value: [10, 0],
+                ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
+              },
+              { at: 2, value: [210, 50], ease: { kind: "linear" } },
+            ],
+          },
+        },
       },
       clocks: {},
       params: {},

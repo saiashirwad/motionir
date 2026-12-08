@@ -7,14 +7,23 @@ export const Control = Schema.Literals(["button", "field"]);
 export type Control = typeof Control.Type;
 
 export const ValueTarget = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("property"), node: Schema.String, property: Property }),
+  Schema.Struct({
+    kind: Schema.Literal("property"),
+    node: Schema.String,
+    property: Property,
+  }),
   Schema.Struct({ kind: Schema.Literal("clock"), clock: Schema.String }),
 ]);
 export type ValueTarget = typeof ValueTarget.Type;
 
 export const Message = UiSchema.TaggedEnum({
   Ticked: { time: Schema.Finite },
-  Moved: { time: Schema.Finite, playing: Schema.Boolean, params: Params, events: Schema.Array(Event) },
+  Moved: {
+    time: Schema.Finite,
+    playing: Schema.Boolean,
+    params: Params,
+    events: Schema.Array(Event),
+  },
   PressedToggle: {},
   PressedRestart: {},
   Scrubbed: { time: Schema.Finite },

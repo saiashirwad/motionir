@@ -86,16 +86,33 @@ const identityShapeTransform: LottieShapeTransform = {
 const sameVec = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
 
 const weightStyle = (weight: number): string =>
-  weight >= 700 ? "Bold" : weight >= 600 ? "SemiBold" : weight >= 500 ? "Medium" : "Regular";
+  weight >= 700
+    ? "Bold"
+    : weight >= 600
+      ? "SemiBold"
+      : weight >= 500
+        ? "Medium"
+        : "Regular";
 
-function registerFont(ctx: BuildContext, family: string, weight: number): string {
+function registerFont(
+  ctx: BuildContext,
+  family: string,
+  weight: number,
+): string {
   const style = weightStyle(weight);
   const fName = `${family}-${style}`;
-  if (!ctx.fonts.has(fName)) ctx.fonts.set(fName, { fName, fFamily: family, fStyle: style, ascent: 75 });
+  if (!ctx.fonts.has(fName))
+    ctx.fonts.set(fName, { fName, fFamily: family, fStyle: style, ascent: 75 });
   return fName;
 }
 
-function layerBase(ind: number, nm: string, ks: LottieTransform, ctx: BuildContext, parentInd?: number) {
+function layerBase(
+  ind: number,
+  nm: string,
+  ks: LottieTransform,
+  ctx: BuildContext,
+  parentInd?: number,
+) {
   return {
     ddd: 0 as const,
     ind,
@@ -119,7 +136,13 @@ function lowerColorAndOpacity(
 ): { readonly c: LottieColor; readonly o: LottieScalar } {
   return {
     c: lowerColor(colorCurve, layerId, property, ctx, true),
-    o: lowerScalar(mapCurve(colorCurve, (c) => clamp(c[3], 0, 1) * 100), layerId, property, ctx, false),
+    o: lowerScalar(
+      mapCurve(colorCurve, (c) => clamp(c[3], 0, 1) * 100),
+      layerId,
+      property,
+      ctx,
+      false,
+    ),
   };
 }
 
@@ -134,13 +157,38 @@ function buildTransform(
   const rotateCurve = track(ctx.ir, layerId, "rotate", ctx.queryOptions);
   const scaleCurve =
     scaleOverride ??
-    mapCurve(track(ctx.ir, layerId, "scale", ctx.queryOptions), ([sx, sy]): readonly [number, number, number] => [sx * 100, sy * 100, 100]);
+    mapCurve(
+      track(ctx.ir, layerId, "scale", ctx.queryOptions),
+      ([sx, sy]): readonly [number, number, number] => [
+        sx * 100,
+        sy * 100,
+        100,
+      ],
+    );
 
   return {
     o: lowerScalar(effectiveOpacity, layerId, "opacity", ctx, true),
     r: lowerScalar(rotateCurve, layerId, "rotate", ctx, true),
-    p: lowerVec3(mapCurve(offsetCurve, ([x, y]): readonly [number, number, number] => [x, y, 0]), layerId, "offset", ctx, true, true),
-    a: { a: 0, k: [round(anchor[0], ctx.precision), round(anchor[1], ctx.precision), round(anchor[2], ctx.precision)] },
+    p: lowerVec3(
+      mapCurve(offsetCurve, ([x, y]): readonly [number, number, number] => [
+        x,
+        y,
+        0,
+      ]),
+      layerId,
+      "offset",
+      ctx,
+      true,
+      true,
+    ),
+    a: {
+      a: 0,
+      k: [
+        round(anchor[0], ctx.precision),
+        round(anchor[1], ctx.precision),
+        round(anchor[2], ctx.precision),
+      ],
+    },
     s: lowerVec3(scaleCurve, layerId, "scale", ctx, false, true),
   };
 }
@@ -154,10 +202,19 @@ function buildFillShape(
   const fillCurve = track(ctx.ir, layerId, "fill", ctx.queryOptions);
   if (paintIsTransparent(fillCurve, ctx.duration)) return undefined;
 
-  const nonSolid = [...paintKindsOf(fillCurve, ctx.duration)].filter((k) => k !== "solid");
+  const nonSolid = [...paintKindsOf(fillCurve, ctx.duration)].filter(
+    (k) => k !== "solid",
+  );
   if (nonSolid.length === 0) {
-    const colorCurve = mapCurve(fillCurve, (p): Color => (p.kind === "solid" ? p.color : [0, 0, 0, 0]));
-    return { ty: "fl", ...lowerColorAndOpacity(colorCurve, layerId, "fill", ctx), r: 1, nm: "Fill" };
+    const colorCurve = mapCurve(fillCurve, (p): Color =>
+      p.kind === "solid" ? p.color : [0, 0, 0, 0],
+    );
+    return {
+      ty: "fl",
+      ...lowerColorAndOpacity(colorCurve, layerId, "fill", ctx),
+      r: 1,
+      nm: "Fill",
+    };
   }
 
   const hasConic = nonSolid.includes("conic");
@@ -170,7 +227,8 @@ function buildFillShape(
       handling: "approximated",
       layer: layerId,
       property: "fill",
-      detail: "Lottie has no native conic gradient; approximated with an angled linear gradient fill",
+      detail:
+        "Lottie has no native conic gradient; approximated with an angled linear gradient fill",
     });
   }
   if (nonSolid.length > 1) {
@@ -185,7 +243,8 @@ function buildFillShape(
 
   const gradType: 1 | 2 = hasRadial && !hasLinear && !hasConic ? 2 : 1;
   const offsets = unifiedOffsets(fillCurve, ctx.duration);
-  const hasAnyAlpha = (paint: Paint): boolean => offsets.some((off) => samplePaintColor(paint, off)[3] < 1 - 1e-6);
+  const hasAnyAlpha = (paint: Paint): boolean =>
+    offsets.some((off) => samplePaintColor(paint, off)[3] < 1 - 1e-6);
   const includeAlpha =
     hasAnyAlpha(fillCurve.at(0)) ||
     (ctx.duration > 0 && hasAnyAlpha(fillCurve.at(ctx.duration))) ||
@@ -200,7 +259,10 @@ function buildFillShape(
       const cx = minX + ref.center[0] * bw;
       const cy = minY + ref.center[1] * bh;
       const r = ref.radius * Math.max(bw, bh);
-      return [[cx, cy], [cx + r, cy]];
+      return [
+        [cx, cy],
+        [cx + r, cy],
+      ];
     }
     if (ref.kind === "linear") {
       return [
@@ -218,7 +280,10 @@ function buildFillShape(
         [cx + half * Math.cos(rad), cy + half * Math.sin(rad)],
       ];
     }
-    return [[minX, minY], [minX + bw, minY]];
+    return [
+      [minX, minY],
+      [minX + bw, minY],
+    ];
   };
 
   const endpointCurve = (which: 0 | 1): Curve<Vec> => ({
@@ -234,8 +299,17 @@ function buildFillShape(
     at: (t) => endpointsAt(fillCurve.at(t), t)[which],
   });
 
-  const stopsCurve = mapCurve(fillCurve, (paint) => encodeGradientStops(paint, offsets, includeAlpha, ctx.precision));
-  const loweredStops = lowerArray(stopsCurve, layerId, "fill", ctx, false, true);
+  const stopsCurve = mapCurve(fillCurve, (paint) =>
+    encodeGradientStops(paint, offsets, includeAlpha, ctx.precision),
+  );
+  const loweredStops = lowerArray(
+    stopsCurve,
+    layerId,
+    "fill",
+    ctx,
+    false,
+    true,
+  );
 
   return {
     ty: "gf",
@@ -244,7 +318,9 @@ function buildFillShape(
     e: lowerVec2(endpointCurve(1), layerId, "fill", ctx, false, false),
     g: {
       p: offsets.length,
-      k: loweredStops.animated ? { a: 1, k: loweredStops.keyframes } : { a: 0, k: loweredStops.value },
+      k: loweredStops.animated
+        ? { a: 1, k: loweredStops.keyframes }
+        : { a: 0, k: loweredStops.value },
     },
     o: staticHundredScalar,
     r: 1,
@@ -253,12 +329,26 @@ function buildFillShape(
   };
 }
 
-function buildStrokeShape(layerId: string, ctx: BuildContext): LottieStrokeShape | undefined {
-  const wProp = lowerScalar(track(ctx.ir, layerId, "strokeWidth", ctx.queryOptions), layerId, "strokeWidth", ctx, true);
+function buildStrokeShape(
+  layerId: string,
+  ctx: BuildContext,
+): LottieStrokeShape | undefined {
+  const wProp = lowerScalar(
+    track(ctx.ir, layerId, "strokeWidth", ctx.queryOptions),
+    layerId,
+    "strokeWidth",
+    ctx,
+    true,
+  );
   if (wProp.a === 0 && wProp.k === 0) return undefined;
   return {
     ty: "st",
-    ...lowerColorAndOpacity(track(ctx.ir, layerId, "strokeColor", ctx.queryOptions), layerId, "strokeColor", ctx),
+    ...lowerColorAndOpacity(
+      track(ctx.ir, layerId, "strokeColor", ctx.queryOptions),
+      layerId,
+      "strokeColor",
+      ctx,
+    ),
     w: wProp,
     lc: 1,
     lj: 1,
@@ -274,20 +364,23 @@ function buildMaskShape(
   ctx: BuildContext,
 ): ReadonlyArray<LottieMask> {
   if (shape.kind === "path") {
-    return segmentsToBeziers(shape.segments, shift, ctx.precision).map((bez, index): LottieMask => ({
-      inv: false,
-      mode: "a",
-      pt: { a: 0, k: bez },
-      o: staticHundredScalar,
-      x: staticZeroScalar,
-      nm: `clip-${index}`,
-    }));
+    return segmentsToBeziers(shape.segments, shift, ctx.precision).map(
+      (bez, index): LottieMask => ({
+        inv: false,
+        mode: "a",
+        pt: { a: 0, k: bez },
+        o: staticHundredScalar,
+        x: staticZeroScalar,
+        nm: `clip-${index}`,
+      }),
+    );
   }
 
   const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
   const radiusCurve = track(ctx.ir, layerId, "radius", ctx.queryOptions);
   const sizeStatic = isStaticCurve(sizeCurve, sameVec);
-  const radiusStatic = shape.kind === "ellipse" || isStaticCurve(radiusCurve, (a, b) => a === b);
+  const radiusStatic =
+    shape.kind === "ellipse" || isStaticCurve(radiusCurve, (a, b) => a === b);
 
   const shapeAt = (t: number): LottieBezier => {
     const [w, h] = sizeCurve.at(t);
@@ -307,7 +400,9 @@ function buildMaskShape(
       const t = (ctx.duration * i) / steps;
       const f = round(t * ctx.fps, ctx.precision);
       const bez = shapeAt(t);
-      keyframes.push(i < steps ? { t: f, s: [bez], ...linearHandles } : { t: f, s: [bez] });
+      keyframes.push(
+        i < steps ? { t: f, s: [bez], ...linearHandles } : { t: f, s: [bez] },
+      );
     }
     ctx.notes.push({
       feature: `layer.clip.${shape.kind}`,
@@ -319,14 +414,29 @@ function buildMaskShape(
     pt = { a: 1, k: keyframes };
   }
 
-  return [{ inv: false, mode: "a", pt, o: staticHundredScalar, x: staticZeroScalar, nm: "clip" }];
+  return [
+    {
+      inv: false,
+      mode: "a",
+      pt,
+      o: staticHundredScalar,
+      x: staticZeroScalar,
+      nm: "clip",
+    },
+  ];
 }
 
 function buildTextDocuments(
   layerId: string,
   layer: Extract<Layer, { readonly kind: "text" }>,
   ctx: BuildContext,
-): { readonly docs: ReadonlyArray<{ readonly t: number; readonly s: LottieTextDocument }>; readonly fillAlpha: Curve<number> } {
+): {
+  readonly docs: ReadonlyArray<{
+    readonly t: number;
+    readonly s: LottieTextDocument;
+  }>;
+  readonly fillAlpha: Curve<number>;
+} {
   const contentCurve = track(ctx.ir, layerId, "content", ctx.queryOptions);
   const fillCurve = track(ctx.ir, layerId, "fill", ctx.queryOptions);
   const fontName = registerFont(ctx, layer.font, layer.weight);
@@ -337,7 +447,8 @@ function buildTextDocuments(
       handling: "approximated",
       layer: layerId,
       property: "fill",
-      detail: "Lottie text documents only support solid RGB fill; sampled stop 0 color",
+      detail:
+        "Lottie text documents only support solid RGB fill; sampled stop 0 color",
     });
   }
 
@@ -352,33 +463,55 @@ function buildTextDocuments(
       tr: 0,
       lh: round(layer.fontSize * 1.25, ctx.precision),
       ls: 0,
-      fc: [round(c[0], ctx.precision), round(c[1], ctx.precision), round(c[2], ctx.precision)],
+      fc: [
+        round(c[0], ctx.precision),
+        round(c[1], ctx.precision),
+        round(c[2], ctx.precision),
+      ],
     };
   };
 
   const fillStatic = isStaticCurve(fillCurve, (a, b) => {
     const ca = samplePaintColor(a, 0);
     const cb = samplePaintColor(b, 0);
-    return Math.abs(ca[0] - cb[0]) <= 1e-6 && Math.abs(ca[1] - cb[1]) <= 1e-6 && Math.abs(ca[2] - cb[2]) <= 1e-6;
+    return (
+      Math.abs(ca[0] - cb[0]) <= 1e-6 &&
+      Math.abs(ca[1] - cb[1]) <= 1e-6 &&
+      Math.abs(ca[2] - cb[2]) <= 1e-6
+    );
   });
 
   const times: number[] = [0];
-  for (const seg of contentCurve.segments) if (seg.from > 0 && seg.from <= ctx.duration) times.push(seg.from);
+  for (const seg of contentCurve.segments)
+    if (seg.from > 0 && seg.from <= ctx.duration) times.push(seg.from);
   if (!fillStatic && ctx.duration > 0) {
     const steps = Math.max(2, Math.ceil(ctx.duration * ctx.fps));
     for (let i = 1; i <= steps; i++) times.push((ctx.duration * i) / steps);
   }
-  const uniqueTimes = times.toSorted((a, b) => a - b).filter((t, i, arr) => i === 0 || t - arr[i - 1]! > 1e-9);
+  const uniqueTimes = times
+    .toSorted((a, b) => a - b)
+    .filter((t, i, arr) => i === 0 || t - arr[i - 1]! > 1e-9);
 
-  const docs: Array<{ readonly t: number; readonly s: LottieTextDocument }> = [];
+  const docs: Array<{ readonly t: number; readonly s: LottieTextDocument }> =
+    [];
   for (const t of uniqueTimes) {
     const next = docAt(t);
     const prev = docs[docs.length - 1]?.s;
-    if (prev !== undefined && prev.t === next.t && prev.fc[0] === next.fc[0] && prev.fc[1] === next.fc[1] && prev.fc[2] === next.fc[2]) continue;
+    if (
+      prev !== undefined &&
+      prev.t === next.t &&
+      prev.fc[0] === next.fc[0] &&
+      prev.fc[1] === next.fc[1] &&
+      prev.fc[2] === next.fc[2]
+    )
+      continue;
     docs.push({ t: round(t * ctx.fps, ctx.precision), s: next });
   }
 
-  return { docs, fillAlpha: mapCurve(fillCurve, (paint) => samplePaintColor(paint, 0)[3]) };
+  return {
+    docs,
+    fillAlpha: mapCurve(fillCurve, (paint) => samplePaintColor(paint, 0)[3]),
+  };
 }
 
 function pushShapeLayer(
@@ -399,7 +532,13 @@ function pushShapeLayer(
   items.push(identityShapeTransform);
 
   scope.layers.push({
-    ...layerBase(scope.nextInd++, layerId, buildTransform(layerId, effectiveOpacity, [0, 0, 0], ctx), ctx, parentInd),
+    ...layerBase(
+      scope.nextInd++,
+      layerId,
+      buildTransform(layerId, effectiveOpacity, [0, 0, 0], ctx),
+      ctx,
+      parentInd,
+    ),
     ty: 4,
     shapes: [{ ty: "gr", it: items, nm: layerId, np: items.length, cix: 2 }],
   });
@@ -416,24 +555,56 @@ function emitSubtree(
   const layer = ctx.ir.layers[layerId];
   if (layer === undefined) return;
 
-  const chainOpacity = [...ancestorOpacity, track(ctx.ir, layerId, "opacity", ctx.queryOptions)];
-  const chainVisible = [...ancestorVisible, track(ctx.ir, layerId, "visible", ctx.queryOptions)];
-  const effectiveOpacity = composeOpacityCurve(chainOpacity, chainVisible, ctx.duration);
+  const chainOpacity = [
+    ...ancestorOpacity,
+    track(ctx.ir, layerId, "opacity", ctx.queryOptions),
+  ];
+  const chainVisible = [
+    ...ancestorVisible,
+    track(ctx.ir, layerId, "visible", ctx.queryOptions),
+  ];
+  const effectiveOpacity = composeOpacityCurve(
+    chainOpacity,
+    chainVisible,
+    ctx.duration,
+  );
 
   switch (layer.kind) {
     case "group": {
       const ind = scope.nextInd++;
       const fullOpacity: Curve<number> = {
         exact: true,
-        segments: [{ from: 0, to: ctx.duration, start: 100, end: 100, ease: { kind: "step" }, exact: true }],
+        segments: [
+          {
+            from: 0,
+            to: ctx.duration,
+            start: 100,
+            end: 100,
+            ease: { kind: "step" },
+            exact: true,
+          },
+        ],
         at: () => 100,
       };
       const nullLayer: LottieNullLayer = {
-        ...layerBase(ind, layerId, buildTransform(layerId, fullOpacity, [0, 0, 0], ctx), ctx, parentInd),
+        ...layerBase(
+          ind,
+          layerId,
+          buildTransform(layerId, fullOpacity, [0, 0, 0], ctx),
+          ctx,
+          parentInd,
+        ),
         ty: 3,
       };
       for (let i = layer.children.length - 1; i >= 0; i--) {
-        emitSubtree(layer.children[i]!, ind, chainOpacity, chainVisible, scope, ctx);
+        emitSubtree(
+          layer.children[i]!,
+          ind,
+          chainOpacity,
+          chainVisible,
+          scope,
+          ctx,
+        );
       }
       scope.layers.push(nullLayer);
       return;
@@ -453,7 +624,14 @@ function emitSubtree(
           {
             o: staticHundredScalar,
             r: staticZeroScalar,
-            p: { a: 0, k: [round(shift[0], ctx.precision), round(shift[1], ctx.precision), 0] },
+            p: {
+              a: 0,
+              k: [
+                round(shift[0], ctx.precision),
+                round(shift[1], ctx.precision),
+                0,
+              ],
+            },
             a: { a: 0, k: [0, 0, 0] },
             s: { a: 0, k: [100, 100, 100] },
           },
@@ -466,11 +644,27 @@ function emitSubtree(
         emitSubtree(layer.children[i]!, anchorInd, [], [], innerScope, ctx);
       }
       innerScope.layers.push(innerAnchor);
-      ctx.assets.push({ id: compId, nm: layerId, fr: ctx.fps, layers: innerScope.layers });
+      ctx.assets.push({
+        id: compId,
+        nm: layerId,
+        fr: ctx.fps,
+        layers: innerScope.layers,
+      });
 
       const masks = buildMaskShape(layerId, layer.shape, shift, ctx);
       scope.layers.push({
-        ...layerBase(scope.nextInd++, layerId, buildTransform(layerId, effectiveOpacity, [shift[0], shift[1], 0], ctx), ctx, parentInd),
+        ...layerBase(
+          scope.nextInd++,
+          layerId,
+          buildTransform(
+            layerId,
+            effectiveOpacity,
+            [shift[0], shift[1], 0],
+            ctx,
+          ),
+          ctx,
+          parentInd,
+        ),
         ty: 0,
         refId: compId,
         w: round(stageW * 2, ctx.precision),
@@ -488,10 +682,25 @@ function emitSubtree(
         d: 1,
         s: lowerVec2(sizeCurve, layerId, "size", ctx, false, true),
         p: staticZeroVec2,
-        r: lowerScalar(track(ctx.ir, layerId, "radius", ctx.queryOptions), layerId, "radius", ctx, true),
+        r: lowerScalar(
+          track(ctx.ir, layerId, "radius", ctx.queryOptions),
+          layerId,
+          "radius",
+          ctx,
+          true,
+        ),
         nm: "Rect",
       };
-      pushShapeLayer(layerId, layer, [geom], sizeCurve, effectiveOpacity, parentInd, scope, ctx);
+      pushShapeLayer(
+        layerId,
+        layer,
+        [geom],
+        sizeCurve,
+        effectiveOpacity,
+        parentInd,
+        scope,
+        ctx,
+      );
       return;
     }
 
@@ -504,27 +713,64 @@ function emitSubtree(
         p: staticZeroVec2,
         nm: "Ellipse",
       };
-      pushShapeLayer(layerId, layer, [geom], sizeCurve, effectiveOpacity, parentInd, scope, ctx);
+      pushShapeLayer(
+        layerId,
+        layer,
+        [geom],
+        sizeCurve,
+        effectiveOpacity,
+        parentInd,
+        scope,
+        ctx,
+      );
       return;
     }
 
     case "path": {
       const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-      const geom: LottieShapeItem[] = segmentsToBeziers(layer.segments, [0, 0], ctx.precision).map((bez, i) => ({
+      const geom: LottieShapeItem[] = segmentsToBeziers(
+        layer.segments,
+        [0, 0],
+        ctx.precision,
+      ).map((bez, i) => ({
         ty: "sh",
         d: 1,
         ks: { a: 0, k: bez },
         nm: `Path ${i + 1}`,
       }));
-      pushShapeLayer(layerId, layer, geom, sizeCurve, effectiveOpacity, parentInd, scope, ctx);
+      pushShapeLayer(
+        layerId,
+        layer,
+        geom,
+        sizeCurve,
+        effectiveOpacity,
+        parentInd,
+        scope,
+        ctx,
+      );
       return;
     }
 
     case "text": {
       const { docs, fillAlpha } = buildTextDocuments(layerId, layer, ctx);
-      const textOpacity = composeOpacityCurve([...chainOpacity, fillAlpha], chainVisible, ctx.duration);
+      const textOpacity = composeOpacityCurve(
+        [...chainOpacity, fillAlpha],
+        chainVisible,
+        ctx.duration,
+      );
       scope.layers.push({
-        ...layerBase(scope.nextInd++, layerId, buildTransform(layerId, textOpacity, [0, -layer.fontSize * 0.35, 0], ctx), ctx, parentInd),
+        ...layerBase(
+          scope.nextInd++,
+          layerId,
+          buildTransform(
+            layerId,
+            textOpacity,
+            [0, -layer.fontSize * 0.35, 0],
+            ctx,
+          ),
+          ctx,
+          parentInd,
+        ),
         ty: 5,
         t: { d: { k: docs }, p: {}, m: { g: 1, a: staticZeroVec2 }, a: [] },
       });
@@ -551,8 +797,16 @@ function emitSubtree(
         segments: sizeCurve.segments.map((seg) => ({
           from: seg.from,
           to: seg.to,
-          start: [(seg.start[0] / safeW) * rawScale.at(seg.from)[0] * 100, (seg.start[1] / safeH) * rawScale.at(seg.from)[1] * 100, 100],
-          end: [(seg.end[0] / safeW) * rawScale.at(seg.to)[0] * 100, (seg.end[1] / safeH) * rawScale.at(seg.to)[1] * 100, 100],
+          start: [
+            (seg.start[0] / safeW) * rawScale.at(seg.from)[0] * 100,
+            (seg.start[1] / safeH) * rawScale.at(seg.from)[1] * 100,
+            100,
+          ],
+          end: [
+            (seg.end[0] / safeW) * rawScale.at(seg.to)[0] * 100,
+            (seg.end[1] / safeH) * rawScale.at(seg.to)[1] * 100,
+            100,
+          ],
           ease: seg.ease,
           exact: seg.exact && rawScale.exact,
         })),
@@ -563,7 +817,19 @@ function emitSubtree(
         },
       };
       scope.layers.push({
-        ...layerBase(scope.nextInd++, layerId, buildTransform(layerId, effectiveOpacity, [safeW / 2, safeH / 2, 0], ctx, combinedScale), ctx, parentInd),
+        ...layerBase(
+          scope.nextInd++,
+          layerId,
+          buildTransform(
+            layerId,
+            effectiveOpacity,
+            [safeW / 2, safeH / 2, 0],
+            ctx,
+            combinedScale,
+          ),
+          ctx,
+          parentInd,
+        ),
         ty: 2,
         refId: assetId,
       });
@@ -579,7 +845,13 @@ function emitSubtree(
         detail: `host hole (${round(w, ctx.precision)}x${round(h, ctx.precision)}) has no standalone Lottie content; emitted empty null placeholder`,
       });
       scope.layers.push({
-        ...layerBase(scope.nextInd++, layerId, buildTransform(layerId, effectiveOpacity, [0, 0, 0], ctx), ctx, parentInd),
+        ...layerBase(
+          scope.nextInd++,
+          layerId,
+          buildTransform(layerId, effectiveOpacity, [0, 0, 0], ctx),
+          ctx,
+          parentInd,
+        ),
         ty: 3,
       });
       return;
@@ -591,10 +863,19 @@ export function renderLottie(
   ir: SceneIR,
   duration: number,
   options: LottieOptions = {},
-): { readonly output: LottieAnimation; readonly notes: ReadonlyArray<FeatureNote> } {
+): {
+  readonly output: LottieAnimation;
+  readonly notes: ReadonlyArray<FeatureNote>;
+} {
   const base = initTargetContext(ir, duration, options);
   const opFrames = round(Math.max(1, duration * base.fps), base.precision);
-  const ctx: BuildContext = { ...base, opFrames, assets: [], fonts: new Map(), nextAssetId: 0 };
+  const ctx: BuildContext = {
+    ...base,
+    opFrames,
+    assets: [],
+    fonts: new Map(),
+    nextAssetId: 0,
+  };
 
   const scope: CompScope = { nextInd: 1, layers: [] };
   const rootLayer = ir.layers[ir.root];
@@ -616,7 +897,14 @@ export function renderLottie(
 
     if (rootIdentity) {
       for (let i = rootLayer.children.length - 1; i >= 0; i--) {
-        emitSubtree(rootLayer.children[i]!, undefined, [rootOpacity], [rootVisible], scope, ctx);
+        emitSubtree(
+          rootLayer.children[i]!,
+          undefined,
+          [rootOpacity],
+          [rootVisible],
+          scope,
+          ctx,
+        );
       }
     } else {
       emitSubtree(ir.root, undefined, [], [], scope, ctx);
@@ -637,7 +925,9 @@ export function renderLottie(
       ddd: 0,
       assets: ctx.assets,
       layers: scope.layers,
-      ...(ctx.fonts.size > 0 ? { fonts: { list: [...ctx.fonts.values()] } } : {}),
+      ...(ctx.fonts.size > 0
+        ? { fonts: { list: [...ctx.fonts.values()] } }
+        : {}),
     },
     notes: ctx.notes,
   };

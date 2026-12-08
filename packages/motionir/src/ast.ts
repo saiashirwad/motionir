@@ -1,7 +1,20 @@
 import { own, rangeDriver } from "./evaluate.ts";
-import type { Binding, Continuous, Property, PropertyMap, SceneIR } from "./ir.ts";
+import type {
+  Binding,
+  Continuous,
+  Property,
+  PropertyMap,
+  SceneIR,
+} from "./ir.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
-import { idOf, type ChoiceRef, type ClockRef, type LayerLike, type LayerRef, type RangeRef } from "./types.ts";
+import {
+  idOf,
+  type ChoiceRef,
+  type ClockRef,
+  type LayerLike,
+  type LayerRef,
+  type RangeRef,
+} from "./types.ts";
 
 export { rangeDriver };
 
@@ -40,12 +53,25 @@ export type NumData =
   | { readonly kind: "time" }
   | { readonly kind: "prop"; readonly layer: string; readonly channel: Channel }
   | { readonly kind: "edge"; readonly layer: string; readonly side: Side }
-  | { readonly kind: "world"; readonly layer: string; readonly field: "opacity" | "scaleX" | "scaleY" }
+  | {
+      readonly kind: "world";
+      readonly layer: string;
+      readonly field: "opacity" | "scaleX" | "scaleY";
+    }
   | { readonly kind: "chars"; readonly layer: string }
   | { readonly kind: "clock"; readonly id: string }
-  | { readonly kind: "add" | "sub" | "mul" | "min" | "max"; readonly a: Num; readonly b: Num }
+  | {
+      readonly kind: "add" | "sub" | "mul" | "min" | "max";
+      readonly a: Num;
+      readonly b: Num;
+    }
   | { readonly kind: "neg" | "abs" | "sq"; readonly a: Num }
-  | { readonly kind: "pick"; readonly if: Bool; readonly then: Num; readonly else: Num }
+  | {
+      readonly kind: "pick";
+      readonly if: Bool;
+      readonly then: Num;
+      readonly else: Num;
+    }
   | { readonly kind: "delay"; readonly by: number; readonly of: Num };
 
 export type Num = NumData & NumOps;
@@ -72,12 +98,31 @@ export interface RuleOps {
 
 export type BoolData =
   | { readonly kind: "const"; readonly value: boolean }
-  | { readonly kind: "ge"; readonly a: Num; readonly b: Num; readonly slack: number }
+  | {
+      readonly kind: "ge";
+      readonly a: Num;
+      readonly b: Num;
+      readonly slack: number;
+    }
   | { readonly kind: "shown"; readonly layer: string }
   | { readonly kind: "has"; readonly layer: string }
-  | { readonly kind: "is"; readonly param: string; readonly values: ReadonlyArray<string> }
-  | { readonly kind: "content"; readonly layer: string; readonly values: ReadonlyArray<string> }
-  | { readonly kind: "contrast"; readonly text: string; readonly background?: string; readonly min: number; readonly slack: number }
+  | {
+      readonly kind: "is";
+      readonly param: string;
+      readonly values: ReadonlyArray<string>;
+    }
+  | {
+      readonly kind: "content";
+      readonly layer: string;
+      readonly values: ReadonlyArray<string>;
+    }
+  | {
+      readonly kind: "contrast";
+      readonly text: string;
+      readonly background?: string;
+      readonly min: number;
+      readonly slack: number;
+    }
   | { readonly kind: "and" | "or"; readonly of: ReadonlyArray<Bool> }
   | { readonly kind: "not"; readonly of: Bool };
 
@@ -85,31 +130,68 @@ export type Bool = BoolData & BoolOps;
 
 export type RuleData =
   | { readonly kind: "apart"; readonly layers: ReadonlyArray<string> }
-  | { readonly kind: "inside"; readonly layer: string; readonly container: string }
+  | {
+      readonly kind: "inside";
+      readonly layer: string;
+      readonly container: string;
+    }
   | { readonly kind: "onStage"; readonly layer: string }
-  | { readonly kind: "within"; readonly layer: string; readonly property: Continuous; readonly min: ReadonlyArray<number>; readonly max: ReadonlyArray<number> }
-  | { readonly kind: "legible"; readonly layers?: ReadonlyArray<string>; readonly background?: string; readonly minContrast: number }
+  | {
+      readonly kind: "within";
+      readonly layer: string;
+      readonly property: Continuous;
+      readonly min: ReadonlyArray<number>;
+      readonly max: ReadonlyArray<number>;
+    }
+  | {
+      readonly kind: "legible";
+      readonly layers?: ReadonlyArray<string>;
+      readonly background?: string;
+      readonly minContrast: number;
+    }
   | { readonly kind: "readableSize"; readonly min: number }
-  | { readonly kind: "speedLimit"; readonly layer: string; readonly max: number; readonly over: number }
+  | {
+      readonly kind: "speedLimit";
+      readonly layer: string;
+      readonly max: number;
+      readonly over: number;
+    }
   | { readonly kind: "ruleAnd"; readonly of: ReadonlyArray<Predicate> }
   | { readonly kind: "ruleOr"; readonly of: ReadonlyArray<Predicate> }
   | { readonly kind: "ruleNot"; readonly of: Predicate }
-  | { readonly kind: "ruleImplies"; readonly when: Predicate; readonly then: Predicate };
+  | {
+      readonly kind: "ruleImplies";
+      readonly when: Predicate;
+      readonly then: Predicate;
+    };
 
 export type Rule = RuleData & RuleOps;
 
-export type RuleKind = "apart" | "inside" | "onStage" | "within" | "legible" | "readableSize" | "speedLimit";
+export type RuleKind =
+  | "apart"
+  | "inside"
+  | "onStage"
+  | "within"
+  | "legible"
+  | "readableSize"
+  | "speedLimit";
 
 export type Predicate = Bool | Rule;
 
 export type NumLike = Num | number;
 export type TextLike = LayerRef<"text"> | string;
 
-export type Span<V> = V extends number ? readonly [min: number, max: number] : V extends ReadonlyArray<number> ? readonly [min: V, max: V] : never;
+export type Span<V> = V extends number
+  ? readonly [min: number, max: number]
+  : V extends ReadonlyArray<number>
+    ? readonly [min: V, max: V]
+    : never;
 
 export const slack = 1e-6;
 
-export const channels: { readonly [C in Channel]: readonly [property: Continuous, index: number] } = {
+export const channels: {
+  readonly [C in Channel]: readonly [property: Continuous, index: number];
+} = {
   rotate: ["rotate", 0],
   opacity: ["opacity", 0],
   radius: ["radius", 0],
@@ -130,9 +212,21 @@ export const channels: { readonly [C in Channel]: readonly [property: Continuous
   "strokeColor.a": ["strokeColor", 3],
 };
 
-const boolKinds = new Set(["const", "ge", "shown", "has", "is", "content", "contrast", "and", "or", "not"]);
+const boolKinds = new Set([
+  "const",
+  "ge",
+  "shown",
+  "has",
+  "is",
+  "content",
+  "contrast",
+  "and",
+  "or",
+  "not",
+]);
 
-export const isBool = (expr: Num | Predicate): expr is Bool => boolKinds.has(expr.kind);
+export const isBool = (expr: Num | Predicate): expr is Bool =>
+  boolKinds.has(expr.kind);
 
 const numProto: NumOps = {
   add(this: Num, b: NumLike): Num {
@@ -197,11 +291,15 @@ const predProto = {
   },
 };
 
-const mkNum = <T extends NumData>(data: T): Num => Object.assign(Object.create(numProto), data);
-const mkBool = <T extends BoolData>(data: T): Bool => Object.assign(Object.create(predProto), data);
-const mkRule = <T extends RuleData>(data: T): Rule => Object.assign(Object.create(predProto), data);
+const mkNum = <T extends NumData>(data: T): Num =>
+  Object.assign(Object.create(numProto), data);
+const mkBool = <T extends BoolData>(data: T): Bool =>
+  Object.assign(Object.create(predProto), data);
+const mkRule = <T extends RuleData>(data: T): Rule =>
+  Object.assign(Object.create(predProto), data);
 
-export const num = (x: NumLike): Num => (typeof x === "number" ? mkNum({ kind: "lit", value: x }) : x);
+export const num = (x: NumLike): Num =>
+  typeof x === "number" ? mkNum({ kind: "lit", value: x }) : x;
 
 export const lit = (value: number): Num => mkNum({ kind: "lit", value });
 export const now: Num = mkNum({ kind: "time" });
@@ -224,13 +322,19 @@ export const sq = (a: NumLike): Num => mkNum({ kind: "sq", a: num(a) });
 export const pick = (condition: Bool, then: NumLike, otherwise: NumLike): Num =>
   mkNum({ kind: "pick", if: condition, then: num(then), else: num(otherwise) });
 
-export const delay = (by: number, of: NumLike): Num => mkNum({ kind: "delay", by, of: num(of) });
+export const delay = (by: number, of: NumLike): Num =>
+  mkNum({ kind: "delay", by, of: num(of) });
 
-export const clock = (like: ClockRef | RangeRef | string): Num => mkNum({ kind: "clock", id: idOf(like) });
+export const clock = (like: ClockRef | RangeRef | string): Num =>
+  mkNum({ kind: "clock", id: idOf(like) });
 
-export const prop = (layer: LayerLike, channel: Channel): Num => mkNum({ kind: "prop", layer: idOf(layer), channel });
+export const prop = (layer: LayerLike, channel: Channel): Num =>
+  mkNum({ kind: "prop", layer: idOf(layer), channel });
 
-const edge = (side: Side) => (layer: LayerLike): Num => mkNum({ kind: "edge", layer: idOf(layer), side });
+const edge =
+  (side: Side) =>
+  (layer: LayerLike): Num =>
+    mkNum({ kind: "edge", layer: idOf(layer), side });
 
 export const left = edge("left");
 export const right = edge("right");
@@ -239,70 +343,122 @@ export const bottom = edge("bottom");
 
 export const width = (layer: LayerLike): Num => sub(right(layer), left(layer));
 export const height = (layer: LayerLike): Num => sub(bottom(layer), top(layer));
-export const centerX = (layer: LayerLike): Num => mul(add(left(layer), right(layer)), 0.5);
-export const centerY = (layer: LayerLike): Num => mul(add(top(layer), bottom(layer)), 0.5);
+export const centerX = (layer: LayerLike): Num =>
+  mul(add(left(layer), right(layer)), 0.5);
+export const centerY = (layer: LayerLike): Num =>
+  mul(add(top(layer), bottom(layer)), 0.5);
 
 export const gap = (a: LayerLike, b: LayerLike): Num =>
-  max(max(sub(left(b), right(a)), sub(left(a), right(b))), max(sub(top(b), bottom(a)), sub(top(a), bottom(b))));
+  max(
+    max(sub(left(b), right(a)), sub(left(a), right(b))),
+    max(sub(top(b), bottom(a)), sub(top(a), bottom(b))),
+  );
 
-export const opacity = (layer: LayerLike): Num => mkNum({ kind: "world", layer: idOf(layer), field: "opacity" });
-export const scaleX = (layer: LayerLike): Num => mkNum({ kind: "world", layer: idOf(layer), field: "scaleX" });
-export const scaleY = (layer: LayerLike): Num => mkNum({ kind: "world", layer: idOf(layer), field: "scaleY" });
+export const opacity = (layer: LayerLike): Num =>
+  mkNum({ kind: "world", layer: idOf(layer), field: "opacity" });
+export const scaleX = (layer: LayerLike): Num =>
+  mkNum({ kind: "world", layer: idOf(layer), field: "scaleX" });
+export const scaleY = (layer: LayerLike): Num =>
+  mkNum({ kind: "world", layer: idOf(layer), field: "scaleY" });
 
-export const chars = (layer: TextLike): Num => mkNum({ kind: "chars", layer: idOf(layer) });
+export const chars = (layer: TextLike): Num =>
+  mkNum({ kind: "chars", layer: idOf(layer) });
 
 export const bool = (value: boolean): Bool => mkBool({ kind: "const", value });
 
-export const ge = (a: NumLike, b: NumLike, tolerance = slack): Bool => mkBool({ kind: "ge", a: num(a), b: num(b), slack: tolerance });
-export const le = (a: NumLike, b: NumLike, tolerance = slack): Bool => ge(b, a, tolerance);
-export const lt = (a: NumLike, b: NumLike, tolerance = slack): Bool => mkBool({ kind: "not", of: ge(a, b, tolerance) });
-export const gt = (a: NumLike, b: NumLike, tolerance = slack): Bool => mkBool({ kind: "not", of: ge(b, a, tolerance) });
-export const between = (x: NumLike, low: NumLike, high: NumLike, tolerance = slack): Bool =>
+export const ge = (a: NumLike, b: NumLike, tolerance = slack): Bool =>
+  mkBool({ kind: "ge", a: num(a), b: num(b), slack: tolerance });
+export const le = (a: NumLike, b: NumLike, tolerance = slack): Bool =>
+  ge(b, a, tolerance);
+export const lt = (a: NumLike, b: NumLike, tolerance = slack): Bool =>
+  mkBool({ kind: "not", of: ge(a, b, tolerance) });
+export const gt = (a: NumLike, b: NumLike, tolerance = slack): Bool =>
+  mkBool({ kind: "not", of: ge(b, a, tolerance) });
+export const between = (
+  x: NumLike,
+  low: NumLike,
+  high: NumLike,
+  tolerance = slack,
+): Bool =>
   mkBool({ kind: "and", of: [ge(x, low, tolerance), le(x, high, tolerance)] });
 
 export function and(...of: ReadonlyArray<Bool>): Bool;
 export function and(...of: ReadonlyArray<Predicate>): Predicate;
 export function and(...of: ReadonlyArray<Predicate>): Predicate {
-  return of.every(isBool) ? mkBool({ kind: "and", of }) : mkRule({ kind: "ruleAnd", of });
+  return of.every(isBool)
+    ? mkBool({ kind: "and", of })
+    : mkRule({ kind: "ruleAnd", of });
 }
 
 export function or(...of: ReadonlyArray<Bool>): Bool;
 export function or(...of: ReadonlyArray<Predicate>): Predicate;
 export function or(...of: ReadonlyArray<Predicate>): Predicate {
-  return of.every(isBool) ? mkBool({ kind: "or", of }) : mkRule({ kind: "ruleOr", of });
+  return of.every(isBool)
+    ? mkBool({ kind: "or", of })
+    : mkRule({ kind: "ruleOr", of });
 }
 
 export function not(of: Bool): Bool;
 export function not(of: Predicate): Predicate;
 export function not(of: Predicate): Predicate {
-  return isBool(of) ? mkBool({ kind: "not", of }) : mkRule({ kind: "ruleNot", of });
+  return isBool(of)
+    ? mkBool({ kind: "not", of })
+    : mkRule({ kind: "ruleNot", of });
 }
 
 export function implies(a: Bool, b: Bool): Bool;
 export function implies(a: Predicate, b: Predicate): Predicate;
 export function implies(a: Predicate, b: Predicate): Predicate {
-  return isBool(a) && isBool(b) ? mkBool({ kind: "or", of: [mkBool({ kind: "not", of: a }), b] }) : mkRule({ kind: "ruleImplies", when: a, then: b });
+  return isBool(a) && isBool(b)
+    ? mkBool({ kind: "or", of: [mkBool({ kind: "not", of: a }), b] })
+    : mkRule({ kind: "ruleImplies", when: a, then: b });
 }
 
 export function iff(a: Bool, b: Bool): Bool;
 export function iff(a: Predicate, b: Predicate): Predicate;
 export function iff(a: Predicate, b: Predicate): Predicate {
-  return isBool(a) && isBool(b) ? and(implies(a, b), implies(b, a)) : mkRule({ kind: "ruleAnd", of: [implies(a, b), implies(b, a)] });
+  return isBool(a) && isBool(b)
+    ? and(implies(a, b), implies(b, a))
+    : mkRule({ kind: "ruleAnd", of: [implies(a, b), implies(b, a)] });
 }
 
-export const shown = (layer: LayerLike): Bool => mkBool({ kind: "shown", layer: idOf(layer) });
-export const has = (layer: LayerLike): Bool => mkBool({ kind: "has", layer: idOf(layer) });
+export const shown = (layer: LayerLike): Bool =>
+  mkBool({ kind: "shown", layer: idOf(layer) });
+export const has = (layer: LayerLike): Bool =>
+  mkBool({ kind: "has", layer: idOf(layer) });
 
-export function is<V extends string>(choice: ChoiceRef<V> | string, ...values: ReadonlyArray<NoInfer<V>>): Bool {
+export function is<V extends string>(
+  choice: ChoiceRef<V> | string,
+  ...values: ReadonlyArray<NoInfer<V>>
+): Bool {
   return mkBool({ kind: "is", param: idOf(choice), values });
 }
 
-export const says = (layer: TextLike, ...values: ReadonlyArray<string>): Bool => mkBool({ kind: "content", layer: idOf(layer), values });
+export const says = (layer: TextLike, ...values: ReadonlyArray<string>): Bool =>
+  mkBool({ kind: "content", layer: idOf(layer), values });
 
-export const contrast = (text: TextLike, options: { readonly background?: LayerLike; readonly min: number; readonly slack?: number }): Bool =>
+export const contrast = (
+  text: TextLike,
+  options: {
+    readonly background?: LayerLike;
+    readonly min: number;
+    readonly slack?: number;
+  },
+): Bool =>
   options.background === undefined
-    ? mkBool({ kind: "contrast", text: idOf(text), min: options.min, slack: options.slack ?? slack })
-    : mkBool({ kind: "contrast", text: idOf(text), background: idOf(options.background), min: options.min, slack: options.slack ?? slack });
+    ? mkBool({
+        kind: "contrast",
+        text: idOf(text),
+        min: options.min,
+        slack: options.slack ?? slack,
+      })
+    : mkBool({
+        kind: "contrast",
+        text: idOf(text),
+        background: idOf(options.background),
+        min: options.min,
+        slack: options.slack ?? slack,
+      });
 
 export function overlaps(a: LayerLike, b: LayerLike): Bool {
   const [x, y] = [idOf(a), idOf(b)];
@@ -317,24 +473,56 @@ export function apart(...layers: ReadonlyArray<LayerLike>): Rule {
 }
 
 export function inside(layer: LayerLike, container: LayerLike): Rule {
-  return mkRule({ kind: "inside", layer: idOf(layer), container: idOf(container) });
+  return mkRule({
+    kind: "inside",
+    layer: idOf(layer),
+    container: idOf(container),
+  });
 }
 
 export function onStage(layer: LayerLike): Rule {
   return mkRule({ kind: "onStage", layer: idOf(layer) });
 }
 
-const numbers = (value: number | ReadonlyArray<number>): ReadonlyArray<number> => (typeof value === "number" ? [value] : value);
+const numbers = (
+  value: number | ReadonlyArray<number>,
+): ReadonlyArray<number> => (typeof value === "number" ? [value] : value);
 
-export function within<P extends Exclude<Continuous, "fill">>(layer: LayerLike, property: P, span: Span<PropertyMap[P]>): Rule {
-  const [low, high] = span as readonly [number | ReadonlyArray<number>, number | ReadonlyArray<number>];
-  return mkRule({ kind: "within", layer: idOf(layer), property, min: numbers(low), max: numbers(high) });
+export function within<P extends Exclude<Continuous, "fill">>(
+  layer: LayerLike,
+  property: P,
+  span: Span<PropertyMap[P]>,
+): Rule {
+  const [low, high] = span as readonly [
+    number | ReadonlyArray<number>,
+    number | ReadonlyArray<number>,
+  ];
+  return mkRule({
+    kind: "within",
+    layer: idOf(layer),
+    property,
+    min: numbers(low),
+    max: numbers(high),
+  });
 }
 
-export function legible(options: { readonly minContrast?: number; readonly layers?: ReadonlyArray<LayerLike>; readonly background?: LayerLike } = {}): Rule {
-  const base = { kind: "legible", minContrast: options.minContrast ?? 4.5 } as const;
-  const layers = options.layers === undefined ? {} : { layers: options.layers.map(idOf) };
-  const background = options.background === undefined ? {} : { background: idOf(options.background) };
+export function legible(
+  options: {
+    readonly minContrast?: number;
+    readonly layers?: ReadonlyArray<LayerLike>;
+    readonly background?: LayerLike;
+  } = {},
+): Rule {
+  const base = {
+    kind: "legible",
+    minContrast: options.minContrast ?? 4.5,
+  } as const;
+  const layers =
+    options.layers === undefined ? {} : { layers: options.layers.map(idOf) };
+  const background =
+    options.background === undefined
+      ? {}
+      : { background: idOf(options.background) };
   return mkRule({ ...base, ...layers, ...background });
 }
 
@@ -342,8 +530,16 @@ export function readableSize(options: { readonly min?: number } = {}): Rule {
   return mkRule({ kind: "readableSize", min: options.min ?? 12 });
 }
 
-export function speedLimit(layer: LayerLike, options: { readonly max: number; readonly over?: number }): Rule {
-  return mkRule({ kind: "speedLimit", layer: idOf(layer), max: options.max, over: options.over ?? 1 / 60 });
+export function speedLimit(
+  layer: LayerLike,
+  options: { readonly max: number; readonly over?: number },
+): Rule {
+  return mkRule({
+    kind: "speedLimit",
+    layer: idOf(layer),
+    max: options.max,
+    over: options.over ?? 1 / 60,
+  });
 }
 
 export interface Read {
@@ -368,7 +564,11 @@ export interface Reads {
   readonly params: ReadonlyArray<string>;
 }
 
-export function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<string>): void {
+export function referenced(
+  ir: SceneIR,
+  binding: Binding<unknown>,
+  into: Set<string>,
+): void {
   switch (binding.kind) {
     case "const":
       return;
@@ -379,7 +579,8 @@ export function referenced(ir: SceneIR, binding: Binding<unknown>, into: Set<str
     }
     case "match":
       into.add(binding.param);
-      for (const inner of Object.values(binding.cases)) referenced(ir, inner, into);
+      for (const inner of Object.values(binding.cases))
+        referenced(ir, inner, into);
       if (binding.default !== undefined) referenced(ir, binding.default, into);
   }
 }
@@ -398,13 +599,24 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
   const clocks = new Map<string, Shifted>();
   const params = new Map<string, Shifted>();
   const read = (layer: string, property: Property, shift: number) => {
-    if (own(ir.layers, layer) === undefined) throw new Error(`unknown layer ${layer}`);
-    props.set(`${layer}\u0000${property}\u0000${shift}`, { layer, property, shift });
+    if (own(ir.layers, layer) === undefined)
+      throw new Error(`unknown layer ${layer}`);
+    props.set(`${layer}\u0000${property}\u0000${shift}`, {
+      layer,
+      property,
+      shift,
+    });
   };
-  const up = (id: string, properties: ReadonlyArray<Property>, shift: number) => {
-    for (const each of lineage(ir, id)) for (const property of properties) read(each, property, shift);
+  const up = (
+    id: string,
+    properties: ReadonlyArray<Property>,
+    shift: number,
+  ) => {
+    for (const each of lineage(ir, id))
+      for (const property of properties) read(each, property, shift);
   };
-  const visibility = (id: string, shift: number) => up(id, ["visible", "opacity"], shift);
+  const visibility = (id: string, shift: number) =>
+    up(id, ["visible", "opacity"], shift);
   const aperture = (id: string, shift: number) => {
     const layer = own(ir.layers, id);
     if (layer?.kind !== "clip") return;
@@ -425,7 +637,8 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
     }
     up(id, ["offset", "rotate", "scale"], shift);
     if (layer.kind === "path") return;
-    if (layer.kind === "text" && own(ir.bindings, id)?.size === undefined) read(id, "content", shift);
+    if (layer.kind === "text" && own(ir.bindings, id)?.size === undefined)
+      read(id, "content", shift);
     else read(id, "size", shift);
   };
   const numeric = (n: Num, shift: number): void => {
@@ -438,7 +651,9 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       case "edge":
         return geometry(n.layer, shift);
       case "world":
-        return n.field === "opacity" ? up(n.layer, ["opacity"], shift) : up(n.layer, ["rotate", "scale"], shift);
+        return n.field === "opacity"
+          ? up(n.layer, ["opacity"], shift)
+          : up(n.layer, ["rotate", "scale"], shift);
       case "chars":
         return read(n.layer, "content", shift);
       case "clock":
@@ -500,7 +715,11 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
   };
   if (isBool(expr)) logical(expr, 0);
   else numeric(expr, 0);
-  const made: Footprint = { props: [...props.values()], clocks: [...clocks.values()], params: [...params.values()] };
+  const made: Footprint = {
+    props: [...props.values()],
+    clocks: [...clocks.values()],
+    params: [...params.values()],
+  };
   byExpr.set(expr, made);
   return made;
 }
@@ -508,14 +727,16 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
 export function reads(ir: SceneIR, expr: Num | Bool): Reads {
   const { props, clocks, params } = footprint(ir, expr);
   const pairs = new Map<string, readonly [string, Property]>();
-  for (const { layer, property } of props) pairs.set(`${layer}\u0000${property}`, [layer, property]);
+  for (const { layer, property } of props)
+    pairs.set(`${layer}\u0000${property}`, [layer, property]);
   const found = new Set<string>(params.map((param) => param.id));
   for (const { id } of clocks) {
     const driver = rangeDriver(ir, id);
     if (driver !== undefined) found.add(driver);
   }
   for (const [layer, property] of pairs.values()) {
-    const binding = own(ir.bindings, layer)?.[property] as Binding<unknown> | undefined;
+    const binding = own(ir.bindings, layer)?.[property] as
+      Binding<unknown> | undefined;
     if (binding !== undefined) referenced(ir, binding, found);
   }
   return { pairs: [...pairs.values()], params: [...found].sort() };

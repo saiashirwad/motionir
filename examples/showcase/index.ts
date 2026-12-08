@@ -21,7 +21,12 @@ export interface ShowcaseEntry {
 }
 
 export const showcase: ReadonlyArray<ShowcaseEntry> = [
-  { id: "pendulum", title: "Coupled Pendulum", scene: pendulum, checks: pendulumChecks },
+  {
+    id: "pendulum",
+    title: "Coupled Pendulum",
+    scene: pendulum,
+    checks: pendulumChecks,
+  },
   {
     id: "waveform",
     title: "Audio Waveform & Voice Orb",
@@ -33,8 +38,18 @@ export const showcase: ReadonlyArray<ShowcaseEntry> = [
       { kind: "choose", at: 2.1, param: "mode", value: "speaking" },
     ],
   },
-  { id: "clockwork", title: "Analog Mechanical Watch", scene: clockwork, checks: clockworkChecks },
-  { id: "route", title: "GPS Transit Navigation", scene: route, checks: routeChecks },
+  {
+    id: "clockwork",
+    title: "Analog Mechanical Watch",
+    scene: clockwork,
+    checks: clockworkChecks,
+  },
+  {
+    id: "route",
+    title: "GPS Transit Navigation",
+    scene: route,
+    checks: routeChecks,
+  },
   {
     id: "morph-fab",
     title: "Morphing Action Button",
@@ -48,8 +63,18 @@ export const showcase: ReadonlyArray<ShowcaseEntry> = [
     ],
   },
   { id: "solar", title: "Orbital Orrery", scene: solar, checks: solarChecks },
-  { id: "kanban", title: "Kanban Drag & Drop", scene: kanban, checks: kanbanChecks },
-  { id: "scanner", title: "Biometric QR Scanner", scene: scanner, checks: scannerChecks },
+  {
+    id: "kanban",
+    title: "Kanban Drag & Drop",
+    scene: kanban,
+    checks: kanbanChecks,
+  },
+  {
+    id: "scanner",
+    title: "Biometric QR Scanner",
+    scene: scanner,
+    checks: scannerChecks,
+  },
   {
     id: "weather",
     title: "Illustrated Weather Widget",
@@ -57,5 +82,10 @@ export const showcase: ReadonlyArray<ShowcaseEntry> = [
     checks: weatherChecks,
     params: { temp: 0.25 },
   },
-  { id: "typewriter", title: "Kinetic Editorial Title", scene: typewriter, checks: typewriterChecks },
+  {
+    id: "typewriter",
+    title: "Kinetic Editorial Title",
+    scene: typewriter,
+    checks: typewriterChecks,
+  },
 ];

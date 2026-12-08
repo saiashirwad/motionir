@@ -1,4 +1,16 @@
-import type { Color, Ease, Event, Layer, Paint, PaintStop, Property, PropertyMap, SceneIR, Trace, Vec } from "./ir.ts";
+import type {
+  Color,
+  Ease,
+  Event,
+  Layer,
+  Paint,
+  PaintStop,
+  Property,
+  PropertyMap,
+  SceneIR,
+  Trace,
+  Vec,
+} from "./ir.ts";
 import type { FrameInput } from "./types.ts";
 
 export type Base = Omit<Trace, "time">;
@@ -24,11 +36,22 @@ export const defaults: PropertyMap = {
 };
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
-const lerpVec = (a: Vec, b: Vec, u: number): Vec => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
-const lerpColor = (a: Color, b: Color, u: number): Color => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3], b[3], u)];
+const lerpVec = (a: Vec, b: Vec, u: number): Vec => [
+  lerp(a[0], b[0], u),
+  lerp(a[1], b[1], u),
+];
+const lerpColor = (a: Color, b: Color, u: number): Color => [
+  lerp(a[0], b[0], u),
+  lerp(a[1], b[1], u),
+  lerp(a[2], b[2], u),
+  lerp(a[3], b[3], u),
+];
 const pick = <T>(a: T, b: T, u: number): T => (u <= 0 ? a : b);
 
-export function sampleStops(stops: ReadonlyArray<PaintStop>, at: number): Color {
+export function sampleStops(
+  stops: ReadonlyArray<PaintStop>,
+  at: number,
+): Color {
   const first = stops[0]!;
   if (at <= first[0] || stops.length === 1) return first[1];
   const last = stops[stops.length - 1]!;
@@ -44,34 +67,69 @@ export function sampleStops(stops: ReadonlyArray<PaintStop>, at: number): Color 
   return last[1];
 }
 
-function lerpStops(a: ReadonlyArray<PaintStop>, b: ReadonlyArray<PaintStop>, u: number): ReadonlyArray<PaintStop> {
-  const offsets = [...new Set([...a.map(([at]) => at), ...b.map(([at]) => at)])].sort((x, y) => x - y);
-  return offsets.map((at): PaintStop => [at, lerpColor(sampleStops(a, at), sampleStops(b, at), u)]);
+function lerpStops(
+  a: ReadonlyArray<PaintStop>,
+  b: ReadonlyArray<PaintStop>,
+  u: number,
+): ReadonlyArray<PaintStop> {
+  const offsets = [
+    ...new Set([...a.map(([at]) => at), ...b.map(([at]) => at)]),
+  ].sort((x, y) => x - y);
+  return offsets.map((at): PaintStop => [
+    at,
+    lerpColor(sampleStops(a, at), sampleStops(b, at), u),
+  ]);
 }
 
-function liftSolid(color: Color, template: Exclude<Paint, { readonly kind: "solid" }>): Exclude<Paint, { readonly kind: "solid" }> {
-  const stops: ReadonlyArray<PaintStop> = template.stops.map(([at]) => [at, color]);
+function liftSolid(
+  color: Color,
+  template: Exclude<Paint, { readonly kind: "solid" }>,
+): Exclude<Paint, { readonly kind: "solid" }> {
+  const stops: ReadonlyArray<PaintStop> = template.stops.map(([at]) => [
+    at,
+    color,
+  ]);
   return { ...template, stops };
 }
 
 export function samplePaintColor(paint: Paint, offset: number): Color {
-  return paint.kind === "solid" ? paint.color : sampleStops(paint.stops, offset);
+  return paint.kind === "solid"
+    ? paint.color
+    : sampleStops(paint.stops, offset);
 }
 
 export function mixPaint(a: Paint, b: Paint, u: number): Paint {
   if (u === 0) return a;
   if (u === 1) return b;
-  if (a.kind === "solid" && b.kind === "solid") return { kind: "solid", color: lerpColor(a.color, b.color, u) };
-  if (a.kind === "solid" && b.kind !== "solid") return mixPaint(liftSolid(a.color, b), b, u);
-  if (a.kind !== "solid" && b.kind === "solid") return mixPaint(a, liftSolid(b.color, a), u);
+  if (a.kind === "solid" && b.kind === "solid")
+    return { kind: "solid", color: lerpColor(a.color, b.color, u) };
+  if (a.kind === "solid" && b.kind !== "solid")
+    return mixPaint(liftSolid(a.color, b), b, u);
+  if (a.kind !== "solid" && b.kind === "solid")
+    return mixPaint(a, liftSolid(b.color, a), u);
   if (a.kind === "linear" && b.kind === "linear") {
-    return { kind: "linear", from: lerpVec(a.from, b.from, u), to: lerpVec(a.to, b.to, u), stops: lerpStops(a.stops, b.stops, u) };
+    return {
+      kind: "linear",
+      from: lerpVec(a.from, b.from, u),
+      to: lerpVec(a.to, b.to, u),
+      stops: lerpStops(a.stops, b.stops, u),
+    };
   }
   if (a.kind === "radial" && b.kind === "radial") {
-    return { kind: "radial", center: lerpVec(a.center, b.center, u), radius: lerp(a.radius, b.radius, u), stops: lerpStops(a.stops, b.stops, u) };
+    return {
+      kind: "radial",
+      center: lerpVec(a.center, b.center, u),
+      radius: lerp(a.radius, b.radius, u),
+      stops: lerpStops(a.stops, b.stops, u),
+    };
   }
   if (a.kind === "conic" && b.kind === "conic") {
-    return { kind: "conic", center: lerpVec(a.center, b.center, u), angle: lerp(a.angle, b.angle, u), stops: lerpStops(a.stops, b.stops, u) };
+    return {
+      kind: "conic",
+      center: lerpVec(a.center, b.center, u),
+      angle: lerp(a.angle, b.angle, u),
+      stops: lerpStops(a.stops, b.stops, u),
+    };
   }
   return u < 0.5 ? a : b;
 }
@@ -82,15 +140,23 @@ export function isPaint(value: unknown): value is Paint {
     value !== null &&
     !Array.isArray(value) &&
     "kind" in value &&
-    ((value as Paint).kind === "solid" || (value as Paint).kind === "linear" || (value as Paint).kind === "radial" || (value as Paint).kind === "conic")
+    ((value as Paint).kind === "solid" ||
+      (value as Paint).kind === "linear" ||
+      (value as Paint).kind === "radial" ||
+      (value as Paint).kind === "conic")
   );
 }
 
 export function paintColors(paint: Paint): ReadonlyArray<Color> {
-  return paint.kind === "solid" ? [paint.color] : paint.stops.map(([, color]) => color);
+  return paint.kind === "solid"
+    ? [paint.color]
+    : paint.stops.map(([, color]) => color);
 }
 
-export function paintChannelRange(paint: Paint, channel: number): readonly [number, number] {
+export function paintChannelRange(
+  paint: Paint,
+  channel: number,
+): readonly [number, number] {
   if (paint.kind === "solid") {
     const v = paint.color[channel]!;
     return [v, v];
@@ -128,8 +194,14 @@ export function estimateTextSize(content: string, fontSize: number): Vec {
   return [units * fontSize, fontSize * 1.25];
 }
 
-export function textSizeOf(layer: Extract<Layer, { readonly kind: "text" }>, content: string): Vec {
-  const baked = layer.metrics !== undefined && Object.hasOwn(layer.metrics, content) ? layer.metrics[content] : undefined;
+export function textSizeOf(
+  layer: Extract<Layer, { readonly kind: "text" }>,
+  content: string,
+): Vec {
+  const baked =
+    layer.metrics !== undefined && Object.hasOwn(layer.metrics, content)
+      ? layer.metrics[content]
+      : undefined;
   return baked ?? estimateTextSize(content, layer.fontSize);
 }
 
@@ -147,12 +219,16 @@ export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   content: pick,
 };
 
-export const clamp = (t: number, min: number, max: number) => Math.min(max, Math.max(min, t));
+export const clamp = (t: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, t));
 
 export const isOvershoot = (curve: Ease): boolean =>
-  curve.kind === "cubic" && (curve.y1 < 0 || curve.y1 > 1 || curve.y2 < 0 || curve.y2 > 1);
+  curve.kind === "cubic" &&
+  (curve.y1 < 0 || curve.y1 > 1 || curve.y2 < 0 || curve.y2 > 1);
 
-export const isDiscrete = (property: Property): property is "visible" | "content" =>
+export const isDiscrete = (
+  property: Property,
+): property is "visible" | "content" =>
   property === "visible" || property === "content";
 
 export const widthOf = (property: Property): number =>
@@ -175,11 +251,18 @@ export function rangeDriver(ir: SceneIR, id: string): string | undefined {
   return undefined;
 }
 
-export const own = <V>(record: Readonly<Record<string, V>>, id: string): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
+export const own = <V>(
+  record: Readonly<Record<string, V>>,
+  id: string,
+): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
 
 export function normalize(input: FrameInput): Trace {
   if (typeof input === "number") return { time: input, params: {}, events: [] };
-  return { time: input.time ?? 0, params: input.params ?? {}, events: input.events ?? [] };
+  return {
+    time: input.time ?? 0,
+    params: input.params ?? {},
+    events: input.events ?? [],
+  };
 }
 
 export function ease(curve: Ease, p: number): number {
@@ -191,7 +274,8 @@ export function ease(curve: Ease, p: number): number {
     case "cubic": {
       if (p <= 0 || p >= 1) return p <= 0 ? 0 : 1;
       const { x1, y1, x2, y2 } = curve;
-      const bezier = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
+      const bezier = (a: number, b: number, t: number) =>
+        3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
       let low = 0;
       let high = 1;
       for (let i = 0; i < 40; i++) {
@@ -208,11 +292,16 @@ export function verify(ir: SceneIR, event: Event): void {
   const param = own(ir.params, event.param);
   if (param === undefined) throw new Error(`unknown param ${event.param}`);
   if (event.kind === "choose") {
-    if (param.kind !== "choice") throw new Error(`a choose event cannot target range param ${event.param}`);
-    if (!param.values.includes(event.value)) throw new Error(`${event.value} is not a value of param ${event.param}`);
+    if (param.kind !== "choice")
+      throw new Error(
+        `a choose event cannot target range param ${event.param}`,
+      );
+    if (!param.values.includes(event.value))
+      throw new Error(`${event.value} is not a value of param ${event.param}`);
     return;
   }
-  if (param.kind !== "range") throw new Error(`a set event cannot target choice param ${event.param}`);
+  if (param.kind !== "range")
+    throw new Error(`a set event cannot target choice param ${event.param}`);
 }
 
 export type Rgb = readonly [number, number, number];
@@ -220,9 +309,12 @@ export type Rgb = readonly [number, number, number];
 export const srgbThreshold = 0.03928;
 const srgbLinear = (c: number): number => c / 12.92;
 const srgbPower = (c: number): number => ((c + 0.055) / 1.055) ** 2.4;
-export const srgbTransfer = (c: number): number => (c <= srgbThreshold ? srgbLinear(c) : srgbPower(c));
-export const srgbSlope = (c: number): number => (2.4 / 1.055) * ((c + 0.055) / 1.055) ** 1.4;
-export const srgbJump = Math.abs(srgbLinear(srgbThreshold) - srgbPower(srgbThreshold)) * 2;
+export const srgbTransfer = (c: number): number =>
+  c <= srgbThreshold ? srgbLinear(c) : srgbPower(c);
+export const srgbSlope = (c: number): number =>
+  (2.4 / 1.055) * ((c + 0.055) / 1.055) ** 1.4;
+export const srgbJump =
+  Math.abs(srgbLinear(srgbThreshold) - srgbPower(srgbThreshold)) * 2;
 
 export const rgbOver = (color: Color, alpha: number, below: Rgb): Rgb => [
   color[0] * alpha + below[0] * (1 - alpha),
@@ -230,11 +322,17 @@ export const rgbOver = (color: Color, alpha: number, below: Rgb): Rgb => [
   color[2] * alpha + below[2] * (1 - alpha),
 ];
 
-export const rgbLuminance = ([r, g, b]: Rgb): number => 0.2126 * srgbTransfer(r) + 0.7152 * srgbTransfer(g) + 0.0722 * srgbTransfer(b);
+export const rgbLuminance = ([r, g, b]: Rgb): number =>
+  0.2126 * srgbTransfer(r) +
+  0.7152 * srgbTransfer(g) +
+  0.0722 * srgbTransfer(b);
 
 export function horizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
   return events.reduce((latest, event) => {
     const param = own(ir.params, event.param);
-    return Math.max(latest, event.at + (param?.kind === "choice" ? param.transition : 0));
+    return Math.max(
+      latest,
+      event.at + (param?.kind === "choice" ? param.transition : 0),
+    );
   }, ir.duration);
 }

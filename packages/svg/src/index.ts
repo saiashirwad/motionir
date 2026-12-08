@@ -1,4 +1,9 @@
-import { createTarget, type EmitResult, type Handling, type Target } from "motionir/target";
+import {
+  createTarget,
+  type EmitResult,
+  type Handling,
+  type Target,
+} from "motionir/target";
 import { renderSvg, type SvgOptions } from "./render.ts";
 
 export type { SvgOptions };
@@ -30,5 +35,9 @@ export const supports: Readonly<Record<string, Handling>> = {
   stroke: "native",
 };
 
-export const target: Target<string, SvgOptions> = createTarget("svg", supports, renderSvg);
+export const target: Target<string, SvgOptions> = createTarget(
+  "svg",
+  supports,
+  renderSvg,
+);
 export const emit = target.emit;

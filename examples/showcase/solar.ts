@@ -25,7 +25,10 @@ export const solar = scene({ size: [400, 320], duration: 8 }, (s) => {
   s.rect("space", {
     size: [400, 320],
     offset: [200, 160],
-    fill: radial([0.5, 0.5], 0.75, [[0, "#0f172a"], [1, "#020617"]]),
+    fill: radial([0.5, 0.5], 0.75, [
+      [0, "#0f172a"],
+      [1, "#020617"],
+    ]),
   });
 
   stars.forEach(([x, y, r, period], i) => {
@@ -33,7 +36,12 @@ export const solar = scene({ size: [400, 320], duration: 8 }, (s) => {
     s.ellipse(`star-${i}`, {
       size: [r, r],
       offset: [x, y],
-      opacity: keyframes(twinkle, [0, 0.25, easing.inOut], [period / 2, 1, easing.inOut], [period, 0.25]),
+      opacity: keyframes(
+        twinkle,
+        [0, 0.25, easing.inOut],
+        [period / 2, 1, easing.inOut],
+        [period, 0.25],
+      ),
       fill: "#f8fafc",
     });
   });
@@ -45,8 +53,14 @@ export const solar = scene({ size: [400, 320], duration: 8 }, (s) => {
       scale: keyframes(tilt, [0.7, [1, 0.7]], [1, [1, 1]]),
     },
     (g) => {
-      g.ellipse("orbit-1", { size: [128, 128], stroke: { color: "#ffffff1f", width: 1 } });
-      g.ellipse("orbit-2", { size: [220, 220], stroke: { color: "#ffffff1f", width: 1 } });
+      g.ellipse("orbit-1", {
+        size: [128, 128],
+        stroke: { color: "#ffffff1f", width: 1 },
+      });
+      g.ellipse("orbit-2", {
+        size: [220, 220],
+        stroke: { color: "#ffffff1f", width: 1 },
+      });
 
       g.ellipse("corona", {
         size: [72, 72],
@@ -63,33 +77,67 @@ export const solar = scene({ size: [400, 320], duration: 8 }, (s) => {
 
       const sun = g.ellipse("sun", {
         size: [44, 44],
-        fill: radial([0.38, 0.38], 0.65, [[0, "#fef9c3"], [0.5, "#f59e0b"], [1, "#c2410c"]]),
+        fill: radial([0.38, 0.38], 0.65, [
+          [0, "#fef9c3"],
+          [0.5, "#f59e0b"],
+          [1, "#c2410c"],
+        ]),
       });
 
-      const inner = g.group("inner-carrier", { rotate: keyframes(innerOrbit, [0, 0], [4, 360]) }, (p) => {
-        const mercury = p.ellipse("planet", {
-          size: [14, 14],
-          offset: [64, 0],
-          fill: radial([0.3, 0.3], 0.7, [[0, "#fda4af"], [1, "#be123c"]]),
-        });
-        return { mercury };
-      });
+      const inner = g.group(
+        "inner-carrier",
+        { rotate: keyframes(innerOrbit, [0, 0], [4, 360]) },
+        (p) => {
+          const mercury = p.ellipse("planet", {
+            size: [14, 14],
+            offset: [64, 0],
+            fill: radial([0.3, 0.3], 0.7, [
+              [0, "#fda4af"],
+              [1, "#be123c"],
+            ]),
+          });
+          return { mercury };
+        },
+      );
 
-      const outer = g.group("outer-carrier", { rotate: keyframes(outerOrbit, [0, 45], [8, 405]) }, (p) => {
-        const earthGroup = p.group("earth-system", { offset: [110, 0] }, (e) => {
-          e.ellipse("moon-track", { size: [40, 40], stroke: { color: "#38bdf833", width: 1 } });
-          const earth = e.ellipse("earth", {
-            size: [20, 20],
-            fill: radial([0.35, 0.35], 0.65, [[0, "#7dd3fc"], [0.6, "#0284c7"], [1, "#1e3a8a"]]),
-          });
-          const moonCarrier = e.group("moon-carrier", { rotate: keyframes(moonOrbit, [0, 0], [2, 360]) }, (m) => {
-            const moon = m.ellipse("moon", { size: [7, 7], offset: [20, 0], fill: "#e2e8f0" });
-            return { moon };
-          });
-          return { earth, moonCarrier };
-        });
-        return { earthGroup };
-      });
+      const outer = g.group(
+        "outer-carrier",
+        { rotate: keyframes(outerOrbit, [0, 45], [8, 405]) },
+        (p) => {
+          const earthGroup = p.group(
+            "earth-system",
+            { offset: [110, 0] },
+            (e) => {
+              e.ellipse("moon-track", {
+                size: [40, 40],
+                stroke: { color: "#38bdf833", width: 1 },
+              });
+              const earth = e.ellipse("earth", {
+                size: [20, 20],
+                fill: radial([0.35, 0.35], 0.65, [
+                  [0, "#7dd3fc"],
+                  [0.6, "#0284c7"],
+                  [1, "#1e3a8a"],
+                ]),
+              });
+              const moonCarrier = e.group(
+                "moon-carrier",
+                { rotate: keyframes(moonOrbit, [0, 0], [2, 360]) },
+                (m) => {
+                  const moon = m.ellipse("moon", {
+                    size: [7, 7],
+                    offset: [20, 0],
+                    fill: "#e2e8f0",
+                  });
+                  return { moon };
+                },
+              );
+              return { earth, moonCarrier };
+            },
+          );
+          return { earthGroup };
+        },
+      );
 
       return { sun, inner, outer };
     },
@@ -100,6 +148,12 @@ export const solar = scene({ size: [400, 320], duration: 8 }, (s) => {
 
 export const solarChecks = [
   check("Sun stays on stage", onStage(solar.refs.system.sun)),
-  check("Outer planet stays on stage", onStage(solar.refs.system.outer.earthGroup.earth)),
-  check("Moon stays on stage", onStage(solar.refs.system.outer.earthGroup.moonCarrier.moon)),
+  check(
+    "Outer planet stays on stage",
+    onStage(solar.refs.system.outer.earthGroup.earth),
+  ),
+  check(
+    "Moon stays on stage",
+    onStage(solar.refs.system.outer.earthGroup.moonCarrier.moon),
+  ),
 ];

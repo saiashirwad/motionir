@@ -13,5 +13,7 @@ for (const [name, demo] of Object.entries(demos)) {
     return performance.now() - begin;
   }).sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)]!;
-  console.log(`${name.padEnd(9)} cold ${cold.toFixed(1).padStart(7)} ms   warm median ${median.toFixed(1).padStart(6)} ms   best ${times[0]!.toFixed(1).padStart(6)} ms`);
+  console.log(
+    `${name.padEnd(9)} cold ${cold.toFixed(1).padStart(7)} ms   warm median ${median.toFixed(1).padStart(6)} ms   best ${times[0]!.toFixed(1).padStart(6)} ms`,
+  );
 }

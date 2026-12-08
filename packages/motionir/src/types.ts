@@ -1,7 +1,27 @@
 import type { Predicate, RuleKind } from "./ast.ts";
-import type { Binding, Color, Ease, LayerKind, Location, Paint, PathSeg, Property, PropertyMap, SceneIR, Trace, Vec } from "./ir.ts";
+import type {
+  Binding,
+  Color,
+  Ease,
+  LayerKind,
+  Location,
+  Paint,
+  PathSeg,
+  Property,
+  PropertyMap,
+  SceneIR,
+  Trace,
+  Vec,
+} from "./ir.ts";
 
-export type Matrix = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
+export type Matrix = readonly [
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+  e: number,
+  f: number,
+];
 
 export interface Box {
   readonly min: Vec;
@@ -38,19 +58,28 @@ export interface PathBuilder {
   line(to: Vec): PathBuilder;
   quad(cp: Vec, to: Vec): PathBuilder;
   cubic(c1: Vec, c2: Vec, to: Vec): PathBuilder;
-  arc(center: Vec, radius: number, startDeg: number, endDeg: number): PathBuilder;
+  arc(
+    center: Vec,
+    radius: number,
+    startDeg: number,
+    endDeg: number,
+  ): PathBuilder;
   close(): PathBuilder;
 }
 
 export type PathInput = ReadonlyArray<PathSeg> | PathBuilder;
 
-export type UnwrapValue<T> = T extends Binding<infer U> ? U : Exclude<T, undefined>;
+export type UnwrapValue<T> =
+  T extends Binding<infer U> ? U : Exclude<T, undefined>;
 
 export interface ChoiceRef<V extends string = string> {
   readonly ref: "choice";
   readonly id: string;
   readonly values: ReadonlyArray<V>;
-  match<const C extends { readonly [K in V]?: Value<unknown> }, const D = never>(
+  match<
+    const C extends { readonly [K in V]?: Value<unknown> },
+    const D = never,
+  >(
     cases: C,
     options?: { readonly default?: Value<D> },
   ): Binding<UnwrapValue<C[keyof C]> | D>;
@@ -100,8 +129,16 @@ export type EllipseProps = ShapeProps;
 
 export type PathProps = ShapeProps &
   (
-    | { readonly segments: PathInput; readonly points?: never; readonly closed?: never }
-    | { readonly points: ReadonlyArray<Vec>; readonly closed?: boolean; readonly segments?: never }
+    | {
+        readonly segments: PathInput;
+        readonly points?: never;
+        readonly closed?: never;
+      }
+    | {
+        readonly points: ReadonlyArray<Vec>;
+        readonly closed?: boolean;
+        readonly segments?: never;
+      }
   );
 
 export interface TextProps extends TransformProps {
@@ -153,9 +190,20 @@ export type GroupMembers = Readonly<Record<string, unknown>>;
 
 export interface Scope {
   readonly layer: LayerRef<"group" | "clip">;
-  group<T = void>(id: string, body: (g: Scope) => T): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
-  group<T = void>(id: string, props: GroupProps, body: (g: Scope) => T): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
-  clip<T = void>(id: string, props: ClipProps, body: (g: Scope) => T): [T] extends [void] ? LayerRef<"clip"> : LayerRef<"clip"> & T;
+  group<T = void>(
+    id: string,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
+  group<T = void>(
+    id: string,
+    props: GroupProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
+  clip<T = void>(
+    id: string,
+    props: ClipProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"clip"> : LayerRef<"clip"> & T;
   rect(id: string, props?: RectProps): LayerRef<"rect">;
   ellipse(id: string, props?: EllipseProps): LayerRef<"ellipse">;
   path(id: string, props: PathProps): LayerRef<"path">;
@@ -164,13 +212,27 @@ export interface Scope {
   hole(id: string, props?: HoleProps): LayerRef<"hole">;
   span(id: string, options: SpanOptions): ClockRef;
   stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
-  loop(id: string, options: { readonly period: number; readonly parent?: Driver }): ClockRef;
+  loop(
+    id: string,
+    options: { readonly period: number; readonly parent?: Driver },
+  ): ClockRef;
   choice<const V extends string>(
     id: string,
     values: ReadonlyArray<V>,
-    options?: { readonly initial?: NoInfer<V>; readonly transition?: number; readonly ease?: Ease },
+    options?: {
+      readonly initial?: NoInfer<V>;
+      readonly transition?: number;
+      readonly ease?: Ease;
+    },
   ): ChoiceRef<V>;
-  range(id: string, options: { readonly min: number; readonly max: number; readonly initial?: number }): RangeRef;
+  range(
+    id: string,
+    options: {
+      readonly min: number;
+      readonly max: number;
+      readonly initial?: number;
+    },
+  ): RangeRef;
 }
 
 export interface Scene<R = unknown> {
@@ -181,9 +243,11 @@ export interface Scene<R = unknown> {
 
 export type SceneLike = Scene | SceneIR;
 
-export const irOf = (scene: SceneLike): SceneIR => ("ir" in scene ? scene.ir : scene);
+export const irOf = (scene: SceneLike): SceneIR =>
+  "ir" in scene ? scene.ir : scene;
 
-export const idOf = (like: { readonly id: string } | string): string => (typeof like === "string" ? like : like.id);
+export const idOf = (like: { readonly id: string } | string): string =>
+  typeof like === "string" ? like : like.id;
 
 export type LayerLike = LayerRef | string;
 export type ClockLike = ClockRef | RangeRef | string;
@@ -288,7 +352,11 @@ export interface Head {
 
 export type Outcome = Head &
   (
-    | { readonly status: "pass"; readonly scope: Coverage; readonly overlap?: number }
+    | {
+        readonly status: "pass";
+        readonly scope: Coverage;
+        readonly overlap?: number;
+      }
     | {
         readonly status: "fail";
         readonly message: string;

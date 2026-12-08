@@ -1,18 +1,61 @@
 import { describe, expect, test } from "bun:test";
-import { keyframes as kf, linear as linearPaint, path, scene, solid, time, type Binding, type Event, type Layer, type SceneIR, type Vec } from "motionir";
-import { and, apart, clock, inside, now, onStage, opacity, prop, says } from "motionir/expr";
+import {
+  keyframes as kf,
+  linear as linearPaint,
+  path,
+  scene,
+  solid,
+  time,
+  type Binding,
+  type Event,
+  type Layer,
+  type SceneIR,
+  type Vec,
+} from "motionir";
+import {
+  and,
+  apart,
+  clock,
+  inside,
+  now,
+  onStage,
+  opacity,
+  prop,
+  says,
+} from "motionir/expr";
 import { at, intervals, track } from "motionir/query";
 
 const lit = <T>(value: T): Binding<T> => ({ kind: "const", value });
 const linearEase = { kind: "linear" } as const;
-const makeKeys = <T>(clockId: string, ...points: ReadonlyArray<readonly [number, T]>): Binding<T> => ({
+const makeKeys = <T>(
+  clockId: string,
+  ...points: ReadonlyArray<readonly [number, T]>
+): Binding<T> => ({
   kind: "keyframes",
   clock: clockId,
   keyframes: points.map(([t, value]) => ({ at: t, value, ease: linearEase })),
 });
 
 const layers: Readonly<Record<string, Layer>> = {
-  root: { kind: "group", children: ["bg", "g", "r", "grp", "hid", "label", "a", "b", "c", "d", "p1", "p2", "fade", "ghost"] },
+  root: {
+    kind: "group",
+    children: [
+      "bg",
+      "g",
+      "r",
+      "grp",
+      "hid",
+      "label",
+      "a",
+      "b",
+      "c",
+      "d",
+      "p1",
+      "p2",
+      "fade",
+      "ghost",
+    ],
+  },
   bg: { kind: "rect" },
   g: { kind: "group", children: ["gr"] },
   gr: { kind: "rect" },
@@ -40,17 +83,37 @@ const ir: SceneIR = {
   layers,
   bindings: {
     bg: { size: lit<Vec>([200, 100]), offset: lit<Vec>([100, 50]) },
-    g: { offset: lit<Vec>([10, 20]), scale: lit<Vec>([2, 2]), opacity: lit(0.5) },
-    gr: { offset: lit<Vec>([5, 0]), size: lit<Vec>([10, 10]), opacity: lit(0.5) },
-    r: { offset: lit<Vec>([50, 50]), rotate: lit(90), size: lit<Vec>([20, 10]) },
+    g: {
+      offset: lit<Vec>([10, 20]),
+      scale: lit<Vec>([2, 2]),
+      opacity: lit(0.5),
+    },
+    gr: {
+      offset: lit<Vec>([5, 0]),
+      size: lit<Vec>([10, 10]),
+      opacity: lit(0.5),
+    },
+    r: {
+      offset: lit<Vec>([50, 50]),
+      rotate: lit(90),
+      size: lit<Vec>([20, 10]),
+    },
     grp: { offset: lit<Vec>([60, 60]) },
     g1: { size: lit<Vec>([10, 10]), offset: lit<Vec>([-20, 0]) },
-    g2: { size: lit<Vec>([10, 10]), offset: lit<Vec>([30, 0]), visible: lit(false) },
+    g2: {
+      size: lit<Vec>([10, 10]),
+      offset: lit<Vec>([30, 0]),
+      visible: lit(false),
+    },
     hid: { visible: lit(false) },
     hc: { size: lit<Vec>([10, 10]) },
     label: {
       offset: lit<Vec>([100, 10]),
-      content: { kind: "match", param: "lang", cases: { en: lit("hi"), fr: lit("bonjour") } },
+      content: {
+        kind: "match",
+        param: "lang",
+        cases: { en: lit("hi"), fr: lit("bonjour") },
+      },
     },
     a: { offset: lit<Vec>([20, 80]), size: lit<Vec>([20, 20]) },
     b: { offset: lit<Vec>([30, 80]), size: lit<Vec>([20, 20]) },
@@ -58,8 +121,20 @@ const ir: SceneIR = {
     d: { offset: lit<Vec>([40, 80]), size: lit<Vec>([20, 20]) },
     p1: { offset: lit<Vec>([150, 50]), size: lit<Vec>([40, 40]) },
     p2: { offset: lit<Vec>([160, 50]), size: lit<Vec>([40, 40]) },
-    fade: { size: lit<Vec>([10, 10]), opacity: makeKeys("time", [0, 0], [1, 1]) },
-    ghost: { size: lit<Vec>([4, 4]), opacity: makeKeys("pos", [0, 0], [10, 1]), visible: { kind: "match", param: "mode", cases: { on: lit(true) }, default: lit(false) } },
+    fade: {
+      size: lit<Vec>([10, 10]),
+      opacity: makeKeys("time", [0, 0], [1, 1]),
+    },
+    ghost: {
+      size: lit<Vec>([4, 4]),
+      opacity: makeKeys("pos", [0, 0], [10, 1]),
+      visible: {
+        kind: "match",
+        param: "mode",
+        cases: { on: lit(true) },
+        default: lit(false),
+      },
+    },
   },
   clocks: {
     s: { kind: "span", parent: "time", start: 1, duration: 2 },
@@ -69,13 +144,29 @@ const ir: SceneIR = {
     rs: { kind: "span", parent: "pos", start: 2, duration: 4 },
   },
   params: {
-    lang: { kind: "choice", values: ["en", "fr"], initial: "en", transition: 0, ease: linearEase },
-    mode: { kind: "choice", values: ["on", "off"], initial: "off", transition: 0, ease: linearEase },
+    lang: {
+      kind: "choice",
+      values: ["en", "fr"],
+      initial: "en",
+      transition: 0,
+      ease: linearEase,
+    },
+    mode: {
+      kind: "choice",
+      values: ["on", "off"],
+      initial: "off",
+      transition: 0,
+      ease: linearEase,
+    },
     pos: { kind: "range", min: 0, max: 10, initial: 0 },
   },
 };
 
-const near = (box: { readonly min: Vec; readonly max: Vec } | undefined, min: Vec, max: Vec) => {
+const near = (
+  box: { readonly min: Vec; readonly max: Vec } | undefined,
+  min: Vec,
+  max: Vec,
+) => {
   expect(box).toBeDefined();
   expect(box!.min[0]).toBeCloseTo(min[0], 9);
   expect(box!.min[1]).toBeCloseTo(min[1], 9);
@@ -159,29 +250,50 @@ describe("text, paths, clips and gradients", () => {
 
   test("CJK characters use wide metrics and custom measureText overrides estimates", () => {
     const cjk = scene({ size: [200, 100] }, (s) => {
-      const jp = s.text("jp", { content: "分析", fontSize: 20, offset: [100, 50] });
+      const jp = s.text("jp", {
+        content: "分析",
+        fontSize: 20,
+        offset: [100, 50],
+      });
       return { jp };
     });
     expect(at(cjk, 0).value(cjk.refs.jp, "size")[0]).toBeCloseTo(40, 9);
-    const custom = scene({ size: [200, 100], measureText: (text) => [text.length * 15, 30] }, (s) => {
-      const t = s.text("t", { content: "hi", fontSize: 10, offset: [100, 50] });
-      return { t };
-    });
+    const custom = scene(
+      { size: [200, 100], measureText: (text) => [text.length * 15, 30] },
+      (s) => {
+        const t = s.text("t", {
+          content: "hi",
+          fontSize: 10,
+          offset: [100, 50],
+        });
+        return { t };
+      },
+    );
     expect(at(custom, 0).value(custom.refs.t, "size")).toEqual([30, 30]);
   });
 
   test("a size binding overrides the estimate", () => {
-    const sized: SceneIR = { ...ir, bindings: { ...ir.bindings, label: { ...ir.bindings.label, size: lit<Vec>([50, 20]) } } };
+    const sized: SceneIR = {
+      ...ir,
+      bindings: {
+        ...ir.bindings,
+        label: { ...ir.bindings.label, size: lit<Vec>([50, 20]) },
+      },
+    };
     expect(at(sized, 0).value("label", "size")).toEqual([50, 20]);
   });
 
   test("clip layer clips child bounds and hit testing", () => {
     const clipped = scene({ size: [200, 100] }, (s) => {
       const back = s.rect("back", { size: [200, 100], offset: [100, 50] });
-      const win = s.clip("win", { shape: "rect", size: [40, 40], offset: [100, 50] }, (g) => {
-        const wide = g.rect("wide", { size: [120, 20], offset: [0, 0] });
-        return { wide };
-      });
+      const win = s.clip(
+        "win",
+        { shape: "rect", size: [40, 40], offset: [100, 50] },
+        (g) => {
+          const wide = g.rect("wide", { size: [120, 20], offset: [0, 0] });
+          return { wide };
+        },
+      );
       return { back, win };
     });
     const f = at(clipped, 0);
@@ -192,7 +304,10 @@ describe("text, paths, clips and gradients", () => {
 
   test("curved path computes tight cubic bezier bounds", () => {
     const curved = scene({ size: [100, 100] }, (s) => {
-      const arc = s.path("arc", { segments: path().arc([0, 0], 10, -90, 90), offset: [50, 50] });
+      const arc = s.path("arc", {
+        segments: path().arc([0, 0], 10, -90, 90),
+        offset: [50, 50],
+      });
       return { arc };
     });
     const b = at(curved, 0).bounds(curved.refs.arc)!;
@@ -206,7 +321,21 @@ describe("text, paths, clips and gradients", () => {
     const grad = scene({ size: [100, 100], duration: 1 }, (s) => {
       const box = s.rect("box", {
         size: [100, 100],
-        fill: kf(time, [0, "#000000"], [1, linearPaint([0, 0], [1, 0], [[0, "#ffffff"], [1, "#000000"]])]),
+        fill: kf(
+          time,
+          [0, "#000000"],
+          [
+            1,
+            linearPaint(
+              [0, 0],
+              [1, 0],
+              [
+                [0, "#ffffff"],
+                [1, "#000000"],
+              ],
+            ),
+          ],
+        ),
       });
       return { box };
     });
@@ -258,7 +387,14 @@ describe("clocks", () => {
     expect(at(ir, 2).clock("s")).toBe(1);
     expect(at(ir, 4).clock("s")).toBe(2);
     expect(at(ir, 2).clock("time")).toBe(2);
-    expect(at(ir, 2).clock({ ref: "clock", id: "s", started: lit(true), active: lit(true) })).toBe(1);
+    expect(
+      at(ir, 2).clock({
+        ref: "clock",
+        id: "s",
+        started: lit(true),
+        active: lit(true),
+      }),
+    ).toBe(1);
   });
 
   test("nested spans and loops through parents", () => {
@@ -275,7 +411,9 @@ describe("clocks", () => {
     expect(at(ir, { params: { pos: 5 } }).clock("rs")).toBe(3);
     expect(at(ir, { params: { pos: 10 } }).clock("rs")).toBe(4);
     expect(at(ir, { params: { pos: 5 } }).clock("pos")).toBe(5);
-    expect(at(ir, { params: { pos: 5, mode: "on" } }).value("ghost", "opacity")).toBeCloseTo(0.5, 12);
+    expect(
+      at(ir, { params: { pos: 5, mode: "on" } }).value("ghost", "opacity"),
+    ).toBeCloseTo(0.5, 12);
   });
 
   test("track over a span", () => {
@@ -290,7 +428,14 @@ describe("clocks", () => {
   });
 
   test("track over a loop and nested clocks", () => {
-    expect(track(ir, "l", { until: 3 }).segments.map((p) => [p.from, p.to, p.start, p.end])).toEqual([
+    expect(
+      track(ir, "l", { until: 3 }).segments.map((p) => [
+        p.from,
+        p.to,
+        p.start,
+        p.end,
+      ]),
+    ).toEqual([
       [0, 1.5, 0, 1.5],
       [1.5, 3, 0, 1.5],
     ]);
@@ -305,8 +450,17 @@ describe("clocks", () => {
   });
 
   test("track for range-driven clocks splits at set events", () => {
-    const events: ReadonlyArray<Event> = [{ kind: "set", at: 2, param: "pos", value: 6 }];
-    expect(track(ir, "rs", { until: 4, events }).segments.map((p) => [p.from, p.to, p.start, p.end])).toEqual([
+    const events: ReadonlyArray<Event> = [
+      { kind: "set", at: 2, param: "pos", value: 6 },
+    ];
+    expect(
+      track(ir, "rs", { until: 4, events }).segments.map((p) => [
+        p.from,
+        p.to,
+        p.start,
+        p.end,
+      ]),
+    ).toEqual([
       [0, 2, 0, 0],
       [2, 4, 4, 4],
     ]);
@@ -326,7 +480,10 @@ describe("intervals", () => {
   });
 
   test("a window that opens and closes", () => {
-    const found = intervals(ir, and(clock("s").gt(0.5), clock("s").lt(1.5))).during;
+    const found = intervals(
+      ir,
+      and(clock("s").gt(0.5), clock("s").lt(1.5)),
+    ).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 1.5)).toBeLessThan(1e-3);
     expect(Math.abs(found[0]!.to - 2.5)).toBeLessThan(1e-3);
@@ -338,21 +495,33 @@ describe("intervals", () => {
     expect(found[0]!.from).toBe(0);
     expect(Math.abs(found[0]!.to - 2)).toBeLessThan(1e-3);
     expect(intervals(ir, now.lt(-1)).during).toEqual([]);
-    expect(intervals(ir, onStage("bg"), { until: 3 }).during).toEqual([{ from: 0, to: 3 }]);
+    expect(intervals(ir, onStage("bg"), { until: 3 }).during).toEqual([
+      { from: 0, to: 3 },
+    ]);
   });
 
   test("events and params shape the sweep", () => {
-    const events: ReadonlyArray<Event> = [{ kind: "choose", at: 1.25, param: "lang", value: "fr" }];
+    const events: ReadonlyArray<Event> = [
+      { kind: "choose", at: 1.25, param: "lang", value: "fr" },
+    ];
     const found = intervals(ir, says("label", "bonjour"), { events }).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 1.25)).toBeLessThan(1e-3);
-    const seeded = intervals(ir, says("label", "bonjour"), { params: { lang: "fr" }, until: 1 }).during;
+    const seeded = intervals(ir, says("label", "bonjour"), {
+      params: { lang: "fr" },
+      until: 1,
+    }).during;
     expect(seeded).toEqual([{ from: 0, to: 1 }]);
   });
 
   test("range-driven keyframes sweep with set events", () => {
-    const events: ReadonlyArray<Event> = [{ kind: "set", at: 2, param: "pos", value: 8 }];
-    const found = intervals(ir, prop("ghost", "opacity").gt(0.5), { events, params: { mode: "on" } }).during;
+    const events: ReadonlyArray<Event> = [
+      { kind: "set", at: 2, param: "pos", value: 8 },
+    ];
+    const found = intervals(ir, prop("ghost", "opacity").gt(0.5), {
+      events,
+      params: { mode: "on" },
+    }).during;
     expect(found).toHaveLength(1);
     expect(Math.abs(found[0]!.from - 2)).toBeLessThan(1e-3);
   });

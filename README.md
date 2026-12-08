@@ -25,21 +25,37 @@ import { check, prove } from "motionir/prove";
 const card = scene({ size: [400, 200], duration: 2 }, (s) => {
   const mode = s.choice("mode", ["compact", "wide"], { transition: 0.3 });
   const panel = s.clip("panel", { size: [200, 100], radius: 12 }, (g) => {
-    g.rect("bg", { size: [200, 100], fill: linear([0, 0], [1, 1], [[0, "#1e1b4b"], [1, "#312e81"]]) });
+    g.rect("bg", {
+      size: [200, 100],
+      fill: linear(
+        [0, 0],
+        [1, 1],
+        [
+          [0, "#1e1b4b"],
+          [1, "#312e81"],
+        ],
+      ),
+    });
     g.text("title", { content: "Hello", fontSize: 24, fill: "#fff" });
   });
   const tag = s.rect("tag", {
     size: mode.match({ compact: [40, 20], wide: [120, 20] }),
     offset: keyframes(time, [0, [60, 160]], [2, [340, 160]]),
   });
-  const arc = s.path("arc", { segments: path().arc([0, 0], 14, -90, 180), stroke: { color: "#fff", width: 2 } });
+  const arc = s.path("arc", {
+    segments: path().arc([0, 0], 14, -90, 180),
+    stroke: { color: "#fff", width: 2 },
+  });
   return { panel, tag, arc, mode };
 });
 
 const checks = [
   check("tag stays on stage", onStage(card.refs.tag)),
   check("tag clears the panel", apart(card.refs.tag, card.refs.panel)),
-  check("tag keeps 8px from the panel", gap(card.refs.tag, card.refs.panel).ge(8)),
+  check(
+    "tag keeps 8px from the panel",
+    gap(card.refs.tag, card.refs.panel).ge(8),
+  ),
 ];
 ```
 
@@ -59,7 +75,11 @@ intervals(card, overlaps("tag", "panel")).during;
 const report = prove(card, checks);
 
 const svg = emitSvg(card, { params: { mode: "wide" }, strict: true });
-const lottie = emitLottie(card, { params: { mode: "wide" }, fps: 60, strict: true });
+const lottie = emitLottie(card, {
+  params: { mode: "wide" },
+  fps: 60,
+  strict: true,
+});
 ```
 
 Each target implements the `motionir/target` contract: every lowered feature is either drawn natively (`native`), baked to samples (`baked`), approximated (`approximated`), or dropped (`dropped`), and reported in `result.report`. Pass `{ strict: true }` to throw `TargetError` when any feature would be dropped.

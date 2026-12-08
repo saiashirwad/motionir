@@ -7,7 +7,8 @@ import { demos } from "./demos.ts";
 
 const name = Bun.argv[2] ?? "launch";
 const demo = demos[name];
-if (demo === undefined) throw new Error(`unknown demo ${name}; try ${Object.keys(demos).join(", ")}`);
+if (demo === undefined)
+  throw new Error(`unknown demo ${name}; try ${Object.keys(demos).join(", ")}`);
 
 const round = (n: number) => n.toFixed(3);
 
@@ -38,7 +39,10 @@ const elapsed = performance.now() - started;
 
 for (const outcome of report.outcomes) {
   if (outcome.status === "pass") {
-    const scope = outcome.scope === "all" ? "all scenarios" : `bounded${outcome.overlap === undefined ? "" : `, overlap ${outcome.overlap}`}`;
+    const scope =
+      outcome.scope === "all"
+        ? "all scenarios"
+        : `bounded${outcome.overlap === undefined ? "" : `, overlap ${outcome.overlap}`}`;
     console.log(`✓ ${outcome.label} (${scope})`);
     continue;
   }
@@ -51,9 +55,15 @@ for (const outcome of report.outcomes) {
   console.log(`  ${outcome.severity}: ${outcome.message}`);
   console.log(compact(outcome));
 }
-const unknown = report.outcomes.filter((outcome) => outcome.status === "unknown").length;
-const bounded = report.outcomes.filter((outcome) => outcome.status === "pass" && outcome.scope === "bounded").length;
-console.log(`checked ${report.outcomes.length} checks in ${Math.round(elapsed)}ms, ok=${report.ok}, proved=${report.proved}, unknown=${unknown}, bounded=${bounded}`);
+const unknown = report.outcomes.filter(
+  (outcome) => outcome.status === "unknown",
+).length;
+const bounded = report.outcomes.filter(
+  (outcome) => outcome.status === "pass" && outcome.scope === "bounded",
+).length;
+console.log(
+  `checked ${report.outcomes.length} checks in ${Math.round(elapsed)}ms, ok=${report.ok}, proved=${report.proved}, unknown=${unknown}, bounded=${bounded}`,
+);
 
 for (const [label, value] of demo.facts()) console.log(`${label}: ${value}`);
 

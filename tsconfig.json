@@ -13,14 +13,8 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": [
-      "bun"
-    ],
-    "lib": [
-      "ESNext",
-      "DOM",
-      "DOM.Iterable"
-    ]
+    "types": ["bun"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
   "include": [
     "packages/*/src",

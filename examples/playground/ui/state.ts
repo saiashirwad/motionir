@@ -29,7 +29,9 @@ export const Model = Schema.Struct({
   query: Schema.String,
   target: Schema.NullOr(ValueTarget),
   focus: Schema.NullOr(Control),
-  main: Schema.NullOr(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
+  main: Schema.NullOr(
+    Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
+  ),
   panelHeight: Schema.NullOr(Schema.Finite),
   resizing: Schema.Boolean,
   restarts: Schema.Finite,
@@ -94,7 +96,11 @@ export const contextOf = (loaded: Loaded): Context => {
     ticks,
     sources,
     inputs: Object.entries(scene.ir.params),
-    counts: { proofs: proofs.length, clocks: rowCount(scene, "clocks"), properties: rowCount(scene, "properties") },
+    counts: {
+      proofs: proofs.length,
+      clocks: rowCount(scene, "clocks"),
+      properties: rowCount(scene, "properties"),
+    },
     stage: stage(scene),
     overlay: overlay(scene, proofs),
     observeSize,

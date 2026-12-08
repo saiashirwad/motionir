@@ -1,4 +1,16 @@
-export { conic, cubic, easing, hex, keyframes, linear, path, radial, scene, solid, time } from "./build.ts";
+export {
+  conic,
+  cubic,
+  easing,
+  hex,
+  keyframes,
+  linear,
+  path,
+  radial,
+  scene,
+  solid,
+  time,
+} from "./build.ts";
 export { capabilities } from "./capabilities.ts";
 export { SceneError } from "./types.ts";
 export type {

@@ -151,7 +151,12 @@ export interface LottieTextDocument {
 }
 
 export interface LottieTextData {
-  readonly d: { readonly k: ReadonlyArray<{ readonly t: number; readonly s: LottieTextDocument }> };
+  readonly d: {
+    readonly k: ReadonlyArray<{
+      readonly t: number;
+      readonly s: LottieTextDocument;
+    }>;
+  };
   readonly p: Readonly<Record<string, never>>;
   readonly m: { readonly g: 1; readonly a: LottieVec2 };
   readonly a: ReadonlyArray<never>;

@@ -11,10 +11,15 @@ mkdirSync(svgDir, { recursive: true });
 mkdirSync(lottieDir, { recursive: true });
 
 const filter = new Set(Bun.argv.slice(2));
-const selected = filter.size === 0 ? showcase : showcase.filter((entry) => filter.has(entry.id));
+const selected =
+  filter.size === 0
+    ? showcase
+    : showcase.filter((entry) => filter.has(entry.id));
 
 if (selected.length === 0) {
-  throw new Error(`unknown showcase id; try ${showcase.map((e) => e.id).join(", ")}`);
+  throw new Error(
+    `unknown showcase id; try ${showcase.map((e) => e.id).join(", ")}`,
+  );
 }
 
 const rows: Array<{
@@ -33,8 +38,17 @@ for (const entry of selected) {
     ...(entry.events === undefined ? {} : { events: entry.events }),
   };
 
-  const svg = emitSvg(entry.scene, { ...shared, title: entry.title, idPrefix: entry.id, repeatCount: "indefinite" });
-  const lottie = emitLottie(entry.scene, { ...shared, name: entry.title, fps: 60 });
+  const svg = emitSvg(entry.scene, {
+    ...shared,
+    title: entry.title,
+    idPrefix: entry.id,
+    repeatCount: "indefinite",
+  });
+  const lottie = emitLottie(entry.scene, {
+    ...shared,
+    name: entry.title,
+    fps: 60,
+  });
   const lottieJson = JSON.stringify(lottie.output);
 
   const svgPath = join(svgDir, `${entry.id}.svg`);

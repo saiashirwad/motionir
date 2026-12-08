@@ -1,8 +1,11 @@
 import { Context, Effect, Layer, Queue, Stream } from "effect";
 
-export class Frames extends Context.Service<Frames, {
-  readonly stamps: Stream.Stream<number>;
-}>()("motionir/Frames") {}
+export class Frames extends Context.Service<
+  Frames,
+  {
+    readonly stamps: Stream.Stream<number>;
+  }
+>()("motionir/Frames") {}
 
 const animationFrames = Stream.suspend(() =>
   Stream.callback<number>(
@@ -20,6 +23,9 @@ const animationFrames = Stream.suspend(() =>
         (cancel) => Effect.sync(cancel),
       ),
     { bufferSize: 1, strategy: "sliding" },
-  ));
+  ),
+);
 
-export const browser: Layer.Layer<Frames> = Layer.succeed(Frames, { stamps: animationFrames });
+export const browser: Layer.Layer<Frames> = Layer.succeed(Frames, {
+  stamps: animationFrames,
+});

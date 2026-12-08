@@ -18,7 +18,11 @@ export type TimelineArgs = typeof TimelineArgs.Type;
 
 export const TimelinePick = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("scrub"), time: Schema.Finite }),
-  Schema.Struct({ kind: Schema.Literal("property"), node: Schema.String, property: Property }),
+  Schema.Struct({
+    kind: Schema.Literal("property"),
+    node: Schema.String,
+    property: Property,
+  }),
   Schema.Struct({ kind: Schema.Literal("clock"), clock: Schema.String }),
 ]);
 export type TimelinePick = typeof TimelinePick.Type;
@@ -28,7 +32,8 @@ const elementsOf = (panel: HTMLElement) => {
   const rows = panel.querySelector<HTMLCanvasElement>("canvas.rows");
   const scroller = panel.querySelector<HTMLElement>(".scroller");
   const spacer = panel.querySelector<HTMLElement>(".spacer");
-  if (ruler === null || rows === null || scroller === null || spacer === null) throw new Error("missing timeline elements");
+  if (ruler === null || rows === null || scroller === null || spacer === null)
+    throw new Error("missing timeline elements");
   return { ruler, rows, scroller, spacer };
 };
 
@@ -40,9 +45,21 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
       Stream.callback<TimelinePick>((queue) =>
         Effect.gen(function* () {
           const { ruler, rows, scroller, spacer } = elementsOf(panel);
-          const instance = createTimeline(ruler, rows, scene, mode, palette(), scroller.clientWidth, scroller.clientHeight);
+          const instance = createTimeline(
+            ruler,
+            rows,
+            scene,
+            mode,
+            palette(),
+            scroller.clientWidth,
+            scroller.clientHeight,
+          );
           spacer.style.height = `${instance.height}px`;
-          let latest = { time: args.time, params: args.params, events: args.events };
+          let latest = {
+            time: args.time,
+            params: args.params,
+            events: args.events,
+          };
           let width = scroller.clientWidth;
           let height = scroller.clientHeight;
           let restarts = args.restarts;
@@ -63,7 +80,8 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
             if (!dragging && event.type !== "pointerdown") return;
             if (event.buttons !== 1 && event.type !== "pointerdown") return;
             const at = instance.timeAt(event.offsetX);
-            if (at !== undefined) Queue.offerUnsafe(queue, { kind: "scrub", time: at });
+            if (at !== undefined)
+              Queue.offerUnsafe(queue, { kind: "scrub", time: at });
           };
           const press = (event: PointerEvent) => {
             if (event.currentTarget === rows) {
@@ -71,14 +89,22 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
               if (row !== undefined) {
                 Queue.offerUnsafe(
                   queue,
-                  row.kind === "property" ? { kind: "property", node: row.node, property: row.property } : { kind: "clock", clock: row.clock },
+                  row.kind === "property"
+                    ? {
+                        kind: "property",
+                        node: row.node,
+                        property: row.property,
+                      }
+                    : { kind: "clock", clock: row.clock },
                 );
                 return;
               }
             }
             dragging = true;
             instance.pin(true);
-            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+            (event.currentTarget as HTMLElement).setPointerCapture(
+              event.pointerId,
+            );
             scrub(event);
           };
           const release = () => {
@@ -87,7 +113,10 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
             instance.draw(latest);
           };
           const hover = (event: PointerEvent) => {
-            rows.style.cursor = instance.rowAt(event.offsetX, event.offsetY) === undefined ? "col-resize" : "pointer";
+            rows.style.cursor =
+              instance.rowAt(event.offsetX, event.offsetY) === undefined
+                ? "col-resize"
+                : "pointer";
           };
           const leave = () => {
             rows.style.cursor = "col-resize";
@@ -123,7 +152,11 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
           );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
-              latest = { time: next.time, params: next.params, events: next.events };
+              latest = {
+                time: next.time,
+                params: next.params,
+                events: next.events,
+              };
               if (next.restarts !== restarts) {
                 restarts = next.restarts;
                 instance.reset();
@@ -133,7 +166,11 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
                 revealed = next.reveal;
                 if (revealed !== 0) {
                   repaint();
-                  if (top !== undefined) scroller.scrollTo({ top: Math.max(0, top - 48), behavior: "smooth" });
+                  if (top !== undefined)
+                    scroller.scrollTo({
+                      top: Math.max(0, top - 48),
+                      behavior: "smooth",
+                    });
                   return;
                 }
               }

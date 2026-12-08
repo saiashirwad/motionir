@@ -15,7 +15,15 @@ import {
   type FeatureNote,
   type TargetContext,
 } from "motionir/target";
-import { alphaOf, conicEndpoints, lowerContinuous, lowerDiscrete, pathDataOf, rgbOf, type SmilTrack } from "./lower.ts";
+import {
+  alphaOf,
+  conicEndpoints,
+  lowerContinuous,
+  lowerDiscrete,
+  pathDataOf,
+  rgbOf,
+  type SmilTrack,
+} from "./lower.ts";
 
 export interface SvgOptions extends EmitOptions {
   readonly idPrefix?: string;
@@ -45,11 +53,16 @@ const escapeXml = (value: string): string =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
-const attr = (name: string, value: string): string => `${name}="${escapeXml(value)}"`;
-const indent = (text: string, depth: number, pretty: boolean): string => (pretty ? `${"  ".repeat(depth)}${text}` : text);
-const joinLines = (lines: ReadonlyArray<string>, pretty: boolean): string => lines.filter((line) => line.length > 0).join(pretty ? "\n" : "");
-const isZeroVec = (v: Vec): boolean => Math.abs(v[0]) < 1e-9 && Math.abs(v[1]) < 1e-9;
-const isUnitVec = (v: Vec): boolean => Math.abs(v[0] - 1) < 1e-9 && Math.abs(v[1] - 1) < 1e-9;
+const attr = (name: string, value: string): string =>
+  `${name}="${escapeXml(value)}"`;
+const indent = (text: string, depth: number, pretty: boolean): string =>
+  pretty ? `${"  ".repeat(depth)}${text}` : text;
+const joinLines = (lines: ReadonlyArray<string>, pretty: boolean): string =>
+  lines.filter((line) => line.length > 0).join(pretty ? "\n" : "");
+const isZeroVec = (v: Vec): boolean =>
+  Math.abs(v[0]) < 1e-9 && Math.abs(v[1]) < 1e-9;
+const isUnitVec = (v: Vec): boolean =>
+  Math.abs(v[0] - 1) < 1e-9 && Math.abs(v[1] - 1) < 1e-9;
 const sameVec = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
 
 function renderAnimate(
@@ -61,15 +74,31 @@ function renderAnimate(
 ): string {
   if (!smil.animated || ctx.duration <= 0) return "";
   const parts: string[] = [attr("attributeName", attributeName)];
-  if (kind === "animateTransform" && transformType !== undefined) parts.push(attr("type", transformType));
-  parts.push(attr("dur", `${formatNumber(ctx.duration, ctx.precision)}s`), attr("fill", "freeze"));
-  if (ctx.repeatCount !== 1) parts.push(attr("repeatCount", String(ctx.repeatCount)));
-  parts.push(attr("calcMode", smil.mode), attr("keyTimes", smil.times.join(";")), attr("values", smil.values.join(";")));
-  if (smil.mode === "spline") parts.push(attr("keySplines", smil.splines.join(";")));
+  if (kind === "animateTransform" && transformType !== undefined)
+    parts.push(attr("type", transformType));
+  parts.push(
+    attr("dur", `${formatNumber(ctx.duration, ctx.precision)}s`),
+    attr("fill", "freeze"),
+  );
+  if (ctx.repeatCount !== 1)
+    parts.push(attr("repeatCount", String(ctx.repeatCount)));
+  parts.push(
+    attr("calcMode", smil.mode),
+    attr("keyTimes", smil.times.join(";")),
+    attr("values", smil.values.join(";")),
+  );
+  if (smil.mode === "spline")
+    parts.push(attr("keySplines", smil.splines.join(";")));
   return `<${kind} ${parts.join(" ")}/>`;
 }
 
-function element(tag: string, attrs: ReadonlyArray<string>, children: ReadonlyArray<string>, depth: number, pretty: boolean): string {
+function element(
+  tag: string,
+  attrs: ReadonlyArray<string>,
+  children: ReadonlyArray<string>,
+  depth: number,
+  pretty: boolean,
+): string {
   const open = attrs.length > 0 ? `<${tag} ${attrs.join(" ")}` : `<${tag}`;
   const inner = children.filter((child) => child.length > 0);
   if (inner.length === 0) return indent(`${open}/>`, depth, pretty);
@@ -77,11 +106,18 @@ function element(tag: string, attrs: ReadonlyArray<string>, children: ReadonlyAr
   return `${indent(`${open}>`, depth, true)}\n${inner.join("\n")}\n${indent(`</${tag}>`, depth, true)}`;
 }
 
-function textElement(attrs: ReadonlyArray<string>, text: string, children: ReadonlyArray<string>, depth: number, pretty: boolean): string {
+function textElement(
+  attrs: ReadonlyArray<string>,
+  text: string,
+  children: ReadonlyArray<string>,
+  depth: number,
+  pretty: boolean,
+): string {
   const open = attrs.length > 0 ? `<text ${attrs.join(" ")}>` : "<text>";
   const escaped = escapeXml(text);
   const inner = children.filter((child) => child.length > 0);
-  if (inner.length === 0) return indent(`${open}${escaped}</text>`, depth, pretty);
+  if (inner.length === 0)
+    return indent(`${open}${escaped}</text>`, depth, pretty);
   if (!pretty) return `${open}${escaped}${inner.join("")}</text>`;
   return `${indent(`${open}${escaped}`, depth, true)}\n${inner.join("\n")}\n${indent("</text>", depth, true)}`;
 }
@@ -95,10 +131,25 @@ function bindColor(
   ctx: RenderContext,
   trackNote: boolean,
 ): AttrBundle {
-  const rgb = lowerContinuous(colorCurve, layerId, property, rgbOf, ctx, trackNote);
-  const alpha = lowerContinuous(colorCurve, layerId, property, (c) => formatNumber(alphaOf(c), ctx.precision), ctx, false);
+  const rgb = lowerContinuous(
+    colorCurve,
+    layerId,
+    property,
+    rgbOf,
+    ctx,
+    trackNote,
+  );
+  const alpha = lowerContinuous(
+    colorCurve,
+    layerId,
+    property,
+    (c) => formatNumber(alphaOf(c), ctx.precision),
+    ctx,
+    false,
+  );
   const attrs = [attr(colorAttr, rgb.initial)];
-  if (alpha.animated || alpha.initial !== "1") attrs.push(attr(opacityAttr, alpha.initial));
+  if (alpha.animated || alpha.initial !== "1")
+    attrs.push(attr(opacityAttr, alpha.initial));
   const anims: string[] = [];
   if (rgb.animated) anims.push(renderAnimate(colorAttr, rgb, ctx));
   if (alpha.animated) anims.push(renderAnimate(opacityAttr, alpha, ctx));
@@ -116,21 +167,46 @@ function lowerNumbers(
   const anims: string[] = [];
   const fmtNum = (v: number) => formatNumber(v, ctx.precision);
   entries.forEach(([name, curve], index) => {
-    const lowered = lowerContinuous(curve, layerId, property, fmtNum, ctx, trackFirst && index === 0);
+    const lowered = lowerContinuous(
+      curve,
+      layerId,
+      property,
+      fmtNum,
+      ctx,
+      trackFirst && index === 0,
+    );
     attrs.push(attr(name, lowered.initial));
     if (lowered.animated) anims.push(renderAnimate(name, lowered, ctx));
   });
   return { attrs, anims };
 }
 
-function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: RenderContext): AttrBundle {
+function lowerFill(
+  layerId: string,
+  layer: Layer,
+  sizeCurve: Curve<Vec>,
+  ctx: RenderContext,
+): AttrBundle {
   const fillCurve = track(ctx.ir, layerId, "fill", ctx.queryOptions);
-  if (paintIsTransparent(fillCurve, ctx.duration)) return { attrs: [attr("fill", "none")], anims: [] };
+  if (paintIsTransparent(fillCurve, ctx.duration))
+    return { attrs: [attr("fill", "none")], anims: [] };
 
-  const nonSolid = [...paintKindsOf(fillCurve, ctx.duration)].filter((kind) => kind !== "solid");
+  const nonSolid = [...paintKindsOf(fillCurve, ctx.duration)].filter(
+    (kind) => kind !== "solid",
+  );
   if (nonSolid.length === 0) {
-    const colorCurve = mapCurve(fillCurve, (p): Color => (p.kind === "solid" ? p.color : [0, 0, 0, 0]));
-    return bindColor(colorCurve, layerId, "fill", "fill", "fill-opacity", ctx, true);
+    const colorCurve = mapCurve(fillCurve, (p): Color =>
+      p.kind === "solid" ? p.color : [0, 0, 0, 0],
+    );
+    return bindColor(
+      colorCurve,
+      layerId,
+      "fill",
+      "fill",
+      "fill-opacity",
+      ctx,
+      true,
+    );
   }
 
   const hasConic = nonSolid.includes("conic");
@@ -143,7 +219,8 @@ function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: Re
       handling: "approximated",
       layer: layerId,
       property: "fill",
-      detail: "SVG has no native conic gradient; approximated with an angled linearGradient",
+      detail:
+        "SVG has no native conic gradient; approximated with an angled linearGradient",
     });
   }
   if (nonSolid.length > 1) {
@@ -159,8 +236,18 @@ function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: Re
   const gradId = `${ctx.idPrefix}-grad-${ctx.nextId++}`;
   const offsets = unifiedOffsets(fillCurve, ctx.duration);
   const stopLines = offsets.map((offset) => {
-    const stopColorCurve = mapCurve(fillCurve, (p) => samplePaintColor(p, offset));
-    const bound = bindColor(stopColorCurve, layerId, "fill", "stop-color", "stop-opacity", ctx, false);
+    const stopColorCurve = mapCurve(fillCurve, (p) =>
+      samplePaintColor(p, offset),
+    );
+    const bound = bindColor(
+      stopColorCurve,
+      layerId,
+      "fill",
+      "stop-color",
+      "stop-opacity",
+      ctx,
+      false,
+    );
     return element(
       "stop",
       [attr("offset", formatNumber(offset, ctx.precision)), ...bound.attrs],
@@ -178,11 +265,18 @@ function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: Re
         ? [firstLinear.from, firstLinear.to]
         : firstConic?.kind === "conic"
           ? conicEndpoints(firstConic.angle)
-          : [[0, 0], [1, 0]];
+          : [
+              [0, 0],
+              [1, 0],
+            ];
     const endpointsOf = (paint: Paint): readonly [Vec, Vec] => {
       if (paint.kind === "linear") return [paint.from, paint.to];
       if (paint.kind === "conic") return conicEndpoints(paint.angle);
-      if (paint.kind === "radial") return [paint.center, [paint.center[0] + paint.radius, paint.center[1]]];
+      if (paint.kind === "radial")
+        return [
+          paint.center,
+          [paint.center[0] + paint.radius, paint.center[1]],
+        ];
       return fallback;
     };
     const geom = lowerNumbers(
@@ -199,7 +293,11 @@ function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: Re
     ctx.defs.push(
       element(
         "linearGradient",
-        [attr("id", gradId), attr("gradientUnits", "objectBoundingBox"), ...geom.attrs],
+        [
+          attr("id", gradId),
+          attr("gradientUnits", "objectBoundingBox"),
+          ...geom.attrs,
+        ],
         [...geom.anims.map((a) => indent(a, 2, ctx.pretty)), ...stopLines],
         1,
         ctx.pretty,
@@ -209,13 +307,20 @@ function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: Re
   }
 
   const radialTemplate = firstPaintOf(fillCurve, "radial");
-  const fallbackCenter: Vec = radialTemplate?.kind === "radial" ? radialTemplate.center : [0.5, 0.5];
-  const fallbackRadius = radialTemplate?.kind === "radial" ? radialTemplate.radius : 0.5;
+  const fallbackCenter: Vec =
+    radialTemplate?.kind === "radial" ? radialTemplate.center : [0.5, 0.5];
+  const fallbackRadius =
+    radialTemplate?.kind === "radial" ? radialTemplate.radius : 0.5;
   const radialOf = (paint: Paint): readonly [Vec, number] =>
-    paint.kind === "radial" ? [paint.center, paint.radius] : [fallbackCenter, fallbackRadius];
+    paint.kind === "radial"
+      ? [paint.center, paint.radius]
+      : [fallbackCenter, fallbackRadius];
 
   const box = layer.kind === "path" ? pathBounds(layer.segments) : undefined;
-  const useUserSpace = layer.kind === "path" ? box !== undefined : isStaticCurve(sizeCurve, sameVec);
+  const useUserSpace =
+    layer.kind === "path"
+      ? box !== undefined
+      : isStaticCurve(sizeCurve, sameVec);
 
   let minX = 0;
   let minY = 0;
@@ -235,7 +340,8 @@ function lowerFill(layerId: string, layer: Layer, sizeCurve: Curve<Vec>, ctx: Re
       handling: "approximated",
       layer: layerId,
       property: "fill",
-      detail: "radial gradient on animated-size layer uses objectBoundingBox coordinates",
+      detail:
+        "radial gradient on animated-size layer uses objectBoundingBox coordinates",
     });
   }
 
@@ -271,35 +377,80 @@ function lowerStroke(layerId: string, ctx: RenderContext): AttrBundle {
     ctx,
     true,
   );
-  if (!widthTrack.animated && widthTrack.initial === "0") return { attrs: [], anims: [] };
-  const color = bindColor(track(ctx.ir, layerId, "strokeColor", ctx.queryOptions), layerId, "strokeColor", "stroke", "stroke-opacity", ctx, true);
-  const attrs = [color.attrs[0]!, attr("stroke-width", widthTrack.initial), ...color.attrs.slice(1)];
-  const anims = widthTrack.animated ? [...color.anims, renderAnimate("stroke-width", widthTrack, ctx)] : color.anims;
+  if (!widthTrack.animated && widthTrack.initial === "0")
+    return { attrs: [], anims: [] };
+  const color = bindColor(
+    track(ctx.ir, layerId, "strokeColor", ctx.queryOptions),
+    layerId,
+    "strokeColor",
+    "stroke",
+    "stroke-opacity",
+    ctx,
+    true,
+  );
+  const attrs = [
+    color.attrs[0]!,
+    attr("stroke-width", widthTrack.initial),
+    ...color.attrs.slice(1),
+  ];
+  const anims = widthTrack.animated
+    ? [...color.anims, renderAnimate("stroke-width", widthTrack, ctx)]
+    : color.anims;
   return { attrs, anims };
 }
 
 function wrapTransforms(
   layerId: string,
-  innerRender: (depth: number, extraAttrs: ReadonlyArray<string>, extraAnims: ReadonlyArray<string>) => string,
+  innerRender: (
+    depth: number,
+    extraAttrs: ReadonlyArray<string>,
+    extraAnims: ReadonlyArray<string>,
+  ) => string,
   depth: number,
   ctx: RenderContext,
 ): string {
   const offsetCurve = track(ctx.ir, layerId, "offset", ctx.queryOptions);
   const rotateCurve = track(ctx.ir, layerId, "rotate", ctx.queryOptions);
   const scaleCurve = track(ctx.ir, layerId, "scale", ctx.queryOptions);
-  const opacityTrack = lowerContinuous(track(ctx.ir, layerId, "opacity", ctx.queryOptions), layerId, "opacity", (v) => formatNumber(v, ctx.precision), ctx, true);
-  const visibleTrack = lowerDiscrete(track(ctx.ir, layerId, "visible", ctx.queryOptions), (v) => (v ? "inline" : "none"), ctx);
+  const opacityTrack = lowerContinuous(
+    track(ctx.ir, layerId, "opacity", ctx.queryOptions),
+    layerId,
+    "opacity",
+    (v) => formatNumber(v, ctx.precision),
+    ctx,
+    true,
+  );
+  const visibleTrack = lowerDiscrete(
+    track(ctx.ir, layerId, "visible", ctx.queryOptions),
+    (v) => (v ? "inline" : "none"),
+    ctx,
+  );
 
-  const fmtPair = ([x, y]: Vec) => `${formatNumber(x, ctx.precision)} ${formatNumber(y, ctx.precision)}`;
+  const fmtPair = ([x, y]: Vec) =>
+    `${formatNumber(x, ctx.precision)} ${formatNumber(y, ctx.precision)}`;
   const channels = [
     {
       type: "translate",
-      track: lowerContinuous(offsetCurve, layerId, "offset", fmtPair, ctx, true),
+      track: lowerContinuous(
+        offsetCurve,
+        layerId,
+        "offset",
+        fmtPair,
+        ctx,
+        true,
+      ),
       nonIdentity: !isZeroVec(offsetCurve.at(0)),
     },
     {
       type: "rotate",
-      track: lowerContinuous(rotateCurve, layerId, "rotate", (deg) => formatNumber(deg, ctx.precision), ctx, true),
+      track: lowerContinuous(
+        rotateCurve,
+        layerId,
+        "rotate",
+        (deg) => formatNumber(deg, ctx.precision),
+        ctx,
+        true,
+      ),
       nonIdentity: Math.abs(rotateCurve.at(0)) >= 1e-9,
     },
     {
@@ -316,39 +467,83 @@ function wrapTransforms(
   const commonAnims: string[] = [];
   if (opacityTrack.animated || opacityTrack.initial !== "1") {
     commonAttrs.push(attr("opacity", opacityTrack.initial));
-    if (opacityTrack.animated) commonAnims.push(renderAnimate("opacity", opacityTrack, ctx));
+    if (opacityTrack.animated)
+      commonAnims.push(renderAnimate("opacity", opacityTrack, ctx));
   }
   if (visibleTrack.animated || visibleTrack.initial !== "inline") {
     commonAttrs.push(attr("display", visibleTrack.initial));
-    if (visibleTrack.animated) commonAnims.push(renderAnimate("display", visibleTrack, ctx));
+    if (visibleTrack.animated)
+      commonAnims.push(renderAnimate("display", visibleTrack, ctx));
   }
 
   if (!anyAnimated) {
-    if (active.length > 0) commonAttrs.push(attr("transform", active.map((c) => `${c.type}(${c.track.initial})`).join(" ")));
+    if (active.length > 0)
+      commonAttrs.push(
+        attr(
+          "transform",
+          active.map((c) => `${c.type}(${c.track.initial})`).join(" "),
+        ),
+      );
     return innerRender(depth, commonAttrs, commonAnims);
   }
 
   if (active.length === 1) {
     const only = active[0]!;
     commonAttrs.push(attr("transform", `${only.type}(${only.track.initial})`));
-    commonAnims.push(renderAnimate("transform", only.track, ctx, "animateTransform", only.type));
+    commonAnims.push(
+      renderAnimate(
+        "transform",
+        only.track,
+        ctx,
+        "animateTransform",
+        only.type,
+      ),
+    );
     return innerRender(depth, commonAttrs, commonAnims);
   }
 
   const wrap = (index: number, currentDepth: number): string => {
     if (index === active.length) return innerRender(currentDepth, [], []);
     const stage = active[index]!;
-    const transformAttr = attr("transform", `${stage.type}(${stage.track.initial})`);
-    const transformAnim = stage.track.animated ? [renderAnimate("transform", stage.track, ctx, "animateTransform", stage.type)] : [];
-    const stageAttrs = index === 0 ? [attr("data-layer", layerId), ...commonAttrs, transformAttr] : [transformAttr];
-    const stageAnims = (index === 0 ? [...commonAnims, ...transformAnim] : transformAnim).map((a) => indent(a, currentDepth + 1, ctx.pretty));
-    return element("g", stageAttrs, [...stageAnims, wrap(index + 1, currentDepth + 1)], currentDepth, ctx.pretty);
+    const transformAttr = attr(
+      "transform",
+      `${stage.type}(${stage.track.initial})`,
+    );
+    const transformAnim = stage.track.animated
+      ? [
+          renderAnimate(
+            "transform",
+            stage.track,
+            ctx,
+            "animateTransform",
+            stage.type,
+          ),
+        ]
+      : [];
+    const stageAttrs =
+      index === 0
+        ? [attr("data-layer", layerId), ...commonAttrs, transformAttr]
+        : [transformAttr];
+    const stageAnims = (
+      index === 0 ? [...commonAnims, ...transformAnim] : transformAnim
+    ).map((a) => indent(a, currentDepth + 1, ctx.pretty));
+    return element(
+      "g",
+      stageAttrs,
+      [...stageAnims, wrap(index + 1, currentDepth + 1)],
+      currentDepth,
+      ctx.pretty,
+    );
   };
 
   return wrap(0, depth);
 }
 
-function lowerBoxGeometry(layerId: string, sizeCurve: Curve<Vec>, ctx: RenderContext): AttrBundle {
+function lowerBoxGeometry(
+  layerId: string,
+  sizeCurve: Curve<Vec>,
+  ctx: RenderContext,
+): AttrBundle {
   return lowerNumbers(
     [
       ["x", mapCurve(sizeCurve, ([w]) => -w / 2)],
@@ -362,7 +557,11 @@ function lowerBoxGeometry(layerId: string, sizeCurve: Curve<Vec>, ctx: RenderCon
   );
 }
 
-function renderRectGeometry(layerId: string, sizeCurve: Curve<Vec>, ctx: RenderContext): AttrBundle {
+function renderRectGeometry(
+  layerId: string,
+  sizeCurve: Curve<Vec>,
+  ctx: RenderContext,
+): AttrBundle {
   const box = lowerBoxGeometry(layerId, sizeCurve, ctx);
   const rTrack = lowerContinuous(
     track(ctx.ir, layerId, "radius", ctx.queryOptions),
@@ -374,12 +573,21 @@ function renderRectGeometry(layerId: string, sizeCurve: Curve<Vec>, ctx: RenderC
   );
   const attrs = [...box.attrs];
   const anims = [...box.anims];
-  if (rTrack.animated || rTrack.initial !== "0") attrs.push(attr("rx", rTrack.initial), attr("ry", rTrack.initial));
-  if (rTrack.animated) anims.push(renderAnimate("rx", rTrack, ctx), renderAnimate("ry", rTrack, ctx));
+  if (rTrack.animated || rTrack.initial !== "0")
+    attrs.push(attr("rx", rTrack.initial), attr("ry", rTrack.initial));
+  if (rTrack.animated)
+    anims.push(
+      renderAnimate("rx", rTrack, ctx),
+      renderAnimate("ry", rTrack, ctx),
+    );
   return { attrs, anims };
 }
 
-function renderEllipseGeometry(layerId: string, sizeCurve: Curve<Vec>, ctx: RenderContext): AttrBundle {
+function renderEllipseGeometry(
+  layerId: string,
+  sizeCurve: Curve<Vec>,
+  ctx: RenderContext,
+): AttrBundle {
   const radii = lowerNumbers(
     [
       ["rx", mapCurve(sizeCurve, ([w]) => Math.max(0, w / 2))],
@@ -389,10 +597,17 @@ function renderEllipseGeometry(layerId: string, sizeCurve: Curve<Vec>, ctx: Rend
     "size",
     ctx,
   );
-  return { attrs: [attr("cx", "0"), attr("cy", "0"), ...radii.attrs], anims: radii.anims };
+  return {
+    attrs: [attr("cx", "0"), attr("cy", "0"), ...radii.attrs],
+    anims: radii.anims,
+  };
 }
 
-function renderLayer(layerId: string, depth: number, ctx: RenderContext): string {
+function renderLayer(
+  layerId: string,
+  depth: number,
+  ctx: RenderContext,
+): string {
   const layer = ctx.ir.layers[layerId];
   if (layer === undefined) return "";
 
@@ -401,23 +616,50 @@ function renderLayer(layerId: string, depth: number, ctx: RenderContext): string
   return wrapTransforms(
     layerId,
     (d, extraAttrs, extraAnims) => {
-      const baseAttrs = d > depth ? extraAttrs : [attr("data-layer", layerId), ...extraAttrs];
+      const baseAttrs =
+        d > depth ? extraAttrs : [attr("data-layer", layerId), ...extraAttrs];
       const animLines = extraAnims.map((a) => indent(a, d + 1, ctx.pretty));
 
-      const renderShape = (tag: string, geom: AttrBundle, sizeCurve: Curve<Vec>) => {
+      const renderShape = (
+        tag: string,
+        geom: AttrBundle,
+        sizeCurve: Curve<Vec>,
+      ) => {
         const fill = lowerFill(layerId, layer, sizeCurve, ctx);
         const stroke = lowerStroke(layerId, ctx);
-        const allAnims = [...extraAnims, ...geom.anims, ...fill.anims, ...stroke.anims].map((a) => indent(a, d + 1, ctx.pretty));
-        return element(tag, [...baseAttrs, ...geom.attrs, ...fill.attrs, ...stroke.attrs], allAnims, d, ctx.pretty);
+        const allAnims = [
+          ...extraAnims,
+          ...geom.anims,
+          ...fill.anims,
+          ...stroke.anims,
+        ].map((a) => indent(a, d + 1, ctx.pretty));
+        return element(
+          tag,
+          [...baseAttrs, ...geom.attrs, ...fill.attrs, ...stroke.attrs],
+          allAnims,
+          d,
+          ctx.pretty,
+        );
       };
 
       switch (layer.kind) {
         case "group": {
           if (isRoot && baseAttrs.length === 1 && animLines.length === 0) {
-            return joinLines(layer.children.map((childId) => renderLayer(childId, d, ctx)), ctx.pretty);
+            return joinLines(
+              layer.children.map((childId) => renderLayer(childId, d, ctx)),
+              ctx.pretty,
+            );
           }
-          const children = layer.children.map((childId) => renderLayer(childId, d + 1, ctx));
-          return element("g", baseAttrs, [...animLines, ...children], d, ctx.pretty);
+          const children = layer.children.map((childId) =>
+            renderLayer(childId, d + 1, ctx),
+          );
+          return element(
+            "g",
+            baseAttrs,
+            [...animLines, ...children],
+            d,
+            ctx.pretty,
+          );
         }
 
         case "clip": {
@@ -426,37 +668,91 @@ function renderLayer(layerId: string, depth: number, ctx: RenderContext): string
           let aperture: string;
           if (layer.shape.kind === "rect") {
             const geom = renderRectGeometry(layerId, sizeCurve, ctx);
-            aperture = element("rect", geom.attrs, geom.anims.map((a) => indent(a, 3, ctx.pretty)), 2, ctx.pretty);
+            aperture = element(
+              "rect",
+              geom.attrs,
+              geom.anims.map((a) => indent(a, 3, ctx.pretty)),
+              2,
+              ctx.pretty,
+            );
           } else if (layer.shape.kind === "ellipse") {
             const geom = renderEllipseGeometry(layerId, sizeCurve, ctx);
-            aperture = element("ellipse", geom.attrs, geom.anims.map((a) => indent(a, 3, ctx.pretty)), 2, ctx.pretty);
+            aperture = element(
+              "ellipse",
+              geom.attrs,
+              geom.anims.map((a) => indent(a, 3, ctx.pretty)),
+              2,
+              ctx.pretty,
+            );
           } else {
-            aperture = element("path", [attr("d", pathDataOf(layer.shape.segments, ctx.precision))], [], 2, ctx.pretty);
+            aperture = element(
+              "path",
+              [attr("d", pathDataOf(layer.shape.segments, ctx.precision))],
+              [],
+              2,
+              ctx.pretty,
+            );
           }
-          ctx.defs.push(element("clipPath", [attr("id", clipId)], [aperture], 1, ctx.pretty));
-          const children = layer.children.map((childId) => renderLayer(childId, d + 1, ctx));
-          return element("g", [...baseAttrs, attr("clip-path", `url(#${clipId})`)], [...animLines, ...children], d, ctx.pretty);
+          ctx.defs.push(
+            element(
+              "clipPath",
+              [attr("id", clipId)],
+              [aperture],
+              1,
+              ctx.pretty,
+            ),
+          );
+          const children = layer.children.map((childId) =>
+            renderLayer(childId, d + 1, ctx),
+          );
+          return element(
+            "g",
+            [...baseAttrs, attr("clip-path", `url(#${clipId})`)],
+            [...animLines, ...children],
+            d,
+            ctx.pretty,
+          );
         }
 
         case "rect": {
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-          return renderShape("rect", renderRectGeometry(layerId, sizeCurve, ctx), sizeCurve);
+          return renderShape(
+            "rect",
+            renderRectGeometry(layerId, sizeCurve, ctx),
+            sizeCurve,
+          );
         }
 
         case "ellipse": {
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-          return renderShape("ellipse", renderEllipseGeometry(layerId, sizeCurve, ctx), sizeCurve);
+          return renderShape(
+            "ellipse",
+            renderEllipseGeometry(layerId, sizeCurve, ctx),
+            sizeCurve,
+          );
         }
 
         case "path": {
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-          return renderShape("path", { attrs: [attr("d", pathDataOf(layer.segments, ctx.precision))], anims: [] }, sizeCurve);
+          return renderShape(
+            "path",
+            {
+              attrs: [attr("d", pathDataOf(layer.segments, ctx.precision))],
+              anims: [],
+            },
+            sizeCurve,
+          );
         }
 
         case "text": {
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
           const fill = lowerFill(layerId, layer, sizeCurve, ctx);
-          const contentCurve = track(ctx.ir, layerId, "content", ctx.queryOptions);
+          const contentCurve = track(
+            ctx.ir,
+            layerId,
+            "content",
+            ctx.queryOptions,
+          );
           const contentTrack = lowerDiscrete(contentCurve, (s) => s, ctx);
           const fontAttrs = [
             attr("x", "0"),
@@ -469,8 +765,16 @@ function renderLayer(layerId: string, depth: number, ctx: RenderContext): string
           ];
 
           if (!contentTrack.animated) {
-            const allAnims = [...extraAnims, ...fill.anims].map((a) => indent(a, d + 1, ctx.pretty));
-            return textElement([...baseAttrs, ...fontAttrs, ...fill.attrs], contentTrack.initial, allAnims, d, ctx.pretty);
+            const allAnims = [...extraAnims, ...fill.anims].map((a) =>
+              indent(a, d + 1, ctx.pretty),
+            );
+            return textElement(
+              [...baseAttrs, ...fontAttrs, ...fill.attrs],
+              contentTrack.initial,
+              allAnims,
+              d,
+              ctx.pretty,
+            );
           }
 
           ctx.notes.push({
@@ -481,21 +785,62 @@ function renderLayer(layerId: string, depth: number, ctx: RenderContext): string
             detail: `lowered ${contentTrack.values.length} text content states to discrete visibility-switched <text> elements`,
           });
 
-          const textChildren = [...new Set(contentTrack.values)].map((value) => {
-            const displayTrack = lowerDiscrete(contentCurve, (s) => (s === value ? "inline" : "none"), ctx);
-            const childAnims = [...fill.anims, renderAnimate("display", displayTrack, ctx)]
-              .filter((s) => s.length > 0)
-              .map((a) => indent(a, d + 2, ctx.pretty));
-            return textElement([...fontAttrs, ...fill.attrs, attr("display", displayTrack.initial)], value, childAnims, d + 1, ctx.pretty);
-          });
-          return element("g", baseAttrs, [...animLines, ...textChildren], d, ctx.pretty);
+          const textChildren = [...new Set(contentTrack.values)].map(
+            (value) => {
+              const displayTrack = lowerDiscrete(
+                contentCurve,
+                (s) => (s === value ? "inline" : "none"),
+                ctx,
+              );
+              const childAnims = [
+                ...fill.anims,
+                renderAnimate("display", displayTrack, ctx),
+              ]
+                .filter((s) => s.length > 0)
+                .map((a) => indent(a, d + 2, ctx.pretty));
+              return textElement(
+                [
+                  ...fontAttrs,
+                  ...fill.attrs,
+                  attr("display", displayTrack.initial),
+                ],
+                value,
+                childAnims,
+                d + 1,
+                ctx.pretty,
+              );
+            },
+          );
+          return element(
+            "g",
+            baseAttrs,
+            [...animLines, ...textChildren],
+            d,
+            ctx.pretty,
+          );
         }
 
         case "image": {
-          const box = lowerBoxGeometry(layerId, track(ctx.ir, layerId, "size", ctx.queryOptions), ctx);
-          const imgAttrs = [attr("href", layer.src), ...box.attrs, attr("preserveAspectRatio", "none")];
-          const allAnims = [...extraAnims, ...box.anims].map((a) => indent(a, d + 1, ctx.pretty));
-          return element("image", [...baseAttrs, ...imgAttrs], allAnims, d, ctx.pretty);
+          const box = lowerBoxGeometry(
+            layerId,
+            track(ctx.ir, layerId, "size", ctx.queryOptions),
+            ctx,
+          );
+          const imgAttrs = [
+            attr("href", layer.src),
+            ...box.attrs,
+            attr("preserveAspectRatio", "none"),
+          ];
+          const allAnims = [...extraAnims, ...box.anims].map((a) =>
+            indent(a, d + 1, ctx.pretty),
+          );
+          return element(
+            "image",
+            [...baseAttrs, ...imgAttrs],
+            allAnims,
+            d,
+            ctx.pretty,
+          );
         }
 
         case "hole": {
@@ -508,7 +853,12 @@ function renderLayer(layerId: string, depth: number, ctx: RenderContext): string
           });
           return element(
             "g",
-            [...baseAttrs, attr("data-motionir-hole", layerId), attr("data-width", formatNumber(w, ctx.precision)), attr("data-height", formatNumber(h, ctx.precision))],
+            [
+              ...baseAttrs,
+              attr("data-motionir-hole", layerId),
+              attr("data-width", formatNumber(w, ctx.precision)),
+              attr("data-height", formatNumber(h, ctx.precision)),
+            ],
             animLines,
             d,
             ctx.pretty,
@@ -521,7 +871,11 @@ function renderLayer(layerId: string, depth: number, ctx: RenderContext): string
   );
 }
 
-export function renderSvg(ir: SceneIR, duration: number, options: SvgOptions = {}): { readonly output: string; readonly notes: ReadonlyArray<FeatureNote> } {
+export function renderSvg(
+  ir: SceneIR,
+  duration: number,
+  options: SvgOptions = {},
+): { readonly output: string; readonly notes: ReadonlyArray<FeatureNote> } {
   const ctx: RenderContext = {
     ...initTargetContext(ir, duration, options),
     idPrefix: options.idPrefix ?? "m",
@@ -533,14 +887,21 @@ export function renderSvg(ir: SceneIR, duration: number, options: SvgOptions = {
 
   const body = renderLayer(ir.root, 1, ctx);
   const children: string[] = [];
-  if (options.title !== undefined) children.push(indent(`<title>${escapeXml(options.title)}</title>`, 1, ctx.pretty));
-  if (ctx.defs.length > 0) children.push(element("defs", [], ctx.defs, 1, ctx.pretty));
+  if (options.title !== undefined)
+    children.push(
+      indent(`<title>${escapeXml(options.title)}</title>`, 1, ctx.pretty),
+    );
+  if (ctx.defs.length > 0)
+    children.push(element("defs", [], ctx.defs, 1, ctx.pretty));
   if (body.length > 0) children.push(body);
 
   const [w, h] = ir.size;
   const svgAttrs = [
     attr("xmlns", "http://www.w3.org/2000/svg"),
-    attr("viewBox", `0 0 ${formatNumber(w, ctx.precision)} ${formatNumber(h, ctx.precision)}`),
+    attr(
+      "viewBox",
+      `0 0 ${formatNumber(w, ctx.precision)} ${formatNumber(h, ctx.precision)}`,
+    ),
     attr("width", formatNumber(w, ctx.precision)),
     attr("height", formatNumber(h, ctx.precision)),
   ];

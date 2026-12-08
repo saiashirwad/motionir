@@ -1,4 +1,17 @@
-import type { Binding, Clock, Color, Ease, Event, Keyframe, Layer, Paint, Param, Property, PropertyMap, SceneIR } from "../../packages/motionir/src/ir.ts";
+import type {
+  Binding,
+  Clock,
+  Color,
+  Ease,
+  Event,
+  Keyframe,
+  Layer,
+  Paint,
+  Param,
+  Property,
+  PropertyMap,
+  SceneIR,
+} from "../../packages/motionir/src/ir.ts";
 import { validateIR } from "../../packages/motionir/src/validate.ts";
 import * as E from "../../packages/motionir/src/ast.ts";
 import type { Base } from "../../packages/motionir/src/evaluate.ts";
@@ -22,7 +35,13 @@ export function random(seed: number): Random {
   };
   const between = (lo: number, hi: number) => lo + (hi - lo) * next();
   const int = (lo: number, hi: number) => Math.floor(between(lo, hi + 1));
-  return { next, between, int, pick: (values) => values[int(0, values.length - 1)]!, chance: (p) => next() < p };
+  return {
+    next,
+    between,
+    int,
+    pick: (values) => values[int(0, values.length - 1)]!,
+    chance: (p) => next() < p,
+  };
 }
 
 export interface Arbitrary {
@@ -30,24 +49,54 @@ export interface Arbitrary {
   readonly bases: ReadonlyArray<Base>;
 }
 
-const properties: ReadonlyArray<Property> = ["offset", "rotate", "scale", "opacity", "size", "fill", "radius", "strokeWidth", "strokeColor", "visible", "content"];
+const properties: ReadonlyArray<Property> = [
+  "offset",
+  "rotate",
+  "scale",
+  "opacity",
+  "size",
+  "fill",
+  "radius",
+  "strokeWidth",
+  "strokeColor",
+  "visible",
+  "content",
+];
 
 export function cubicOf(r: Random): Ease {
-  return { kind: "cubic", x1: r.between(0, 1), y1: r.between(-0.6, 1.6), x2: r.between(0, 1), y2: r.between(-0.6, 1.6) };
+  return {
+    kind: "cubic",
+    x1: r.between(0, 1),
+    y1: r.between(-0.6, 1.6),
+    x2: r.between(0, 1),
+    y2: r.between(-0.6, 1.6),
+  };
 }
 
 const easeOf = (r: Random): Ease => {
   const roll = r.next();
-  return roll < 0.35 ? { kind: "linear" } : roll < 0.5 ? { kind: "step" } : cubicOf(r);
+  return roll < 0.35
+    ? { kind: "linear" }
+    : roll < 0.5
+      ? { kind: "step" }
+      : cubicOf(r);
 };
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-const colorOf = (r: Random): Color => [round(r.next()), round(r.next()), round(r.next()), round(r.next())];
+const colorOf = (r: Random): Color => [
+  round(r.next()),
+  round(r.next()),
+  round(r.next()),
+  round(r.next()),
+];
 
 function paintOf(r: Random): Paint {
   if (r.chance(0.75)) return { kind: "solid", color: colorOf(r) };
-  const stops = [[0, colorOf(r)], [1, colorOf(r)]] as const;
+  const stops = [
+    [0, colorOf(r)],
+    [1, colorOf(r)],
+  ] as const;
   return r.chance(0.5)
     ? { kind: "linear", from: [0, 0], to: [1, 1], stops }
     : { kind: "radial", center: [0.5, 0.5], radius: 0.7, stops };
@@ -94,24 +143,43 @@ function driverSpan(tables: Tables, driver: string): readonly [number, number] {
   return [0, 4];
 }
 
-function bindingOf<P extends Property>(r: Random, tables: Tables, property: P, depth: number): Binding<PropertyMap[P]> {
+function bindingOf<P extends Property>(
+  r: Random,
+  tables: Tables,
+  property: P,
+  depth: number,
+): Binding<PropertyMap[P]> {
   const roll = r.next();
-  if (roll < 0.25 || (depth > 2 && roll < 0.6)) return { kind: "const", value: valueOf(r, property) };
+  if (roll < 0.25 || (depth > 2 && roll < 0.6))
+    return { kind: "const", value: valueOf(r, property) };
   if (roll < 0.7 || tables.choices.length === 0 || depth > 2) {
     const clock = r.pick(tables.drivers);
     const [lo, hi] = driverSpan(tables, clock);
     const count = r.int(1, 4);
-    const ats = Array.from({ length: count }, () => round(r.between(lo - 0.5, hi + 0.5))).sort((a, b) => a - b);
+    const ats = Array.from({ length: count }, () =>
+      round(r.between(lo - 0.5, hi + 0.5)),
+    ).sort((a, b) => a - b);
     if (count > 2 && r.chance(0.2)) ats[1] = ats[0]!;
-    const keyframes: ReadonlyArray<Keyframe<PropertyMap[P]>> = ats.map((at) => ({ at, value: valueOf(r, property), ease: easeOf(r) }));
+    const keyframes: ReadonlyArray<Keyframe<PropertyMap[P]>> = ats.map(
+      (at) => ({ at, value: valueOf(r, property), ease: easeOf(r) }),
+    );
     return { kind: "keyframes", clock, keyframes };
   }
   const param = r.pick(tables.choices);
   const choice = tables.params[param];
   const values = choice?.kind === "choice" ? choice.values : [];
   const cases: Record<string, Binding<PropertyMap[P]>> = {};
-  for (const value of values) if (r.chance(0.75)) cases[value] = bindingOf(r, tables, property, depth + 1);
-  return r.chance(0.5) ? { kind: "match", param, cases, default: bindingOf(r, tables, property, depth + 1) } : { kind: "match", param, cases };
+  for (const value of values)
+    if (r.chance(0.75))
+      cases[value] = bindingOf(r, tables, property, depth + 1);
+  return r.chance(0.5)
+    ? {
+        kind: "match",
+        param,
+        cases,
+        default: bindingOf(r, tables, property, depth + 1),
+      }
+    : { kind: "match", param, cases };
 }
 
 export function arbitrary(seed: number): Arbitrary {
@@ -120,31 +188,62 @@ export function arbitrary(seed: number): Arbitrary {
   const choiceCount = r.int(1, 3);
   for (let i = 0; i < choiceCount; i++) {
     const values = ["a", "b", "c"].slice(0, r.int(2, 3)).map((v) => `${v}${i}`);
-    params[`c${i}`] = { kind: "choice", values, initial: r.pick(values), transition: r.chance(0.25) ? 0 : round(r.between(0.2, 1.5)), ease: easeOf(r) };
+    params[`c${i}`] = {
+      kind: "choice",
+      values,
+      initial: r.pick(values),
+      transition: r.chance(0.25) ? 0 : round(r.between(0.2, 1.5)),
+      ease: easeOf(r),
+    };
   }
   const rangeCount = r.int(0, 2);
   for (let i = 0; i < rangeCount; i++) {
     const min = round(r.between(-1, 2));
     const max = round(min + r.between(0.5, 6));
-    params[`r${i}`] = { kind: "range", min, max, initial: round(r.between(min, max)) };
+    params[`r${i}`] = {
+      kind: "range",
+      min,
+      max,
+      initial: round(r.between(min, max)),
+    };
   }
-  const ranges = Object.keys(params).filter((id) => params[id]!.kind === "range");
+  const ranges = Object.keys(params).filter(
+    (id) => params[id]!.kind === "range",
+  );
   const clocks: Record<string, Clock> = {};
   const clockCount = r.int(0, 4);
   for (let i = 0; i < clockCount; i++) {
     const parent = r.pick(["time", "time", ...Object.keys(clocks), ...ranges]);
     clocks[`k${i}`] = r.chance(0.6)
-      ? { kind: "span", parent, start: round(r.between(-1, 3)), duration: r.chance(0.1) ? 0 : round(r.between(0.3, 3)) }
+      ? {
+          kind: "span",
+          parent,
+          start: round(r.between(-1, 3)),
+          duration: r.chance(0.1) ? 0 : round(r.between(0.3, 3)),
+        }
       : { kind: "loop", parent, period: round(r.between(0.3, 2)) };
   }
-  const tables: Tables = { drivers: ["time", "time", ...Object.keys(clocks), ...ranges], choices: Object.keys(params).filter((id) => params[id]!.kind === "choice"), params };
+  const tables: Tables = {
+    drivers: ["time", "time", ...Object.keys(clocks), ...ranges],
+    choices: Object.keys(params).filter((id) => params[id]!.kind === "choice"),
+    params,
+  };
   const layers: Record<string, Layer> = {};
   let count = 0;
   const grow = (depth: number): string => {
     const id = `n${count++}`;
     if (depth < 3 && r.chance(depth === 0 ? 1 : 0.35)) {
-      const children = Array.from({ length: r.int(1, 3) }, () => grow(depth + 1));
-      layers[id] = depth > 0 && r.chance(0.3) ? { kind: "clip", shape: r.chance(0.6) ? { kind: "rect" } : { kind: "ellipse" }, children } : { kind: "group", children };
+      const children = Array.from({ length: r.int(1, 3) }, () =>
+        grow(depth + 1),
+      );
+      layers[id] =
+        depth > 0 && r.chance(0.3)
+          ? {
+              kind: "clip",
+              shape: r.chance(0.6) ? { kind: "rect" } : { kind: "ellipse" },
+              children,
+            }
+          : { kind: "group", children };
       return id;
     }
     const roll = r.next();
@@ -154,12 +253,22 @@ export function arbitrary(seed: number): Arbitrary {
         : roll < 0.6
           ? { kind: "ellipse" }
           : roll < 0.85
-            ? { kind: "text", font: "sans", fontSize: r.int(8, 24), weight: 400 }
+            ? {
+                kind: "text",
+                font: "sans",
+                fontSize: r.int(8, 24),
+                weight: 400,
+              }
             : {
                 kind: "path",
                 segments: [
                   { kind: "move", to: [0, 0] },
-                  { kind: "cubic", c1: [round(r.between(-20, 20)), round(r.between(-20, 20))], c2: [5, -10], to: [10, 5] },
+                  {
+                    kind: "cubic",
+                    c1: [round(r.between(-20, 20)), round(r.between(-20, 20))],
+                    c2: [5, -10],
+                    to: [10, 5],
+                  },
                   ...(r.chance(0.5) ? [{ kind: "close" as const }] : []),
                 ],
               };
@@ -170,28 +279,64 @@ export function arbitrary(seed: number): Arbitrary {
   for (const [id, layer] of Object.entries(layers)) {
     const own: Record<string, Binding<unknown>> = {};
     for (const property of properties) {
-      if (layer.kind === "group" && !["offset", "rotate", "scale", "opacity", "visible"].includes(property)) continue;
-      if (layer.kind === "clip" && !["offset", "rotate", "scale", "opacity", "visible", "size", "radius"].includes(property)) continue;
+      if (
+        layer.kind === "group" &&
+        !["offset", "rotate", "scale", "opacity", "visible"].includes(property)
+      )
+        continue;
+      if (
+        layer.kind === "clip" &&
+        ![
+          "offset",
+          "rotate",
+          "scale",
+          "opacity",
+          "visible",
+          "size",
+          "radius",
+        ].includes(property)
+      )
+        continue;
       if (property === "content" && layer.kind !== "text") continue;
-      if (property === "size" && layer.kind === "text" && r.chance(0.7)) continue;
+      if (property === "size" && layer.kind === "text" && r.chance(0.7))
+        continue;
       if (layer.kind === "clip" && property === "size") {
-        own[property] = { kind: "const", value: [round(r.between(60, 160)), round(r.between(60, 160))] };
+        own[property] = {
+          kind: "const",
+          value: [round(r.between(60, 160)), round(r.between(60, 160))],
+        };
         continue;
       }
-      if (r.chance(layer.kind === "text" && property === "content" ? 0.9 : 0.55)) {
+      if (
+        r.chance(layer.kind === "text" && property === "content" ? 0.9 : 0.55)
+      ) {
         own[property] = bindingOf(r, tables, property, 0) as Binding<unknown>;
       }
     }
     bindings[id] = own;
   }
-  const ir: SceneIR = { size: [400, 300], duration: round(r.between(1, 5)), root, layers, bindings: bindings as SceneIR["bindings"], clocks, params };
+  const ir: SceneIR = {
+    size: [400, 300],
+    duration: round(r.between(1, 5)),
+    root,
+    layers,
+    bindings: bindings as SceneIR["bindings"],
+    clocks,
+    params,
+  };
   const issues = validateIR(ir);
-  if (issues.length > 0) throw new Error(`arbitrary scene ${seed} is invalid: ${JSON.stringify(issues)}`);
+  if (issues.length > 0)
+    throw new Error(
+      `arbitrary scene ${seed} is invalid: ${JSON.stringify(issues)}`,
+    );
   const bases = Array.from({ length: 4 }, (_, i): Base => {
     const settled: Record<string, string | number> = {};
     for (const [id, param] of Object.entries(params)) {
       if (i === 0 || r.chance(0.5)) continue;
-      settled[id] = param.kind === "choice" ? r.pick(param.values) : round(r.between(param.min - 1, param.max + 1));
+      settled[id] =
+        param.kind === "choice"
+          ? r.pick(param.values)
+          : round(r.between(param.min - 1, param.max + 1));
     }
     const events: Event[] = [];
     const eventCount = i === 0 ? 0 : r.int(1, 5);
@@ -200,51 +345,116 @@ export function arbitrary(seed: number): Arbitrary {
       const param = params[id]!;
       const at = r.chance(0.15) ? 0 : round(r.between(0, 3));
       if (param.kind === "choice") {
-        events.push({ kind: "choose", at, param: id, value: r.pick(param.values) });
-        if (param.transition > 0 && r.chance(0.5)) events.push({ kind: "choose", at: round(at + r.between(0, param.transition)), param: id, value: r.pick(param.values) });
-        if (r.chance(0.1)) events.push({ kind: "choose", at, param: id, value: r.pick(param.values) });
-      } else events.push({ kind: "set", at, param: id, value: round(r.between(param.min - 1, param.max + 1)) });
+        events.push({
+          kind: "choose",
+          at,
+          param: id,
+          value: r.pick(param.values),
+        });
+        if (param.transition > 0 && r.chance(0.5))
+          events.push({
+            kind: "choose",
+            at: round(at + r.between(0, param.transition)),
+            param: id,
+            value: r.pick(param.values),
+          });
+        if (r.chance(0.1))
+          events.push({
+            kind: "choose",
+            at,
+            param: id,
+            value: r.pick(param.values),
+          });
+      } else
+        events.push({
+          kind: "set",
+          at,
+          param: id,
+          value: round(r.between(param.min - 1, param.max + 1)),
+        });
     }
-    return { params: settled, events: r.chance(0.5) ? events : events.toReversed() };
+    return {
+      params: settled,
+      events: r.chance(0.5) ? events : events.toReversed(),
+    };
   });
   return { ir, bases };
 }
 
-export function nodeExpr(r: Random, ir: SceneIR, slack: number, delays = true): E.Bool {
+export function nodeExpr(
+  r: Random,
+  ir: SceneIR,
+  slack: number,
+  delays = true,
+): E.Bool {
   const ids = Object.keys(ir.layers);
   const texts = ids.filter((id) => ir.layers[id]!.kind === "text");
   const clocks = Object.keys(ir.clocks);
-  const choices = Object.keys(ir.params).filter((id) => ir.params[id]!.kind === "choice");
+  const choices = Object.keys(ir.params).filter(
+    (id) => ir.params[id]!.kind === "choice",
+  );
   const layer = () => r.pick(ids);
-  const channels: ReadonlyArray<E.Channel> = ["rotate", "opacity", "offset.x", "offset.y", "scale.x", "size.w", "fill.a", "radius"];
+  const channels: ReadonlyArray<E.Channel> = [
+    "rotate",
+    "opacity",
+    "offset.x",
+    "offset.y",
+    "scale.x",
+    "size.w",
+    "fill.a",
+    "radius",
+  ];
   const numeric = (depth: number): E.Num => {
     const roll = r.next();
-    if (depth > 2 || roll < 0.15) return r.chance(0.5) ? E.lit(Math.round(r.between(-200, 400))) : E.prop(layer(), r.pick(channels));
-    if (roll < 0.4) return r.pick([E.left, E.right, E.top, E.bottom, E.centerX, E.centerY, E.width, E.height])(layer());
+    if (depth > 2 || roll < 0.15)
+      return r.chance(0.5)
+        ? E.lit(Math.round(r.between(-200, 400)))
+        : E.prop(layer(), r.pick(channels));
+    if (roll < 0.4)
+      return r.pick([
+        E.left,
+        E.right,
+        E.top,
+        E.bottom,
+        E.centerX,
+        E.centerY,
+        E.width,
+        E.height,
+      ])(layer());
     if (roll < 0.5) return E.gap(layer(), layer());
     if (roll < 0.55) return E.opacity(layer());
     if (roll < 0.6) return E.scaleX(layer());
     if (roll < 0.63) return E.now;
     if (roll < 0.66 && texts.length > 0) return E.chars(r.pick(texts));
     if (roll < 0.7 && clocks.length > 0) return E.clock(r.pick(clocks));
-    if (roll < 0.78 && delays) return E.delay(r.pick([1 / 60, 0.1, 0.5]), numeric(depth + 1));
-    if (roll < 0.82) return E.pick(logical(depth + 1), numeric(depth + 1), numeric(depth + 1));
+    if (roll < 0.78 && delays)
+      return E.delay(r.pick([1 / 60, 0.1, 0.5]), numeric(depth + 1));
+    if (roll < 0.82)
+      return E.pick(logical(depth + 1), numeric(depth + 1), numeric(depth + 1));
     if (roll < 0.86) return r.pick([E.abs, E.sq, E.neg])(numeric(depth + 1));
-    return r.pick([E.add, E.sub, E.min, E.max])(numeric(depth + 1), numeric(depth + 1));
+    return r.pick([E.add, E.sub, E.min, E.max])(
+      numeric(depth + 1),
+      numeric(depth + 1),
+    );
   };
   const logical = (depth: number): E.Bool => {
     const roll = r.next();
     if (depth > 1 || roll < 0.45) {
       const atom = r.next();
-      if (atom < 0.6) return E.ge(numeric(depth + 1), numeric(depth + 1), slack);
+      if (atom < 0.6)
+        return E.ge(numeric(depth + 1), numeric(depth + 1), slack);
       if (atom < 0.75) return E.shown(layer());
       if (atom < 0.82) return E.has(layer());
       if (atom < 0.9 && choices.length > 0) {
         const id = r.pick(choices);
         const param = ir.params[id]!;
-        return E.is(id, ...(param.kind === "choice" ? [r.pick(param.values)] : []));
+        return E.is(
+          id,
+          ...(param.kind === "choice" ? [r.pick(param.values)] : []),
+        );
       }
-      if (texts.length > 0) return E.contrast(r.pick(texts), { min: r.pick([1.2, 2, 4.5]), slack });
+      if (texts.length > 0)
+        return E.contrast(r.pick(texts), { min: r.pick([1.2, 2, 4.5]), slack });
       return E.shown(layer());
     }
     if (roll < 0.65) return E.and(logical(depth + 1), logical(depth + 1));

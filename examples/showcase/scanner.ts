@@ -3,11 +3,24 @@ import { inside, legible, onStage } from "motionir/expr";
 import { check } from "motionir/prove";
 
 const qrModules: ReadonlyArray<readonly [number, number]> = [
-  [-2, -2], [-1, -2], [0, -2], [2, -2],
-  [-2, -1], [0, -1], [1, -1],
-  [-2, 0], [-1, 0], [1, 0], [2, 0],
-  [-1, 1], [0, 1], [2, 1],
-  [-2, 2], [0, 2], [1, 2], [2, 2],
+  [-2, -2],
+  [-1, -2],
+  [0, -2],
+  [2, -2],
+  [-2, -1],
+  [0, -1],
+  [1, -1],
+  [-2, 0],
+  [-1, 0],
+  [1, 0],
+  [2, 0],
+  [-1, 1],
+  [0, 1],
+  [2, 1],
+  [-2, 2],
+  [0, 2],
+  [1, 2],
+  [2, 2],
 ];
 
 export const scanner = scene({ size: [340, 340], duration: 4 }, (s) => {
@@ -49,14 +62,26 @@ export const scanner = scene({ size: [340, 340], duration: 4 }, (s) => {
       v.group(
         "laser",
         {
-          offset: keyframes(sweep, [0, [0, -78], easing.inOut], [1, [0, 78], easing.inOut], [2, [0, -78]]),
+          offset: keyframes(
+            sweep,
+            [0, [0, -78], easing.inOut],
+            [1, [0, 78], easing.inOut],
+            [2, [0, -78]],
+          ),
           opacity: keyframes(verify, [0, 1], [0.3, 0]),
         },
         (l) => {
           l.rect("trail", {
             size: [164, 34],
             offset: [0, -17],
-            fill: linear([0, 0], [0, 1], [[0, "#38bdf800"], [1, "#38bdf866"]]),
+            fill: linear(
+              [0, 0],
+              [0, 1],
+              [
+                [0, "#38bdf800"],
+                [1, "#38bdf866"],
+              ],
+            ),
           });
           l.rect("beam", { size: [164, 3], fill: "#7dd3fc" });
         },
@@ -71,9 +96,19 @@ export const scanner = scene({ size: [340, 340], duration: 4 }, (s) => {
         (r) => {
           r.rect("ok-fill", {
             size: [164, 164],
-            fill: linear([0, 0], [1, 1], [[0, "#15803d"], [1, "#166534"]]),
+            fill: linear(
+              [0, 0],
+              [1, 1],
+              [
+                [0, "#15803d"],
+                [1, "#166534"],
+              ],
+            ),
           });
-          r.ellipse("ok-ring", { size: [68, 68], stroke: { color: "#bbf7d0", width: 3.5 } });
+          r.ellipse("ok-ring", {
+            size: [68, 68],
+            stroke: { color: "#bbf7d0", width: 3.5 },
+          });
           r.path("ok-check", {
             segments: path().move([-16, 1]).line([-4, 13]).line([18, -11]),
             stroke: { color: "#ffffff", width: 4.5 },
@@ -90,7 +125,11 @@ export const scanner = scene({ size: [340, 340], duration: 4 }, (s) => {
       fill: keyframes(verify, [0, "#1e293b"], [0.6, "#14532d"]),
     });
     const text = g.text("label", {
-      content: keyframes(time, [0, "SCANNING CODE...", easing.step], [2.4, "IDENTITY VERIFIED", easing.step]),
+      content: keyframes(
+        time,
+        [0, "SCANNING CODE...", easing.step],
+        [2.4, "IDENTITY VERIFIED", easing.step],
+      ),
       fontSize: 12,
       weight: 700,
       fill: "#f8fafc",
@@ -103,6 +142,15 @@ export const scanner = scene({ size: [340, 340], duration: 4 }, (s) => {
 
 export const scannerChecks = [
   check("Scanner frame stays on stage", onStage(scanner.refs.frame)),
-  check("Status label stays inside pill", inside(scanner.refs.status.text, scanner.refs.status.pill)),
-  check("Status label is legible", legible({ layers: [scanner.refs.status.text], background: scanner.refs.status.pill })),
+  check(
+    "Status label stays inside pill",
+    inside(scanner.refs.status.text, scanner.refs.status.pill),
+  ),
+  check(
+    "Status label is legible",
+    legible({
+      layers: [scanner.refs.status.text],
+      background: scanner.refs.status.pill,
+    }),
+  ),
 ];

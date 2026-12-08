@@ -1,15 +1,47 @@
 import { expect, test } from "bun:test";
-import { capabilities, easing, keyframes, scene, type ChoiceRef, type ClockRef, type ColorInput, type Scope } from "motionir";
+import {
+  capabilities,
+  easing,
+  keyframes,
+  scene,
+  type ChoiceRef,
+  type ClockRef,
+  type ColorInput,
+  type Scope,
+} from "motionir";
 import { draw } from "motionir/canvas";
-import { apart, inside, is, legible, onStage, shown, within } from "motionir/expr";
+import {
+  apart,
+  inside,
+  is,
+  legible,
+  onStage,
+  shown,
+  within,
+} from "motionir/expr";
 import { check, prove } from "motionir/prove";
 import { at, intervals, track } from "motionir/query";
 import { decodeIR } from "motionir/schema";
 
 const specs = [
-  { id: "tee", label: { en: "Tee", ja: "シャツ" }, price: "$24", swatch: "#ef4444" },
-  { id: "cap", label: { en: "Cap", ja: "帽子" }, price: "$18", swatch: "#3b82f6" },
-  { id: "mug", label: { en: "Mug", ja: "マグ" }, price: "$12", swatch: "#22c55e" },
+  {
+    id: "tee",
+    label: { en: "Tee", ja: "シャツ" },
+    price: "$24",
+    swatch: "#ef4444",
+  },
+  {
+    id: "cap",
+    label: { en: "Cap", ja: "帽子" },
+    price: "$18",
+    swatch: "#3b82f6",
+  },
+  {
+    id: "mug",
+    label: { en: "Mug", ja: "マグ" },
+    price: "$12",
+    swatch: "#22c55e",
+  },
 ] as const;
 
 type Theme = "light" | "dark";
@@ -18,7 +50,12 @@ type Locale = "en" | "ja";
 function bagRow(
   s: Scope,
   index: number,
-  spec: { id: string; label: Record<Locale, string>; price: string; swatch: ColorInput },
+  spec: {
+    id: string;
+    label: Record<Locale, string>;
+    price: string;
+    swatch: ColorInput;
+  },
   reveal: ClockRef,
   locale: ChoiceRef<Locale>,
   theme: ChoiceRef<Theme>,
@@ -35,9 +72,17 @@ function bagRow(
         size: [212, 48],
         radius: 10,
         fill: theme.match({ light: "#ffffff", dark: "#18181b" }),
-        stroke: { width: 1, color: theme.match({ light: "#e4e4e7", dark: "#27272a" }) },
+        stroke: {
+          width: 1,
+          color: theme.match({ light: "#e4e4e7", dark: "#27272a" }),
+        },
       });
-      g.rect("swatch", { size: [32, 32], radius: 8, offset: [-82, 0], fill: spec.swatch });
+      g.rect("swatch", {
+        size: [32, 32],
+        radius: 8,
+        offset: [-82, 0],
+        fill: spec.swatch,
+      });
       const title = g.text("title", {
         content: locale.match(spec.label),
         offset: [-10, 0],
@@ -59,24 +104,37 @@ function bagRow(
 
 export const checkout = scene({ size: [480, 420], duration: 4 }, (s) => {
   const intro = s.span("intro", { start: 0, duration: 0.4 });
-  const rowsIn = s.stagger("rows", { count: 3, after: intro, duration: 0.35, step: 0.1 });
+  const rowsIn = s.stagger("rows", {
+    count: 3,
+    after: intro,
+    duration: 0.35,
+    step: 0.1,
+  });
   const spin = s.loop("spin", { period: 0.9 });
 
-  const screen = s.choice("screen", ["bag", "paying", "done", "declined"], { transition: 0.25 });
+  const screen = s.choice("screen", ["bag", "paying", "done", "declined"], {
+    transition: 0.25,
+  });
   const theme = s.choice("theme", ["light", "dark"], { transition: 0.2 });
   const locale = s.choice("locale", ["en", "ja"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
 
-  const sheet = s.group("sheet", { offset: [240, 210], opacity: keyframes(intro, [0, 0], [0.4, 1]) }, (g) => {
-    const items = specs.map((item, i) => bagRow(g, i, item, rowsIn[i]!, locale, theme));
-    const spinner = g.ellipse("spinner", {
-      size: [18, 18],
-      stroke: { width: 2, color: "#ffffff" },
-      rotate: keyframes(spin, [0, 0], [0.9, 360]),
-      visible: screen.is("paying"),
-    });
-    return { items, spinner };
-  });
+  const sheet = s.group(
+    "sheet",
+    { offset: [240, 210], opacity: keyframes(intro, [0, 0], [0.4, 1]) },
+    (g) => {
+      const items = specs.map((item, i) =>
+        bagRow(g, i, item, rowsIn[i]!, locale, theme),
+      );
+      const spinner = g.ellipse("spinner", {
+        size: [18, 18],
+        stroke: { width: 2, color: "#ffffff" },
+        rotate: keyframes(spin, [0, 0], [0.9, 360]),
+        visible: screen.is("paying"),
+      });
+      return { items, spinner };
+    },
+  );
 
   return { sheet, screen, theme, locale, tip };
 });
@@ -87,16 +145,27 @@ const checks = [
     check("Row title clears price", apart(row.title, row.price)),
   ]),
   check("Rows stay apart", apart(...checkout.refs.sheet.items)),
-  check("Spinner turns in bounds", within(checkout.refs.sheet.spinner, "rotate", [0, 360])),
-  check("Spinner only shows while paying", shown(checkout.refs.sheet.spinner).iff(is(checkout.refs.screen, "paying"))),
+  check(
+    "Spinner turns in bounds",
+    within(checkout.refs.sheet.spinner, "rotate", [0, 360]),
+  ),
+  check(
+    "Spinner only shows while paying",
+    shown(checkout.refs.sheet.spinner).iff(is(checkout.refs.screen, "paying")),
+  ),
   check("Sheet stays on stage", onStage(checkout.refs.sheet)),
   check("Text contrast holds everywhere", legible({ minContrast: 4.5 })),
 ];
 
 test("owner caller example", () => {
   const report = prove(checkout, checks);
-  const frame = at(checkout, { time: 1.2, params: { screen: "paying", theme: "dark", locale: "ja", tip: 15 } });
-  const spans = intervals(checkout, shown(checkout.refs.sheet.spinner), { params: { screen: "paying" } }).during;
+  const frame = at(checkout, {
+    time: 1.2,
+    params: { screen: "paying", theme: "dark", locale: "ja", tip: 15 },
+  });
+  const spans = intervals(checkout, shown(checkout.refs.sheet.spinner), {
+    params: { screen: "paying" },
+  }).during;
   const onStageSpans = intervals(checkout, onStage(checkout.refs.sheet)).during;
   const caps = capabilities(checkout);
   const decoded = decodeIR(JSON.parse(JSON.stringify(checkout.ir)));
@@ -108,5 +177,7 @@ test("owner caller example", () => {
   expect(caps.interactive).toBeTruthy();
   expect(decoded).toEqual(checkout.ir);
   expect(typeof draw).toBe("function");
-  expect(track(decoded, checkout.refs.sheet.spinner, "rotate").exact).toBe(true);
+  expect(track(decoded, checkout.refs.sheet.spinner, "rotate").exact).toBe(
+    true,
+  );
 });

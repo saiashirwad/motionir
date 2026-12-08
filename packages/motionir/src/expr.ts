@@ -34,4 +34,12 @@ export {
   width,
   within,
 } from "./ast.ts";
-export type { Bool, Channel, Num, NumLike, Predicate, Rule, Span } from "./ast.ts";
+export type {
+  Bool,
+  Channel,
+  Num,
+  NumLike,
+  Predicate,
+  Rule,
+  Span,
+} from "./ast.ts";

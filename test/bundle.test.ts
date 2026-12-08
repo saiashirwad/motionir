@@ -10,7 +10,9 @@ const bundle = async (entry: string) => {
     conditions: ["production"],
     minify: false,
   });
-  const errors = result.logs.filter((log) => log.level === "error").map((log) => log.message);
+  const errors = result.logs
+    .filter((log) => log.level === "error")
+    .map((log) => log.message);
   expect(errors).toEqual([]);
   expect(result.success).toBe(true);
   expect(result.outputs.length).toBe(1);
@@ -29,7 +31,11 @@ const coreEntries = [
 ] as const;
 
 describe("entrypoints bundle for the browser", () => {
-  for (const entry of [...coreEntries, "packages/motionir/src/schema.ts", "examples/playground/main.ts"]) {
+  for (const entry of [
+    ...coreEntries,
+    "packages/motionir/src/schema.ts",
+    "examples/playground/main.ts",
+  ]) {
     test(entry, async () => {
       expect((await bundle(entry)).length).toBeGreaterThan(0);
     });

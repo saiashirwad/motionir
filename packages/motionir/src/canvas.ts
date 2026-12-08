@@ -4,7 +4,8 @@ import { frameOf } from "./motion.ts";
 import { pathBounds } from "./space.ts";
 import { irOf, type FrameInput, type SceneLike } from "./types.ts";
 
-const css = ([r, g, b, a]: Color) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
+const css = ([r, g, b, a]: Color) =>
+  `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`;
 
 function fillStyleOf(
   context: CanvasRenderingContext2D,
@@ -26,12 +27,23 @@ function fillStyleOf(
   } else if (paint.kind === "radial") {
     const cx = minX + paint.center[0] * width;
     const cy = minY + paint.center[1] * height;
-    gradient = context.createRadialGradient(cx, cy, 0, cx, cy, paint.radius * Math.max(width, height));
+    gradient = context.createRadialGradient(
+      cx,
+      cy,
+      0,
+      cx,
+      cy,
+      paint.radius * Math.max(width, height),
+    );
   } else {
     const cx = minX + paint.center[0] * width;
     const cy = minY + paint.center[1] * height;
     if (typeof context.createConicGradient === "function") {
-      gradient = context.createConicGradient((paint.angle * Math.PI) / 180, cx, cy);
+      gradient = context.createConicGradient(
+        (paint.angle * Math.PI) / 180,
+        cx,
+        cy,
+      );
     } else {
       return css(paint.stops[0]?.[1] ?? [0, 0, 0, 0]);
     }
@@ -40,7 +52,10 @@ function fillStyleOf(
   return gradient;
 }
 
-function tracePath(context: CanvasRenderingContext2D, segments: ReadonlyArray<PathSeg>): void {
+function tracePath(
+  context: CanvasRenderingContext2D,
+  segments: ReadonlyArray<PathSeg>,
+): void {
   context.beginPath();
   for (const seg of segments) {
     switch (seg.kind) {
@@ -51,7 +66,14 @@ function tracePath(context: CanvasRenderingContext2D, segments: ReadonlyArray<Pa
         context.lineTo(seg.to[0], seg.to[1]);
         break;
       case "cubic":
-        context.bezierCurveTo(seg.c1[0], seg.c1[1], seg.c2[0], seg.c2[1], seg.to[0], seg.to[1]);
+        context.bezierCurveTo(
+          seg.c1[0],
+          seg.c1[1],
+          seg.c2[0],
+          seg.c2[1],
+          seg.to[0],
+          seg.to[1],
+        );
         break;
       case "close":
         context.closePath();
@@ -60,7 +82,12 @@ function tracePath(context: CanvasRenderingContext2D, segments: ReadonlyArray<Pa
   }
 }
 
-export function draw(context: CanvasRenderingContext2D, scene: SceneLike, input: FrameInput, images: ReadonlyMap<string, HTMLImageElement> = new Map()): void {
+export function draw(
+  context: CanvasRenderingContext2D,
+  scene: SceneLike,
+  input: FrameInput,
+  images: ReadonlyMap<string, HTMLImageElement> = new Map(),
+): void {
   const ir = irOf(scene);
   const frame = frameOf(ir, normalize(input));
   const visit = (id: string) => {
@@ -98,13 +125,27 @@ export function draw(context: CanvasRenderingContext2D, scene: SceneLike, input:
         layer.children.forEach(visit);
         break;
       case "rect":
-        context.fillStyle = fillStyleOf(context, state.fill, -w / 2, -h / 2, w, h);
+        context.fillStyle = fillStyleOf(
+          context,
+          state.fill,
+          -w / 2,
+          -h / 2,
+          w,
+          h,
+        );
         traceRect();
         context.fill();
         outline();
         break;
       case "ellipse":
-        context.fillStyle = fillStyleOf(context, state.fill, -w / 2, -h / 2, w, h);
+        context.fillStyle = fillStyleOf(
+          context,
+          state.fill,
+          -w / 2,
+          -h / 2,
+          w,
+          h,
+        );
         traceEllipse();
         context.fill();
         outline();
@@ -117,14 +158,28 @@ export function draw(context: CanvasRenderingContext2D, scene: SceneLike, input:
           const minY = box ? box.min[1] : -h / 2;
           const bw = box ? box.max[0] - box.min[0] : w;
           const bh = box ? box.max[1] - box.min[1] : h;
-          context.fillStyle = fillStyleOf(context, state.fill, minX, minY, bw, bh);
+          context.fillStyle = fillStyleOf(
+            context,
+            state.fill,
+            minX,
+            minY,
+            bw,
+            bh,
+          );
           context.fill();
         }
         outline();
         break;
       }
       case "text":
-        context.fillStyle = fillStyleOf(context, state.fill, -w / 2, -h / 2, w, h);
+        context.fillStyle = fillStyleOf(
+          context,
+          state.fill,
+          -w / 2,
+          -h / 2,
+          w,
+          h,
+        );
         context.font = `${layer.weight} ${layer.fontSize}px ${layer.font}`;
         context.textAlign = "center";
         context.textBaseline = "middle";

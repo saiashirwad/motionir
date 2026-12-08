@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { conic, easing, keyframes, linear, path, radial, scene, time } from "motionir";
+import {
+  conic,
+  easing,
+  keyframes,
+  linear,
+  path,
+  radial,
+  scene,
+  time,
+} from "motionir";
 import { at } from "motionir/query";
 import { TargetError } from "motionir/target";
 import { emit, supports, target } from "@motionir/svg";
@@ -24,7 +33,12 @@ function unescapeXml(s: string): string {
 }
 
 function parseXml(xml: string): XmlNode {
-  const stack: Array<{ tag: string; attrs: Record<string, string>; children: XmlNode[]; text: string }> = [];
+  const stack: Array<{
+    tag: string;
+    attrs: Record<string, string>;
+    children: XmlNode[];
+    text: string;
+  }> = [];
   let root: XmlNode | undefined;
   const token = /<(\/?)([A-Za-z0-9:_-]+)([^>]*?)(\/?)>|([^<]+)/g;
   for (const match of xml.matchAll(token)) {
@@ -37,7 +51,12 @@ function parseXml(xml: string): XmlNode {
     if (closing === "/") {
       const finished = stack.pop()!;
       expect(finished.tag).toBe(tag!);
-      const node: XmlNode = { tag: finished.tag, attrs: finished.attrs, children: finished.children, text: finished.text.trim() };
+      const node: XmlNode = {
+        tag: finished.tag,
+        attrs: finished.attrs,
+        children: finished.children,
+        text: finished.text.trim(),
+      };
       const parent = stack[stack.length - 1];
       if (parent !== undefined) parent.children.push(node);
       else root = node;
@@ -71,10 +90,17 @@ function findAll(node: XmlNode, predicate: (n: XmlNode) => boolean): XmlNode[] {
   return out;
 }
 
-function cubicEase(x1: number, y1: number, x2: number, y2: number, p: number): number {
+function cubicEase(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  p: number,
+): number {
   if (p <= 0) return 0;
   if (p >= 1) return 1;
-  const bez = (a: number, b: number, t: number) => 3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
+  const bez = (a: number, b: number, t: number) =>
+    3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 40; i++) {
@@ -95,7 +121,9 @@ function evalSmilNumber(anim: XmlNode, t: number): number {
     for (let i = 0; i < times.length; i++) if (times[i]! <= p + 1e-9) idx = i;
     return values[idx]!;
   }
-  const splines = (anim.attrs.keySplines ?? "").split(";").map((s) => s.trim().split(/\s+/).map(Number));
+  const splines = (anim.attrs.keySplines ?? "")
+    .split(";")
+    .map((s) => s.trim().split(/\s+/).map(Number));
   expect(splines.length).toBe(values.length - 1);
   for (const sp of splines) {
     for (const c of sp) {
@@ -107,7 +135,8 @@ function evalSmilNumber(anim: XmlNode, t: number): number {
     const t0 = times[i]!;
     const t1 = times[i + 1]!;
     if (t1 === t0) continue;
-    const isLast = i === times.length - 2 || times.slice(i + 1).every((v) => v === t1);
+    const isLast =
+      i === times.length - 2 || times.slice(i + 1).every((v) => v === t1);
     if (p >= t0 - 1e-12 && (p < t1 || (isLast && p <= t1 + 1e-12))) {
       const local = Math.min(1, Math.max(0, (p - t0) / (t1 - t0)));
       const [x1, y1, x2, y2] = splines[i]!;
@@ -122,13 +151,18 @@ function evalSmilVec(anim: XmlNode, t: number): readonly [number, number] {
   const dur = parseFloat(anim.attrs.dur ?? "0");
   const p = dur <= 0 ? 0 : Math.min(1, Math.max(0, t / dur));
   const times = (anim.attrs.keyTimes ?? "").split(";").map(Number);
-  const values = (anim.attrs.values ?? "").split(";").map((pair) => pair.trim().split(/\s+/).map(Number) as [number, number]);
-  const splines = (anim.attrs.keySplines ?? "").split(";").map((s) => s.trim().split(/\s+/).map(Number));
+  const values = (anim.attrs.values ?? "")
+    .split(";")
+    .map((pair) => pair.trim().split(/\s+/).map(Number) as [number, number]);
+  const splines = (anim.attrs.keySplines ?? "")
+    .split(";")
+    .map((s) => s.trim().split(/\s+/).map(Number));
   for (let i = 0; i < times.length - 1; i++) {
     const t0 = times[i]!;
     const t1 = times[i + 1]!;
     if (t1 === t0) continue;
-    const isLast = i === times.length - 2 || times.slice(i + 1).every((v) => v === t1);
+    const isLast =
+      i === times.length - 2 || times.slice(i + 1).every((v) => v === t1);
     if (p >= t0 - 1e-12 && (p < t1 || (isLast && p <= t1 + 1e-12))) {
       const local = Math.min(1, Math.max(0, (p - t0) / (t1 - t0)));
       const [x1, y1, x2, y2] = splines[i]!;
@@ -164,25 +198,44 @@ describe("@motionir/svg", () => {
 
   test("emits valid static SVG with rect, ellipse, curved path, clip, gradients, and text", () => {
     const s = scene({ size: [320, 200] }, (b) => {
-      b.clip("window", { offset: [160, 100], size: [200, 120], radius: 12 }, (g) => {
-        g.rect("bg", {
-          size: [200, 120],
-          radius: 12,
-          fill: linear([0, 0], [1, 1], [[0, "#1e1b4b"], [1, "#312e81"]]),
-        });
-        g.ellipse("orb", {
-          size: [40, 40],
-          offset: [-50, 0],
-          fill: radial([0.5, 0.5], 0.5, [[0, "#ffffff"], [1, "#38bdf8"]]),
-          stroke: { color: "#0ea5e9", width: 2 },
-        });
-        g.path("arc", {
-          segments: path().arc([0, 0], 18, -90, 90),
-          offset: [50, 0],
-          stroke: { color: "#f8fafc", width: 2 },
-        });
-        g.text("label", { content: "A & B < C", fontSize: 16, weight: 600, fill: "#ffffff" });
-      });
+      b.clip(
+        "window",
+        { offset: [160, 100], size: [200, 120], radius: 12 },
+        (g) => {
+          g.rect("bg", {
+            size: [200, 120],
+            radius: 12,
+            fill: linear(
+              [0, 0],
+              [1, 1],
+              [
+                [0, "#1e1b4b"],
+                [1, "#312e81"],
+              ],
+            ),
+          });
+          g.ellipse("orb", {
+            size: [40, 40],
+            offset: [-50, 0],
+            fill: radial([0.5, 0.5], 0.5, [
+              [0, "#ffffff"],
+              [1, "#38bdf8"],
+            ]),
+            stroke: { color: "#0ea5e9", width: 2 },
+          });
+          g.path("arc", {
+            segments: path().arc([0, 0], 18, -90, 90),
+            offset: [50, 0],
+            stroke: { color: "#f8fafc", width: 2 },
+          });
+          g.text("label", {
+            content: "A & B < C",
+            fontSize: 16,
+            weight: 600,
+            fill: "#ffffff",
+          });
+        },
+      );
     });
 
     const { output, report } = emit(s, { title: "Demo Card" });
@@ -197,10 +250,16 @@ describe("@motionir/svg", () => {
     expect(findAll(xml, (n) => n.tag === "clipPath").length).toBe(1);
     expect(findAll(xml, (n) => n.tag === "linearGradient").length).toBe(1);
     expect(findAll(xml, (n) => n.tag === "radialGradient").length).toBe(1);
-    const arcNode = findAll(xml, (n) => n.attrs["data-layer"] === "window/arc")[0]!;
+    const arcNode = findAll(
+      xml,
+      (n) => n.attrs["data-layer"] === "window/arc",
+    )[0]!;
     expect(arcNode.attrs.d).toContain("C");
     expect(arcNode.attrs.fill).toBe("none");
-    const textNode = findAll(xml, (n) => n.attrs["data-layer"] === "window/label")[0]!;
+    const textNode = findAll(
+      xml,
+      (n) => n.attrs["data-layer"] === "window/label",
+    )[0]!;
     expect(textNode.text).toBe("A & B < C");
   });
 
@@ -215,10 +274,17 @@ describe("@motionir/svg", () => {
 
     const { output, report } = emit(s, { fps: 60 });
     expect(report.ok).toBe(true);
-    expect(report.notes.some((n) => n.feature === "easing.overshoot" && n.handling === "baked")).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "easing.overshoot" && n.handling === "baked",
+      ),
+    ).toBe(true);
 
     const xml = parseXml(output);
-    const anim = findAll(xml, (n) => n.tag === "animateTransform" && n.attrs.type === "scale")[0]!;
+    const anim = findAll(
+      xml,
+      (n) => n.tag === "animateTransform" && n.attrs.type === "scale",
+    )[0]!;
     for (const t of [0, 0.1, 0.25, 0.4, 0.6, 0.85, 1]) {
       const [sx, sy] = evalSmilVec(anim, t);
       const expected = at(s, t).value("box", "scale");
@@ -229,7 +295,10 @@ describe("@motionir/svg", () => {
 
   test("bakes interrupted choice blends and matches at()", () => {
     const s = scene({ size: [200, 100], duration: 2 }, (b) => {
-      const mode = b.choice("mode", ["a", "b", "c"], { transition: 0.6, ease: easing.inOut });
+      const mode = b.choice("mode", ["a", "b", "c"], {
+        transition: 0.6,
+        ease: easing.inOut,
+      });
       b.rect("dot", {
         size: [20, 20],
         offset: mode.match({ a: [20, 50], b: [180, 50], c: [100, 50] }),
@@ -243,9 +312,16 @@ describe("@motionir/svg", () => {
 
     const { output, report } = emit(s, { events, fps: 60 });
     expect(report.ok).toBe(true);
-    expect(report.notes.some((n) => n.feature === "interactive" && n.handling === "baked")).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "interactive" && n.handling === "baked",
+      ),
+    ).toBe(true);
     const xml = parseXml(output);
-    const anim = findAll(xml, (n) => n.tag === "animateTransform" && n.attrs.type === "translate")[0]!;
+    const anim = findAll(
+      xml,
+      (n) => n.tag === "animateTransform" && n.attrs.type === "translate",
+    )[0]!;
     for (const t of [0, 0.2, 0.35, 0.45, 0.65, 0.9, 1.2, 2]) {
       const [x, y] = evalSmilVec(anim, t);
       const expected = at(s, { time: t, events }).value("dot", "offset");
@@ -259,7 +335,10 @@ describe("@motionir/svg", () => {
       b.rect("wheel", {
         size: [80, 80],
         offset: [60, 100],
-        fill: conic([0.5, 0.5], 45, [[0, "#ef4444"], [1, "#3b82f6"]]),
+        fill: conic([0.5, 0.5], 45, [
+          [0, "#ef4444"],
+          [1, "#3b82f6"],
+        ]),
       });
       b.hole("slot", { size: [60, 60], offset: [150, 100] });
     });
@@ -268,8 +347,16 @@ describe("@motionir/svg", () => {
     expect(report.ok).toBe(false);
     expect(report.counts.approximated).toBe(1);
     expect(report.counts.dropped).toBe(1);
-    expect(report.notes.some((n) => n.feature === "paint.conic" && n.handling === "approximated")).toBe(true);
-    expect(report.notes.some((n) => n.feature === "layer.hole" && n.handling === "dropped")).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "paint.conic" && n.handling === "approximated",
+      ),
+    ).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "layer.hole" && n.handling === "dropped",
+      ),
+    ).toBe(true);
     expect(output).toContain('data-motionir-hole="slot"');
 
     expect(() => emit(s, { strict: true })).toThrow(TargetError);
@@ -281,13 +368,22 @@ describe("@motionir/svg", () => {
         offset: [150, 40],
         fontSize: 16,
         fill: "#ffffff",
-        content: keyframes(time, [0, "One", easing.step], [1, "Two", easing.step], [2, "Three"]),
+        content: keyframes(
+          time,
+          [0, "One", easing.step],
+          [1, "Two", easing.step],
+          [2, "Three"],
+        ),
       });
     });
 
     const { output, report } = emit(s);
     expect(report.ok).toBe(true);
-    expect(report.notes.some((n) => n.feature === "text.animated" && n.handling === "baked")).toBe(true);
+    expect(
+      report.notes.some(
+        (n) => n.feature === "text.animated" && n.handling === "baked",
+      ),
+    ).toBe(true);
 
     const xml = parseXml(output);
     const texts = findAll(xml, (n) => n.tag === "text");
@@ -296,8 +392,11 @@ describe("@motionir/svg", () => {
     const activeAt = (t: number) =>
       texts
         .filter((node) => {
-          const anim = node.children.find((c) => c.tag === "animate" && c.attrs.attributeName === "display");
-          const display = anim === undefined ? node.attrs.display : evalSmilDiscrete(anim, t);
+          const anim = node.children.find(
+            (c) => c.tag === "animate" && c.attrs.attributeName === "display",
+          );
+          const display =
+            anim === undefined ? node.attrs.display : evalSmilDiscrete(anim, t);
           return display !== "none";
         })
         .map((n) => n.text);
@@ -308,43 +407,87 @@ describe("@motionir/svg", () => {
   });
 
   test("compiles all three real demos and agrees with at() on animated properties", () => {
-    const launchRes = emit(launch, { params: { locale: "ja", theme: "dark" }, strict: true });
+    const launchRes = emit(launch, {
+      params: { locale: "ja", theme: "dark" },
+      strict: true,
+    });
     expect(launchRes.report.ok).toBe(true);
     const launchXml = parseXml(launchRes.output);
-    const heroNode = findAll(launchXml, (n) => n.attrs["data-layer"] === "hero")[0]!;
-    const heroOffsetAnim = findAll(heroNode, (n) => n.tag === "animateTransform" && n.attrs.type === "translate")[0]!;
-    const heroOpacityAnim = heroNode.children.find((n) => n.tag === "animate" && n.attrs.attributeName === "opacity")!;
+    const heroNode = findAll(
+      launchXml,
+      (n) => n.attrs["data-layer"] === "hero",
+    )[0]!;
+    const heroOffsetAnim = findAll(
+      heroNode,
+      (n) => n.tag === "animateTransform" && n.attrs.type === "translate",
+    )[0]!;
+    const heroOpacityAnim = heroNode.children.find(
+      (n) => n.tag === "animate" && n.attrs.attributeName === "opacity",
+    )!;
     for (const t of [0, 0.1, 0.25, 0.5, 5, 10]) {
       const [hx, hy] = evalSmilVec(heroOffsetAnim, t);
       const ho = evalSmilNumber(heroOpacityAnim, t);
-      const frame = at(launch, { time: t, params: { locale: "ja", theme: "dark" } });
+      const frame = at(launch, {
+        time: t,
+        params: { locale: "ja", theme: "dark" },
+      });
       expect(hx).toBeCloseTo(frame.value("hero", "offset")[0], 2);
       expect(hy).toBeCloseTo(frame.value("hero", "offset")[1], 2);
       expect(ho).toBeCloseTo(frame.value("hero", "opacity"), 2);
     }
 
-    const checkoutRes = emit(checkout, { params: { screen: "paying", theme: "light", promo: "applied" }, strict: true });
+    const checkoutRes = emit(checkout, {
+      params: { screen: "paying", theme: "light", promo: "applied" },
+      strict: true,
+    });
     expect(checkoutRes.report.ok).toBe(true);
     const checkoutXml = parseXml(checkoutRes.output);
-    const paySpinner = findAll(checkoutXml, (n) => n.attrs["data-layer"] === "phone/pay/spinner")[0]!;
-    const spinAnim = findAll(paySpinner, (n) => n.tag === "animateTransform" && n.attrs.type === "rotate")[0]!;
+    const paySpinner = findAll(
+      checkoutXml,
+      (n) => n.attrs["data-layer"] === "phone/pay/spinner",
+    )[0]!;
+    const spinAnim = findAll(
+      paySpinner,
+      (n) => n.tag === "animateTransform" && n.attrs.type === "rotate",
+    )[0]!;
     for (const t of [0, 0.45, 0.89, 1.35, 3.0, 5.5]) {
       const deg = evalSmilNumber(spinAnim, t);
-      const expected = at(checkout, { time: t, params: { screen: "paying", theme: "light", promo: "applied" } }).value("phone/pay/spinner", "rotate");
+      const expected = at(checkout, {
+        time: t,
+        params: { screen: "paying", theme: "light", promo: "applied" },
+      }).value("phone/pay/spinner", "rotate");
       expect(deg).toBeCloseTo(expected, 1);
     }
 
-    const deployRes = emit(deploy, { params: { outcome: "failure", env: "production", zoom: 1.1 } });
+    const deployRes = emit(deploy, {
+      params: { outcome: "failure", env: "production", zoom: 1.1 },
+    });
     expect(deployRes.report.ok).toBe(false);
     expect(deployRes.report.counts.dropped).toBe(1);
-    expect(deployRes.report.notes.some((n) => n.feature === "layer.hole" && n.layer === "logs")).toBe(true);
-    expect(deployRes.report.notes.some((n) => n.feature === "easing.overshoot" && n.layer === "preview/badge")).toBe(true);
+    expect(
+      deployRes.report.notes.some(
+        (n) => n.feature === "layer.hole" && n.layer === "logs",
+      ),
+    ).toBe(true);
+    expect(
+      deployRes.report.notes.some(
+        (n) => n.feature === "easing.overshoot" && n.layer === "preview/badge",
+      ),
+    ).toBe(true);
     const deployXml = parseXml(deployRes.output);
-    const barNode = findAll(deployXml, (n) => n.attrs["data-layer"] === "pipeline/bar")[0]!;
-    const barWAnim = barNode.children.find((n) => n.tag === "animate" && n.attrs.attributeName === "width")!;
+    const barNode = findAll(
+      deployXml,
+      (n) => n.attrs["data-layer"] === "pipeline/bar",
+    )[0]!;
+    const barWAnim = barNode.children.find(
+      (n) => n.tag === "animate" && n.attrs.attributeName === "width",
+    )!;
     for (const t of [0, 0.6, 1.8, 3.0, 5.4, 8]) {
       const w = evalSmilNumber(barWAnim, t);
-      const expected = at(deploy, { time: t, params: { outcome: "failure", env: "production", zoom: 1.1 } }).value("pipeline/bar", "size")[0];
+      const expected = at(deploy, {
+        time: t,
+        params: { outcome: "failure", env: "production", zoom: 1.1 },
+      }).value("pipeline/bar", "size")[0];
       expect(w).toBeCloseTo(expected, 1);
     }
   });
@@ -364,13 +507,31 @@ describe("@motionir/svg", () => {
             offset: keyframes(time, [0, [-30, 0]], [2, [30, 0]]),
             rotate: keyframes(time, [0, 0], [2, 90]),
             scale: keyframes(time, [0, [0.8, 0.8]], [2, [1.2, 1.2]]),
-            fill: keyframes(time, [0, "#1d4ed8"], [2, linear([0, 0], [1, 0], [[0, "#1d4ed8"], [1, "#7c3aed"]])]),
+            fill: keyframes(
+              time,
+              [0, "#1d4ed8"],
+              [
+                2,
+                linear(
+                  [0, 0],
+                  [1, 0],
+                  [
+                    [0, "#1d4ed8"],
+                    [1, "#7c3aed"],
+                  ],
+                ),
+              ],
+            ),
           });
         },
       );
     });
 
-    const { output, report } = emit(s, { pretty: false, repeatCount: "indefinite", idPrefix: "x" });
+    const { output, report } = emit(s, {
+      pretty: false,
+      repeatCount: "indefinite",
+      idPrefix: "x",
+    });
     expect(report.ok).toBe(true);
     expect(output.includes("\n")).toBe(false);
     expect(output).toContain('repeatCount="indefinite"');
@@ -378,9 +539,16 @@ describe("@motionir/svg", () => {
     expect(output).toContain('id="x-grad-1"');
 
     const xml = parseXml(output);
-    const cardRoot = findAll(xml, (n) => n.attrs["data-layer"] === "mask/card")[0]!;
+    const cardRoot = findAll(
+      xml,
+      (n) => n.attrs["data-layer"] === "mask/card",
+    )[0]!;
     const transforms = findAll(cardRoot, (n) => n.tag === "animateTransform");
-    expect(transforms.map((n) => n.attrs.type)).toEqual(["translate", "rotate", "scale"]);
+    expect(transforms.map((n) => n.attrs.type)).toEqual([
+      "translate",
+      "rotate",
+      "scale",
+    ]);
 
     const [tAnim, rAnim, sAnim] = transforms;
     for (const t of [0, 0.5, 1, 1.5, 2]) {
@@ -397,7 +565,9 @@ describe("@motionir/svg", () => {
 
     const clipPath = findAll(xml, (n) => n.tag === "clipPath")[0]!;
     const clipRect = clipPath.children[0]!;
-    const clipW = clipRect.children.find((c) => c.attrs.attributeName === "width")!;
+    const clipW = clipRect.children.find(
+      (c) => c.attrs.attributeName === "width",
+    )!;
     expect(evalSmilNumber(clipW, 1)).toBeCloseTo(110, 2);
   });
 });

@@ -21,7 +21,10 @@ const surface = (node: HTMLCanvasElement, size: Vec) =>
       }),
   );
 
-const sourcesOf = (scene: Scene) => Object.values(scene.ir.layers).flatMap((layer) => (layer.kind === "image" ? [layer.src] : []));
+const sourcesOf = (scene: Scene) =>
+  Object.values(scene.ir.layers).flatMap((layer) =>
+    layer.kind === "image" ? [layer.src] : [],
+  );
 
 const loadImage = (src: string) =>
   Effect.sync(() => {
@@ -33,8 +36,16 @@ const loadImage = (src: string) =>
       image.complete
         ? Effect.succeed(image)
         : Effect.callback<HTMLImageElement>((resume) => {
-            image.addEventListener("load", () => resume(Effect.succeed(image)), { once: true });
-            image.addEventListener("error", () => resume(Effect.succeed(image)), { once: true });
+            image.addEventListener(
+              "load",
+              () => resume(Effect.succeed(image)),
+              { once: true },
+            );
+            image.addEventListener(
+              "error",
+              () => resume(Effect.succeed(image)),
+              { once: true },
+            );
           }),
     ),
   );
@@ -59,7 +70,9 @@ export const stage = (scene: Scene) =>
             images.set(src, image);
             yield* render;
           });
-        yield* Effect.forEach(sourcesOf(scene), load, { concurrency: "unbounded" }).pipe(Effect.forkScoped);
+        yield* Effect.forEach(sourcesOf(scene), load, {
+          concurrency: "unbounded",
+        }).pipe(Effect.forkScoped);
         yield* render;
         yield* Stream.runForEach(changes, (next: TraceValue) =>
           Effect.sync(() => {

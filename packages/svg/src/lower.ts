@@ -1,6 +1,11 @@
 import type { Color, Ease, PathSeg, Property, Vec } from "motionir";
 import type { Curve } from "motionir/query";
-import { atomizeCurve, clamp, formatNumber, type LowerContext } from "motionir/target";
+import {
+  atomizeCurve,
+  clamp,
+  formatNumber,
+  type LowerContext,
+} from "motionir/target";
 
 export interface SmilTrack {
   readonly animated: boolean;
@@ -18,7 +23,10 @@ export const rgbOf = (color: Color): string =>
 
 export const alphaOf = (color: Color): number => clamp(color[3], 0, 1);
 
-export function pathDataOf(segments: ReadonlyArray<PathSeg>, precision: number): string {
+export function pathDataOf(
+  segments: ReadonlyArray<PathSeg>,
+  precision: number,
+): string {
   const n = (v: number) => formatNumber(v, precision);
   const parts: string[] = [];
   for (const seg of segments) {
@@ -30,7 +38,9 @@ export function pathDataOf(segments: ReadonlyArray<PathSeg>, precision: number):
         parts.push(`L${n(seg.to[0])} ${n(seg.to[1])}`);
         break;
       case "cubic":
-        parts.push(`C${n(seg.c1[0])} ${n(seg.c1[1])} ${n(seg.c2[0])} ${n(seg.c2[1])} ${n(seg.to[0])} ${n(seg.to[1])}`);
+        parts.push(
+          `C${n(seg.c1[0])} ${n(seg.c1[1])} ${n(seg.c2[0])} ${n(seg.c2[1])} ${n(seg.to[0])} ${n(seg.to[1])}`,
+        );
         break;
       case "close":
         parts.push("Z");
@@ -45,7 +55,10 @@ const splineOf = (ease: Ease, precision: number): string =>
     ? `${formatNumber(ease.x1, precision)} ${formatNumber(ease.y1, precision)} ${formatNumber(ease.x2, precision)} ${formatNumber(ease.y2, precision)}`
     : linearSpline;
 
-const staticTrack = (mode: "spline" | "discrete", initial: string): SmilTrack => ({
+const staticTrack = (
+  mode: "spline" | "discrete",
+  initial: string,
+): SmilTrack => ({
   animated: false,
   mode,
   initial,
@@ -79,7 +92,13 @@ export function lowerContinuous<T>(
   const values: string[] = [atoms[0]!.v0];
   const splines: string[] = [];
 
-  const emitSpan = (t0: number, t1: number, v0: string, v1: string, spline: string) => {
+  const emitSpan = (
+    t0: number,
+    t1: number,
+    v0: string,
+    v1: string,
+    spline: string,
+  ) => {
     const nt0 = clamp(t0 / duration, 0, 1);
     const nt1 = clamp(t1 / duration, 0, 1);
     if (values[values.length - 1] !== v0) {
@@ -95,14 +114,22 @@ export function lowerContinuous<T>(
   for (const atom of atoms) {
     if (atom.ease.kind === "step") {
       emitSpan(atom.t0, atom.t1, atom.v0, atom.v0, linearSpline);
-      if (atom.v0 !== atom.v1) emitSpan(atom.t1, atom.t1, atom.v0, atom.v1, linearSpline);
+      if (atom.v0 !== atom.v1)
+        emitSpan(atom.t1, atom.t1, atom.v0, atom.v1, linearSpline);
     } else {
-      emitSpan(atom.t0, atom.t1, atom.v0, atom.v1, splineOf(atom.ease, precision));
+      emitSpan(
+        atom.t0,
+        atom.t1,
+        atom.v0,
+        atom.v1,
+        splineOf(atom.ease, precision),
+      );
     }
   }
 
   const lastAtom = atoms[atoms.length - 1]!;
-  if (lastAtom.v1 !== endValue) emitSpan(duration, duration, lastAtom.v1, endValue, linearSpline);
+  if (lastAtom.v1 !== endValue)
+    emitSpan(duration, duration, lastAtom.v1, endValue, linearSpline);
 
   if (timeValues[0]! > 0) {
     timeValues.unshift(0);
@@ -115,7 +142,8 @@ export function lowerContinuous<T>(
     splines.push(linearSpline);
   }
 
-  if (values.every((v) => v === values[0])) return staticTrack("spline", values[0]!);
+  if (values.every((v) => v === values[0]))
+    return staticTrack("spline", values[0]!);
 
   return {
     animated: true,
@@ -127,10 +155,15 @@ export function lowerContinuous<T>(
   };
 }
 
-export function lowerDiscrete<T>(curve: Curve<T>, format: (value: T) => string, ctx: LowerContext): SmilTrack {
+export function lowerDiscrete<T>(
+  curve: Curve<T>,
+  format: (value: T) => string,
+  ctx: LowerContext,
+): SmilTrack {
   const { duration, precision } = ctx;
   const initial = format(curve.at(0));
-  if (duration <= 0 || curve.segments.length === 0) return staticTrack("discrete", initial);
+  if (duration <= 0 || curve.segments.length === 0)
+    return staticTrack("discrete", initial);
   const times: string[] = [];
   const values: string[] = [];
   for (const seg of curve.segments) {
@@ -146,12 +179,22 @@ export function lowerDiscrete<T>(curve: Curve<T>, format: (value: T) => string, 
     values.push(endVal);
   }
   if (values.length <= 1) return staticTrack("discrete", values[0] ?? initial);
-  return { animated: true, mode: "discrete", initial: values[0]!, times, values, splines: [] };
+  return {
+    animated: true,
+    mode: "discrete",
+    initial: values[0]!,
+    times,
+    values,
+    splines: [],
+  };
 }
 
 export function conicEndpoints(angleDeg: number): readonly [Vec, Vec] {
   const rad = (angleDeg * Math.PI) / 180;
   const dx = 0.5 * Math.cos(rad);
   const dy = 0.5 * Math.sin(rad);
-  return [[0.5 - dx, 0.5 - dy], [0.5 + dx, 0.5 + dy]];
+  return [
+    [0.5 - dx, 0.5 - dy],
+    [0.5 + dx, 0.5 + dy],
+  ];
 }
