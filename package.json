@@ -8,6 +8,7 @@
   "scripts": {
     "check": "tsc && bun test",
     "motionir": "bun packages/cli/src/bin.ts",
+    "player:demo": "bun packages/player/demo/serve.ts",
     "workbench": "bun workbench/serve.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check"

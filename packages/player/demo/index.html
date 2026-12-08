@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@motionir/player demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #09090b;
+        --surface: #141418;
+        --border: #27272a;
+        --text: #f4f4f5;
+        --muted: #a1a1aa;
+        --accent: #4f46e5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.4 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          sans-serif;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      main {
+        width: min(760px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+        display: grid;
+        gap: 16px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      select,
+      button {
+        background: #1f1f25;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.active {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .stage-wrap {
+        display: grid;
+        place-items: center;
+        background: #0c0c10;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+        min-height: 240px;
+      }
+      canvas {
+        display: block;
+        border-radius: 10px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      }
+      .transport {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .transport input[type="range"] {
+        flex: 1;
+      }
+      .mono {
+        font:
+          12px/1 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: var(--muted);
+        min-width: 56px;
+        text-align: right;
+      }
+      #controls {
+        display: grid;
+        gap: 12px;
+        border-top: 1px solid var(--border);
+        padding-top: 14px;
+      }
+      .control-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .control-label {
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 500;
+        min-width: 96px;
+      }
+      .pill-group {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .range-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+      }
+      .range-group input[type="range"] {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>@motionir/player</h1>
+        <select id="scene-select" aria-label="Example scene"></select>
+      </header>
+      <div class="stage-wrap">
+        <canvas id="stage"></canvas>
+      </div>
+      <div class="transport">
+        <button id="toggle-play" type="button">Pause</button>
+        <button id="restart" type="button">Restart</button>
+        <input
+          id="scrubber"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0"
+          aria-label="Timeline"
+        />
+        <span id="time-readout" class="mono">0.00s</span>
+      </div>
+      <div id="controls"></div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

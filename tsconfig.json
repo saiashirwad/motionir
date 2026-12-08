@@ -19,6 +19,7 @@
   "include": [
     "packages/*/src",
     "packages/*/test",
+    "packages/player/demo",
     "bench",
     "examples",
     "workbench",
