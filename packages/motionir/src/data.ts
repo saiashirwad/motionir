@@ -16,4 +16,5 @@ export {
   type RuleData,
 } from "./ast.ts";
 export { freeze, properties } from "./ir.ts";
+export { isScene, mkScene, type SceneData } from "./types.ts";
 export { traceIssues, validateIR } from "./validate.ts";

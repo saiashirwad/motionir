@@ -589,4 +589,31 @@ describe("result", () => {
   test("ir survives a JSON round trip unchanged", () => {
     expect(JSON.parse(JSON.stringify(demo.ir))).toEqual(demo.ir);
   });
+
+  test("scene.layer looks up nested layers by slash path and throws on unknown ids", () => {
+    const s = scene({ size: [200, 100] }, (r) => {
+      r.group("a", (g) => {
+        g.group("b", (inner) => {
+          inner.rect("c", { size: [20, 10], offset: [50, 50] });
+        });
+      });
+    });
+    expect(s.layer("a")).toEqual({ ref: "layer", id: "a", kind: "group" });
+    expect(s.layer("a/b/c")).toEqual({
+      ref: "layer",
+      id: "a/b/c",
+      kind: "rect",
+    });
+    expect(Object.isFrozen(s.layer("a/b/c"))).toBe(true);
+    let caught: unknown;
+    try {
+      s.layer("a/b/missing");
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(SceneError);
+    expect((caught as SceneError).issues).toEqual([
+      { path: "layers.a/b/missing", message: "unknown layer a/b/missing" },
+    ]);
+  });
 });

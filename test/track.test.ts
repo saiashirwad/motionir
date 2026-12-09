@@ -145,7 +145,6 @@ describe("tracks reproduce the reference evaluator", () => {
     for (const seed of seeds.slice(0, 60)) {
       const { ir, bases } = arbitrary(seed);
       const r = random(seed * 104729);
-      const scene = { ir, refs: {}, sources: {}, checks: [] };
       for (const base of bases) {
         const end = horizon(ir);
         for (const time of [
@@ -154,7 +153,7 @@ describe("tracks reproduce the reference evaluator", () => {
           end + 1.3,
           ...Array.from({ length: 6 }, () => r.between(0, end + 0.5)),
         ]) {
-          const mine = at(scene, { ...base, time });
+          const mine = at(ir, { ...base, time });
           const theirs = referenceFrame(ir, { ...base, time });
           for (const id of Object.keys(ir.layers)) {
             const [a, b] = [mine.layer(id), theirs.layer(id)];

@@ -22,6 +22,7 @@ import {
 } from "./ir.ts";
 import { baselineOf, boxOf, stackOf, uncovered } from "./text.ts";
 import {
+  mkScene,
   SceneError,
   type ChoiceRef,
   type ClipProps,
@@ -790,5 +791,5 @@ export function scene<R>(
   const issues = validateIR(draft);
   if (issues.length > 0) throw new SceneError(issues);
   const ir: SceneIR = JSON.parse(JSON.stringify(draft));
-  return freeze({ ir, refs, sources: state.sources });
+  return mkScene({ ir, refs, sources: state.sources });
 }

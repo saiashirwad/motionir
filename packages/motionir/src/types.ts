@@ -1,20 +1,21 @@
 import type { Predicate, RuleKind } from "./ast.ts";
 import type { Face } from "./font.ts";
-import type {
-  Anchor,
-  Binding,
-  Box,
-  Color,
-  Ease,
-  LayerKind,
-  Location,
-  Paint,
-  PathSeg,
-  Property,
-  PropertyMap,
-  SceneIR,
-  Trace,
-  Vec,
+import {
+  freeze,
+  type Anchor,
+  type Binding,
+  type Box,
+  type Color,
+  type Ease,
+  type LayerKind,
+  type Location,
+  type Paint,
+  type PathSeg,
+  type Property,
+  type PropertyMap,
+  type SceneIR,
+  type Trace,
+  type Vec,
 } from "./ir.ts";
 
 export type { Box } from "./ir.ts";
@@ -214,10 +215,36 @@ export interface Scope {
   ): RangeRef;
 }
 
-export interface Scene<R = unknown> {
+export interface SceneData<R = unknown> {
   readonly ir: SceneIR;
   readonly refs: R;
   readonly sources: Readonly<Record<string, Location>>;
+}
+
+export interface Scene<R = unknown> extends SceneData<R> {
+  layer(id: string): LayerRef;
+}
+
+const sceneProto = Object.freeze({
+  layer(this: SceneData, id: string): LayerRef {
+    const found = Object.prototype.hasOwnProperty.call(this.ir.layers, id)
+      ? this.ir.layers[id]
+      : undefined;
+    if (found === undefined)
+      throw new SceneError([
+        { path: `layers.${id}`, message: `unknown layer ${id}` },
+      ]);
+    return freeze({ ref: "layer", id, kind: found.kind });
+  },
+});
+
+export const isScene = (value: unknown): value is Scene =>
+  typeof value === "object" &&
+  value !== null &&
+  Object.getPrototypeOf(value) === sceneProto;
+
+export function mkScene<R>(data: SceneData<R>): Scene<R> {
+  return freeze(Object.assign(Object.create(sceneProto), data));
 }
 
 export type SceneLike = Scene | SceneIR;

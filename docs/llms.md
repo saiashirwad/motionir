@@ -6,7 +6,7 @@ Every module section below lists its exact runtime exports.
 
 ## `motionir`
 
-- `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Scope `s` methods:
+- `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Returned `Scene` exposes `.ir`, `.refs`, `.sources`, and `.layer("a/b/c")` path lookup (throws `SceneError` on unknown id). Scope `s` methods:
   - Layers: `group(id, [props], body)`, `clip(id, { shape?: "rect" | "ellipse" | PathInput, size?, radius?, ...transform }, body)`, `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`.
   - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
   - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
@@ -92,6 +92,8 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 - `mkNum`: `mkNum(data) => Num` — attaches fluent `NumOps` prototype.
 - `mkBool`: `mkBool(data) => Bool` — attaches fluent `BoolOps` prototype.
 - `mkRule`: `mkRule(data) => Rule` — attaches fluent `RuleOps` prototype.
+- `mkScene`: `mkScene(data) => Scene` — attaches `.layer(id)` lookup prototype.
+- `isScene`: type guard for `Scene`.
 - `isNum`: type guard for `Num`.
 - `isBool`: type guard distinguishing `Bool` from `Rule`.
 - `isPredicate`: type guard for `Bool | Rule`.

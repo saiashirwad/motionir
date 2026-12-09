@@ -5,9 +5,11 @@ import {
   isBool,
   isNum,
   isPredicate,
+  isScene,
   mkBool,
   mkNum,
   mkRule,
+  mkScene,
   properties,
   validateIR,
   type Bool,
@@ -33,6 +35,7 @@ import type {
   Paint,
   Param,
   PathSeg,
+  Scene,
   SceneIR,
   Trace,
   Vec,
@@ -438,11 +441,14 @@ export const LocationSchema: Schema.Codec<Location> = Schema.Struct({
   column: Schema.Finite,
 });
 
-export const SceneSchema = Schema.Struct({
+const SceneStruct = Schema.Struct({
   ir: SceneIRSchema,
   refs: Schema.Unknown,
   sources: Schema.Record(Schema.String, LocationSchema),
 });
+
+export const SceneSchema: Schema.Codec<Scene, typeof SceneStruct.Encoded> =
+  withOps(SceneStruct, isScene, mkScene);
 
 const CheckStruct = Schema.Struct({
   label: Schema.String,
@@ -455,7 +461,9 @@ export const CheckSchema: Schema.Codec<Check, typeof CheckStruct.Encoded> =
   CheckStruct;
 
 export const sceneModule = (exported: Readonly<Record<string, unknown>>) => ({
-  scenes: Record.filter(exported, Schema.is(SceneSchema)),
+  scenes: Record.map(Record.filter(exported, Schema.is(SceneStruct)), (value) =>
+    isScene(value) ? value : mkScene(value),
+  ),
   checks: Object.values(exported)
     .filter(Schema.is(Schema.Array(CheckSchema)))
     .flat(),

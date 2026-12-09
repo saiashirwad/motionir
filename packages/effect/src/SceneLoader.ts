@@ -11,6 +11,7 @@ import {
 } from "effect";
 import { CliError } from "effect/cli";
 import type { Location, Scene } from "motionir";
+import { mkScene } from "motionir/ir";
 import type { Check } from "motionir/prove";
 import { LocationSchema, sceneModule } from "./schema.ts";
 
@@ -128,7 +129,11 @@ export class SceneLoader extends Context.Service<
         return {
           file,
           name,
-          scene: { ...scene, sources: Record.map(scene.sources, local) },
+          scene: mkScene({
+            ir: scene.ir,
+            refs: scene.refs,
+            sources: Record.map(scene.sources, local),
+          }),
           checks: checks.map((check) => ({
             ...check,
             ...(check.source && { source: local(check.source) }),
