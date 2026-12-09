@@ -30,23 +30,33 @@ const listExamples = Effect.fn("listExamples")(function* () {
     .sort();
 });
 
+const cache = new Map<
+  string,
+  { stamp: string; value: (typeof Loaded)["Encoded"] }
+>();
+
 const example = Effect.fn("example")(function* (name: string) {
+  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const examplesDir = path.join(import.meta.dir, "..", "examples");
-  const loaded = yield* (yield* SceneLoader).load(
-    path.join(examplesDir, `${name}.ts`),
-    Option.none(),
-  );
+  const file = path.join(examplesDir, `${name}.ts`);
+  const info = yield* fs.stat(file);
+  const stamp = `${Option.getOrUndefined(info.mtime)?.getTime() ?? 0}:${info.size}`;
+  const hit = cache.get(name);
+  if (hit?.stamp === stamp) return hit.value;
+  const loaded = yield* (yield* SceneLoader).load(file, Option.none());
   const timed = yield* Stream.runCollect(
     (yield* Prover).outcomes(loaded.scene, loaded.checks),
   );
-  return Schema.encodeSync(Loaded)(
+  const value = Schema.encodeSync(Loaded)(
     loadedOf(
       name,
       loaded,
       timed.map(({ outcome }) => outcome),
     ),
   );
+  cache.set(name, { stamp, value });
+  return value;
 });
 
 const server = Bun.serve({
