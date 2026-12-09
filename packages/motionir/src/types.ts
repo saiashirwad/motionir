@@ -153,7 +153,7 @@ export type EllipseProps = ShapeProps;
 export type PathProps = ShapeProps &
   (
     | {
-        readonly segments: PathInput;
+        readonly segments: Value<PathInput>;
         readonly points?: never;
         readonly closed?: never;
       }

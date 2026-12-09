@@ -7,7 +7,15 @@ import {
   paintMaxAlpha,
   samplePaintColor,
 } from "./evaluate.ts";
-import type { Ease, Layer, Paint, Property, SceneIR, Vec } from "./ir.ts";
+import type {
+  Ease,
+  Layer,
+  Paint,
+  PathSeg,
+  Property,
+  SceneIR,
+  Vec,
+} from "./ir.ts";
 import { ellipseSegments, rectSegments, trimSegments } from "./path.ts";
 import { pathBounds } from "./space.ts";
 import { clipsOf, isContainer, parentsOf } from "./tree.ts";
@@ -399,8 +407,12 @@ export function layerBoundsAt(
   layer: Layer,
   sizeCurve: Curve<Vec>,
   t: number,
+  segmentsCurve?: Curve<ReadonlyArray<PathSeg>>,
 ): readonly [number, number, number, number] {
-  const box = layer.kind === "path" ? pathBounds(layer.segments) : undefined;
+  const box =
+    layer.kind === "path" && segmentsCurve !== undefined
+      ? pathBounds(segmentsCurve.at(t))
+      : undefined;
   if (box !== undefined)
     return [
       box.min[0],

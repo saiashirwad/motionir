@@ -290,26 +290,30 @@ export function arbitrary(seed: number): Arbitrary {
           ? { kind: "ellipse" }
           : roll < 0.85
             ? textOf(r.int(8, 24))
-            : {
-                kind: "path",
-                segments: [
-                  { kind: "move", to: [0, 0] },
-                  {
-                    kind: "cubic",
-                    c1: [round(r.between(-20, 20)), round(r.between(-20, 20))],
-                    c2: [5, -10],
-                    to: [10, 5],
-                  },
-                  ...(r.chance(0.5) ? [{ kind: "close" as const }] : []),
-                ],
-              };
+            : { kind: "path" };
     return id;
   };
   const root = grow(0);
   const bindings: Record<string, Record<string, Binding<unknown>>> = {};
   for (const [id, layer] of Object.entries(layers)) {
     const own: Record<string, Binding<unknown>> = {};
+    if (layer.kind === "path") {
+      own.segments = {
+        kind: "const",
+        value: [
+          { kind: "move", to: [0, 0] },
+          {
+            kind: "cubic",
+            c1: [round(r.between(-20, 20)), round(r.between(-20, 20))],
+            c2: [5, -10],
+            to: [10, 5],
+          },
+          ...(r.chance(0.5) ? [{ kind: "close" as const }] : []),
+        ],
+      };
+    }
     for (const property of properties) {
+      if (property === "segments") continue;
       if (
         layer.kind === "group" &&
         !["offset", "rotate", "scale", "opacity", "visible", "clip"].includes(

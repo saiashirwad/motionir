@@ -66,9 +66,7 @@ describe("connect", () => {
 
     const orthoLayer = s.ir.layers[s.refs.ortho.line.id]!;
     expect(orthoLayer.kind).toBe("path");
-    if (orthoLayer.kind === "path") {
-      expect(orthoLayer.segments.length).toBe(3);
-    }
+    expect(at(s, 0).value(s.refs.ortho.line, "segments").length).toBe(3);
     expect(s.refs.ortho.arrowStart).toBeDefined();
     expect(s.refs.ortho.arrowEnd).toBeDefined();
     expect(s.refs.ortho.label).toBeDefined();
@@ -76,9 +74,9 @@ describe("connect", () => {
 
     const curveLayer = s.ir.layers[s.refs.curve.line.id]!;
     expect(curveLayer.kind).toBe("path");
-    if (curveLayer.kind === "path") {
-      expect(curveLayer.segments[1]?.kind).toBe("cubic");
-    }
+    expect(at(s, 0).value(s.refs.curve.line, "segments")[1]?.kind).toBe(
+      "cubic",
+    );
     expect(at(s, 0).value(s.refs.curve.label!, "content")).toBe("ACK");
   });
 

@@ -9,6 +9,7 @@ import type {
 } from "motionir";
 import { track, type Curve } from "motionir/query";
 import {
+  atomizeCurve,
   clamp,
   firstPaintOf,
   initTargetContext,
@@ -301,7 +302,9 @@ function buildFillShape(
   const firstTemplate = firstPaintOf(fillCurve) ?? fillCurve.at(0);
 
   const pathBox =
-    layer.kind === "path" ? pathBounds(layer.segments) : undefined;
+    layer.kind === "path"
+      ? pathBounds(track(ctx.ir, layerId, "segments", ctx.queryOptions).at(0))
+      : undefined;
 
   const endpointsFor = (paint: Paint, size: Vec): readonly [Vec, Vec] => {
     const minX = pathBox !== undefined ? pathBox.min[0] : -size[0] / 2;
@@ -1016,16 +1019,55 @@ function emitSubtree(
 
     case "path": {
       const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-      const geom: LottieShapeItem[] = segmentsToBeziers(
-        layer.segments,
+      const segmentsCurve = track(
+        ctx.ir,
+        layerId,
+        "segments",
+        ctx.queryOptions,
+      );
+      const initialBeziers = segmentsToBeziers(
+        segmentsCurve.at(0),
         [0, 0],
         ctx.precision,
-      ).map((bez, i) => ({
-        ty: "sh",
-        d: 1,
-        ks: { a: 0, k: bez },
-        nm: `Path ${i + 1}`,
-      }));
+      );
+      const lowered =
+        ctx.duration <= 0
+          ? undefined
+          : atomizeCurve(segmentsCurve, {
+              layer: layerId,
+              property: "segments",
+              ctx,
+              transform: (segs) =>
+                segmentsToBeziers(segs, [0, 0], ctx.precision),
+              same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+              trackNote: false,
+            });
+      const geom: LottieShapeItem[] = initialBeziers.map((bez, i) => {
+        if (lowered === undefined || !lowered.animated) {
+          return {
+            ty: "sh",
+            d: 1,
+            ks: { a: 0, k: bez },
+            nm: `Path ${i + 1}`,
+          };
+        }
+        const keyframes: LottieKeyframe<readonly [LottieBezier]>[] = [];
+        for (const atom of lowered.atoms) {
+          const t = round(atom.t0 * ctx.fps, ctx.precision);
+          const handles = handlesFor(atom.ease, 1, ctx.precision);
+          keyframes.push({ t, s: [atom.v0[i]!], ...handles });
+        }
+        keyframes.push({
+          t: round(ctx.duration * ctx.fps, ctx.precision),
+          s: [lowered.endValue[i]!],
+        });
+        return {
+          ty: "sh",
+          d: 1,
+          ks: { a: 1, k: keyframes },
+          nm: `Path ${i + 1}`,
+        };
+      });
       pushShapeLayer(
         layerId,
         layer,

@@ -19,6 +19,7 @@ import type {
   Ease,
   Keyframe,
   Paint,
+  PathSeg,
   Property,
   PropertyMap,
   SceneIR,
@@ -134,21 +135,54 @@ function knot<T>(b: Builder<T>, t: number, point: T, shape: Shape<T>): void {
 
 type PropertyValue = PropertyMap[Property];
 
-const isTuple = (value: PropertyValue): value is Vec | Color =>
-  Array.isArray(value);
+const isNumberTuple = (value: PropertyValue): value is Vec | Color =>
+  Array.isArray(value) && (value.length === 0 || typeof value[0] === "number");
+
+const isSegmentList = (value: PropertyValue): value is ReadonlyArray<PathSeg> =>
+  Array.isArray(value) && (value.length === 0 || typeof value[0] !== "number");
+
+const sameSeg = (a: PathSeg, b: PathSeg): boolean => {
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "move":
+    case "line": {
+      const sb = b as Extract<PathSeg, { kind: "move" | "line" }>;
+      return a.to[0] === sb.to[0] && a.to[1] === sb.to[1];
+    }
+    case "cubic": {
+      const sb = b as Extract<PathSeg, { kind: "cubic" }>;
+      return (
+        a.c1[0] === sb.c1[0] &&
+        a.c1[1] === sb.c1[1] &&
+        a.c2[0] === sb.c2[0] &&
+        a.c2[1] === sb.c2[1] &&
+        a.to[0] === sb.to[0] &&
+        a.to[1] === sb.to[1]
+      );
+    }
+    case "close":
+      return true;
+  }
+};
 
 const asPaint = (value: PropertyValue): Paint | undefined =>
   typeof value === "number" ||
   typeof value === "string" ||
   typeof value === "boolean" ||
-  isTuple(value)
+  Array.isArray(value)
     ? undefined
-    : value;
+    : (value as Paint);
 
 const same = (a: PropertyValue, b: PropertyValue): boolean => {
   if (a === b) return true;
-  if (isTuple(a) && isTuple(b)) {
-    return a.length === b.length && a.every((x, i) => x === b[i]);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    if (a.length === 0) return true;
+    if (isNumberTuple(a) && isNumberTuple(b))
+      return a.every((x, i) => x === b[i]);
+    if (isSegmentList(a) && isSegmentList(b))
+      return a.every((seg, i) => sameSeg(seg, b[i]!));
+    return false;
   }
   const pa = asPaint(a);
   const pb = asPaint(b);

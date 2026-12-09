@@ -163,7 +163,9 @@ export const format = (value: Value): string =>
             ? value.kind === "solid"
               ? hexOf(value.color)
               : `${value.kind}(${value.stops.map(([, c]) => hexOf(c)).join("→")})`
-            : `${value[0].toFixed(1)}, ${value[1].toFixed(1)}`;
+            : typeof value[0] === "number" && typeof value[1] === "number"
+              ? `${value[0].toFixed(1)}, ${value[1].toFixed(1)}`
+              : `${value.length} segs`;
 
 const boundsOf = (pieces: ReadonlyArray<Piece<Value>>): Bounds | undefined => {
   const all = pieces.flatMap((piece) => [

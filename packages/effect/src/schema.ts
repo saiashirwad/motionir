@@ -220,7 +220,6 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("path"),
-    segments: Schema.Array(PathSeg),
     stroke: Schema.optionalKey(StrokeStyleSchema),
     bleed: FlagTrue,
   }),
@@ -260,6 +259,7 @@ const Bindings: Schema.Codec<Bindings> = Schema.Struct({
   strokeTrim: Schema.optionalKey(VecBinding),
   visible: Schema.optionalKey(bindingOf(Schema.Boolean)),
   content: Schema.optionalKey(bindingOf(Schema.String)),
+  segments: Schema.optionalKey(bindingOf(Schema.Array(PathSeg))),
 });
 
 const Clock: Schema.Codec<Clock> = Schema.Union([

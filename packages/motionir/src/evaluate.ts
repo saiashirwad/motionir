@@ -5,6 +5,7 @@ import type {
   Ease,
   Paint,
   PaintStop,
+  PathSeg,
   Property,
   PropertyMap,
   SceneIR,
@@ -35,6 +36,7 @@ export const defaults: PropertyMap = {
   strokeTrim: [0, 1],
   visible: true,
   content: "",
+  segments: [],
 };
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
@@ -199,6 +201,50 @@ export const sizeOf = ({ min, max }: Box): Vec => [
   max[1] - min[1],
 ];
 
+export function mixSegments(
+  a: ReadonlyArray<PathSeg>,
+  b: ReadonlyArray<PathSeg>,
+  u: number,
+): ReadonlyArray<PathSeg> {
+  if (u === 0) return a;
+  if (u === 1) return b;
+  if (a.length !== b.length) return u < 0.5 ? a : b;
+  const out: PathSeg[] = [];
+  for (let i = 0; i < a.length; i++) {
+    const sa = a[i]!;
+    const sb = b[i]!;
+    if (sa.kind !== sb.kind) return u < 0.5 ? a : b;
+    switch (sa.kind) {
+      case "move":
+        out.push({
+          kind: "move",
+          to: lerpVec(sa.to, (sb as Extract<PathSeg, { kind: "move" }>).to, u),
+        });
+        break;
+      case "line":
+        out.push({
+          kind: "line",
+          to: lerpVec(sa.to, (sb as Extract<PathSeg, { kind: "line" }>).to, u),
+        });
+        break;
+      case "cubic": {
+        const cb = sb as Extract<PathSeg, { kind: "cubic" }>;
+        out.push({
+          kind: "cubic",
+          c1: lerpVec(sa.c1, cb.c1, u),
+          c2: lerpVec(sa.c2, cb.c2, u),
+          to: lerpVec(sa.to, cb.to, u),
+        });
+        break;
+      }
+      case "close":
+        out.push({ kind: "close" });
+        break;
+    }
+  }
+  return out;
+}
+
 export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   offset: lerpVec,
   pivot: lerpVec,
@@ -213,6 +259,7 @@ export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   strokeTrim: lerpVec,
   visible: pick,
   content: pick,
+  segments: mixSegments,
 };
 
 export const clamp = (t: number, min: number, max: number) =>
@@ -236,7 +283,7 @@ export const widthOf = (property: Property): number =>
         property === "size" ||
         property === "strokeTrim"
       ? 2
-      : isDiscrete(property)
+      : isDiscrete(property) || property === "segments"
         ? 0
         : 1;
 

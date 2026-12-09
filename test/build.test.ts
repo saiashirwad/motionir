@@ -339,13 +339,16 @@ describe("props", () => {
         "A A": { min: [-13.2890625, -9.6796875], max: [13.2890625, 9.6796875] },
       },
     });
-    expect(s.ir.layers.p).toEqual({
-      kind: "path",
-      segments: [
-        { kind: "move", to: [0, 0] },
-        { kind: "line", to: [1, 1] },
-        { kind: "close" },
-      ],
+    expect(s.ir.layers.p).toEqual({ kind: "path" });
+    expect(s.ir.bindings.p).toEqual({
+      segments: {
+        kind: "const",
+        value: [
+          { kind: "move", to: [0, 0] },
+          { kind: "line", to: [1, 1] },
+          { kind: "close" },
+        ],
+      },
     });
     expect(s.ir.layers.i).toEqual({ kind: "image", src: "a.png" });
     expect(s.ir.bindings.t).toEqual({

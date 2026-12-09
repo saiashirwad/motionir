@@ -835,7 +835,10 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       return;
     }
     up(id, ["offset", "pivot", "rotate", "scale"], shift);
-    if (layer.kind === "path") return;
+    if (layer.kind === "path") {
+      read(id, "segments", shift);
+      return;
+    }
     if (layer.kind === "text") read(id, "content", shift);
     else read(id, "size", shift);
   };

@@ -194,9 +194,10 @@ export function draw(
         outline(() => ellipseSegments(w, h));
         break;
       case "path": {
-        tracePath(ctx, layer.segments);
+        const segs = frame.value(id, "segments");
+        tracePath(ctx, segs);
         if (paintMaxAlpha(state.fill) > 0) {
-          const box = pathBounds(layer.segments);
+          const box = pathBounds(segs);
           const minX = box ? box.min[0] : -w / 2;
           const minY = box ? box.min[1] : -h / 2;
           const bw = box ? box.max[0] - box.min[0] : w;
@@ -204,7 +205,7 @@ export function draw(
           ctx.fillStyle = fillStyleOf(ctx, state.fill, minX, minY, bw, bh);
           ctx.fill();
         }
-        outline(() => layer.segments);
+        outline(() => segs);
         break;
       }
       case "text": {

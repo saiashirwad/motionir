@@ -80,6 +80,7 @@ export interface PropertyMap {
   readonly strokeTrim: Vec;
   readonly visible: boolean;
   readonly content: string;
+  readonly segments: ReadonlyArray<PathSeg>;
 }
 
 export type Property = keyof PropertyMap;
@@ -98,8 +99,9 @@ export const properties = Object.values({
   strokeTrim: "strokeTrim",
   visible: "visible",
   content: "content",
+  segments: "segments",
 } satisfies { readonly [P in Property]: P });
-export type Continuous = Exclude<Property, "visible" | "content">;
+export type Continuous = Exclude<Property, "visible" | "content" | "segments">;
 export type Discrete = "visible" | "content";
 
 export interface Keyframe<T> {
@@ -161,7 +163,6 @@ export type Layer =
     }
   | {
       readonly kind: "path";
-      readonly segments: ReadonlyArray<PathSeg>;
       readonly stroke?: StrokeStyle;
       readonly bleed?: true;
     }

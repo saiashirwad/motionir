@@ -7,7 +7,7 @@ Every module section below lists its exact runtime exports.
 ## `motionir`
 
 - `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs, (refs) => checks?) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Returned `Scene` exposes `.ir`, `.refs`, `.sources`, `.checks`, and `.layer("a/b/c")` path lookup (throws `SceneError` on unknown id). Scope `s` methods:
-  - Layers: `group(id, [props], body)` (with optional `clip: { shape?, size?, radius? }`), `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`.
+  - Layers: `group(id, [props], body)` (with optional `clip: { shape?, size?, radius? }`), `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })` (`segments` may be animated across matching path topologies), `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`. All transformable layers accept `pivot` (local transform origin, default `[0, 0]`).
   - Layout (lowered at build time to plain groups/bindings): `box(id, { label, padding?, minSize?, size?, radius?, fill?, stroke?, labelFill?, fontSize?, weight?, ...transform })` & `badge(id, props)` (pill preset, both return `LayerRef<"group"> & { box, label }`), `stack(id, { direction: "row" | "col", gap?, align?, ...groupProps }, body)`, `grid(id, { columns, gap?, align?, ...groupProps }, body)`, `align(targets, { x?, y?, to? })`, `attach(target, anchor, { side, align?, gap? })`, `connect(id, from, to, { fromSide?, toSide?, route?, arrow?, arrowSize?, stroke?, draw?, label?, ...transform })` (returns `LayerRef<"group"> & { line, arrowStart?, arrowEnd?, label? }`), `camera(id, { focus?, zoom?, rotate?, viewport?, opacity?, visible?, clip? }, body)` (lowers pan/zoom/rotate to nested groups).
   - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
   - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
@@ -91,7 +91,7 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 - `validateIR`: `validateIR(ir) => Issue[]` — semantic validation of a `SceneIR`.
 - `traceIssues`: `traceIssues(ir, trace) => Issue[]` — validates trace param names, value domains, and finite time.
 - `freeze`: `freeze(value)` — recursively freezes plain data.
-- `properties`: array of all 13 property names (`offset`, `pivot`, `rotate`, `scale`, `opacity`, `size`, `fill`, `radius`, `strokeWidth`, `strokeColor`, `strokeTrim`, `visible`, `content`).
+- `properties`: array of all 14 property names (`offset`, `pivot`, `rotate`, `scale`, `opacity`, `size`, `fill`, `radius`, `strokeWidth`, `strokeColor`, `strokeTrim`, `visible`, `content`, `segments`).
 - `channels`: map from `Channel` name to `[property, index]`.
 - `mkNum`: `mkNum(data) => Num` — attaches fluent `NumOps` prototype.
 - `mkBool`: `mkBool(data) => Bool` — attaches fluent `BoolOps` prototype.

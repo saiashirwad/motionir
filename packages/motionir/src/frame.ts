@@ -123,7 +123,7 @@ export function buildFrame(
       case "group":
         return undefined;
       case "path":
-        return pathBounds(layer.segments);
+        return pathBounds(value(id, "segments"));
       case "text":
         return textBoxOf(ir, id, value(id, "content"));
       default:

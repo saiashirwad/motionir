@@ -346,7 +346,10 @@ function lowerFill(
     return ca[0] === cb[0] && ca[1] === cb[1] && ra === rb;
   };
 
-  const box = layer.kind === "path" ? pathBounds(layer.segments) : undefined;
+  const box =
+    layer.kind === "path"
+      ? pathBounds(track(ctx.ir, layerId, "segments", ctx.queryOptions).at(0))
+      : undefined;
   let units: string;
   let cxCurve: Curve<number>;
   let cyCurve: Curve<number>;
@@ -581,8 +584,9 @@ function shapeSegmentsAt(
   sizeCurve: Curve<Vec>,
   radiusCurve: Curve<number>,
   t: number,
+  segmentsCurve?: Curve<ReadonlyArray<PathSeg>>,
 ): ReadonlyArray<PathSeg> {
-  if (layer.kind === "path") return layer.segments;
+  if (layer.kind === "path") return segmentsCurve?.at(t) ?? [];
   const [w, h] = sizeCurve.at(t);
   return layer.kind === "rect"
     ? rectSegments(w, h, radiusCurve.at(t))
@@ -597,20 +601,33 @@ function lowerTrimmedDashPath(
 ): AttrBundle {
   const trimCurve = track(ctx.ir, layerId, "strokeTrim", ctx.queryOptions);
   const radiusCurve = track(ctx.ir, layerId, "radius", ctx.queryOptions);
+  const segmentsCurve =
+    layer.kind === "path"
+      ? track(ctx.ir, layerId, "segments", ctx.queryOptions)
+      : undefined;
   const pathAt = (t: number) => {
     const [s, e] = trimCurve.at(t);
     return pathDataOf(
-      trimSegments(shapeSegmentsAt(layer, sizeCurve, radiusCurve, t), s, e),
+      trimSegments(
+        shapeSegmentsAt(layer, sizeCurve, radiusCurve, t, segmentsCurve),
+        s,
+        e,
+      ),
       ctx.precision,
     );
   };
   const isStatic =
     ctx.duration <= 0 ||
     (isStaticCurve(trimCurve, sameVec) &&
-      (layer.kind === "path" ||
-        (isStaticCurve(sizeCurve, sameVec) &&
+      (layer.kind === "path"
+        ? segmentsCurve === undefined ||
+          isStaticCurve(
+            segmentsCurve,
+            (a, b) => JSON.stringify(a) === JSON.stringify(b),
+          )
+        : isStaticCurve(sizeCurve, sameVec) &&
           (layer.kind === "ellipse" ||
-            isStaticCurve(radiusCurve, (a, b) => a === b)))));
+            isStaticCurve(radiusCurve, (a, b) => a === b))));
   const initial = pathAt(0);
   if (isStatic) return { attrs: [attr("d", initial)], anims: [] };
 
@@ -1105,11 +1122,25 @@ function renderLayer(
 
         case "path": {
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
+          const segmentsCurve = track(
+            ctx.ir,
+            layerId,
+            "segments",
+            ctx.queryOptions,
+          );
+          const dTrack = lowerContinuous(
+            segmentsCurve,
+            layerId,
+            "segments",
+            (segs) => pathDataOf(segs, ctx.precision),
+            ctx,
+            true,
+          );
           return renderShape(
             "path",
             {
-              attrs: [attr("d", pathDataOf(layer.segments, ctx.precision))],
-              anims: [],
+              attrs: [attr("d", dTrack.initial)],
+              anims: dTrack.animated ? [renderAnimate("d", dTrack, ctx)] : [],
             },
             sizeCurve,
           );

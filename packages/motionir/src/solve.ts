@@ -650,7 +650,10 @@ function hasOf(ctx: EvalCtx, id: string): boolean | undefined {
       return a === undefined || h === undefined ? undefined : true;
     });
   }
-  return layer.kind !== "path" || pathBounds(layer.segments) !== undefined;
+  return (
+    layer.kind !== "path" ||
+    pathBounds(frame.value(id, "segments")) !== undefined
+  );
 }
 
 function evalBool(ctx: EvalCtx, b: Bool): boolean | undefined {

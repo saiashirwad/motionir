@@ -111,6 +111,24 @@ const valueMessage: {
       : undefined),
   visible: () => undefined,
   content: () => undefined,
+  segments: (value: ReadonlyArray<PathSeg>) => {
+    for (const seg of value) {
+      switch (seg.kind) {
+        case "move":
+        case "line":
+          if (!finite(...seg.to))
+            return `${seg.kind} segment needs a finite to vector`;
+          break;
+        case "cubic":
+          if (!finite(...seg.c1, ...seg.c2, ...seg.to))
+            return "cubic segment needs finite c1, c2 and to vectors";
+          break;
+        case "close":
+          break;
+      }
+    }
+    return undefined;
+  },
 };
 
 function segmentIssues(
@@ -404,10 +422,7 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
         case "ellipse":
           return strokeStyleIssues(path, layer.stroke);
         case "path":
-          return [
-            ...segmentIssues(path, layer.segments),
-            ...strokeStyleIssues(path, layer.stroke),
-          ];
+          return strokeStyleIssues(path, layer.stroke);
         default:
           return [];
       }
@@ -476,6 +491,31 @@ function paramIssues(ir: SceneIR): ReadonlyArray<Issue> {
   );
 }
 
+function segmentValuesOf(
+  binding: Binding<ReadonlyArray<PathSeg>>,
+): ReadonlyArray<ReadonlyArray<PathSeg>> {
+  switch (binding.kind) {
+    case "const":
+      return [binding.value];
+    case "keyframes":
+      return binding.keyframes.map((kf) => kf.value);
+    case "match":
+      return [
+        ...Object.values(binding.cases).flatMap(segmentValuesOf),
+        ...(binding.default === undefined
+          ? []
+          : segmentValuesOf(binding.default)),
+      ];
+  }
+}
+
+function sameTopology(
+  a: ReadonlyArray<PathSeg>,
+  b: ReadonlyArray<PathSeg>,
+): boolean {
+  return a.length === b.length && a.every((seg, i) => seg.kind === b[i]!.kind);
+}
+
 function bindingTableIssues(ir: SceneIR): ReadonlyArray<Issue> {
   const own = <P extends Property>(
     id: string,
@@ -483,9 +523,27 @@ function bindingTableIssues(ir: SceneIR): ReadonlyArray<Issue> {
     property: P,
   ) => {
     const binding: Binding<PropertyMap[P]> | undefined = table[property];
-    return binding === undefined
-      ? []
-      : bindingIssues(ir, `bindings.${id}.${property}`, property, binding);
+    if (binding === undefined) return [];
+    const base = bindingIssues(
+      ir,
+      `bindings.${id}.${property}`,
+      property,
+      binding,
+    );
+    if (property !== "segments") return base;
+    const all = segmentValuesOf(binding as Binding<ReadonlyArray<PathSeg>>);
+    if (all.length <= 1) return base;
+    const first = all[0]!;
+    const mismatched = all.some((each) => !sameTopology(first, each));
+    return mismatched
+      ? [
+          ...base,
+          issue(
+            `bindings.${id}.segments`,
+            "path morphing requires matching segment topology (same length and segment kinds)",
+          ),
+        ]
+      : base;
   };
   return Object.entries(ir.bindings).flatMap(([id, table]) =>
     has(ir.layers, id)

@@ -139,21 +139,24 @@ export function conic(
   return { kind: "conic", center, angle, stops: toStops(stops) };
 }
 
+class PathBuilderNode {}
+
 function makePathBuilder(
   segments: ReadonlyArray<PathSeg>,
   current: Vec,
   start: Vec,
 ): PathBuilder {
-  return {
+  return Object.assign(Object.create(PathBuilderNode.prototype), {
     segments,
-    move: (to) => makePathBuilder([...segments, { kind: "move", to }], to, to),
-    line: (to) =>
+    move: (to: Vec) =>
+      makePathBuilder([...segments, { kind: "move", to }], to, to),
+    line: (to: Vec) =>
       makePathBuilder(
         [...segments, { kind: "line", to }],
         to,
         segments.length === 0 ? to : start,
       ),
-    quad(cp, to) {
+    quad(cp: Vec, to: Vec) {
       const c1: Vec = [
         current[0] + (2 / 3) * (cp[0] - current[0]),
         current[1] + (2 / 3) * (cp[1] - current[1]),
@@ -168,13 +171,13 @@ function makePathBuilder(
         segments.length === 0 ? current : start,
       );
     },
-    cubic: (c1, c2, to) =>
+    cubic: (c1: Vec, c2: Vec, to: Vec) =>
       makePathBuilder(
         [...segments, { kind: "cubic", c1, c2, to }],
         to,
         segments.length === 0 ? current : start,
       ),
-    arc(center, radius, startDeg, endDeg) {
+    arc(center: Vec, radius: number, startDeg: number, endDeg: number) {
       const a0 = (startDeg * Math.PI) / 180;
       const a1 = (endDeg * Math.PI) / 180;
       const [cx, cy] = center;
@@ -223,8 +226,11 @@ function makePathBuilder(
     },
     close: () =>
       makePathBuilder([...segments, { kind: "close" }], start, start),
-  };
+  });
 }
+
+const isPathBuilder = (value: unknown): value is PathBuilder =>
+  value instanceof PathBuilderNode;
 
 export function path(): PathBuilder {
   return makePathBuilder([], [0, 0], [0, 0]);
@@ -232,6 +238,15 @@ export function path(): PathBuilder {
 
 const segmentsOf = (input: PathInput): ReadonlyArray<PathSeg> =>
   Array.isArray(input) ? input : (input as PathBuilder).segments;
+
+function toSegmentsBinding(
+  input: Value<PathInput>,
+): Binding<ReadonlyArray<PathSeg>> {
+  if (Array.isArray(input) || isPathBuilder(input)) {
+    return { kind: "const", value: segmentsOf(input) };
+  }
+  return mapBinding(input as Binding<PathInput>, segmentsOf);
+}
 
 function pointsToSegments(
   points: ReadonlyArray<Vec>,
@@ -533,6 +548,7 @@ interface BindableProps {
   readonly radius?: Prop<"radius">;
   readonly fill?: Prop<"fill">;
   readonly content?: Prop<"content">;
+  readonly segments?: Binding<ReadonlyArray<PathSeg>>;
   readonly stroke?: StrokeProps;
 }
 
@@ -558,6 +574,7 @@ function propBindings(props: BindableProps): Bindings {
     ...(props.content === undefined
       ? {}
       : { content: toBinding(props.content) }),
+    ...(props.segments === undefined ? {} : { segments: props.segments }),
     ...(props.stroke?.width === undefined
       ? {}
       : { strokeWidth: toBinding(props.stroke.width) }),
@@ -1144,9 +1161,12 @@ function makeScope(
     const line = declareChild(
       "line",
       lineStroke !== undefined
-        ? { kind: "path", segments: geom.lineSegments, stroke: lineStroke }
-        : { kind: "path", segments: geom.lineSegments },
-      { stroke: strokeProps },
+        ? { kind: "path", stroke: lineStroke }
+        : { kind: "path" },
+      {
+        segments: { kind: "const", value: geom.lineSegments },
+        stroke: strokeProps,
+      },
     );
 
     const arrowStart =
@@ -1154,8 +1174,9 @@ function makeScope(
         ? undefined
         : declareChild(
             "arrowStart",
-            { kind: "path", segments: geom.arrowStartSegments },
+            { kind: "path" },
             {
+              segments: { kind: "const", value: geom.arrowStartSegments },
               fill: strokeColor,
               ...(drawClock !== undefined
                 ? { visible: drawClock.started }
@@ -1168,8 +1189,9 @@ function makeScope(
         ? undefined
         : declareChild(
             "arrowEnd",
-            { kind: "path", segments: geom.arrowEndSegments },
+            { kind: "path" },
             {
+              segments: { kind: "const", value: geom.arrowEndSegments },
               fill: strokeColor,
               ...(drawClock !== undefined
                 ? {
@@ -1342,16 +1364,17 @@ function makeScope(
     },
     path: (id, props) => {
       const stroke = strokeStyleOf(props.stroke);
-      const segments =
-        "segments" in props && props.segments !== undefined
-          ? segmentsOf(props.segments)
-          : pointsToSegments(props.points, props.closed ?? false);
+      const segments: Binding<ReadonlyArray<PathSeg>> =
+        props.segments !== undefined
+          ? toSegmentsBinding(props.segments)
+          : {
+              kind: "const",
+              value: pointsToSegments(props.points, props.closed ?? false),
+            };
       return declareLayer(
         id,
-        stroke !== undefined
-          ? { kind: "path", segments, stroke }
-          : { kind: "path", segments },
-        props,
+        stroke !== undefined ? { kind: "path", stroke } : { kind: "path" },
+        { ...props, segments },
         caller(),
       );
     },

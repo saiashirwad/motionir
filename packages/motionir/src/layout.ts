@@ -241,7 +241,15 @@ function rawBoundsOf(state: BuildState, id: string): Box {
     case "text":
       return union(Object.values(layer.metrics)) ?? zeroBox;
     case "path":
-      return pathBounds(layer.segments) ?? zeroBox;
+      return (
+        pathBounds(
+          restValue(
+            state,
+            own(state.bindings, id)?.segments,
+            defaults.segments,
+          ),
+        ) ?? zeroBox
+      );
     case "group": {
       const children = state.children.get(id) ?? [];
       return (

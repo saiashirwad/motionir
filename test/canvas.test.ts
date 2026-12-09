@@ -74,15 +74,7 @@ const layers: Readonly<Record<string, Layer>> = {
     },
   },
   ring: { kind: "ellipse" },
-  shape: {
-    kind: "path",
-    segments: [
-      { kind: "move", to: [0, 0] },
-      { kind: "line", to: [10, 0] },
-      { kind: "line", to: [10, 10] },
-      { kind: "close" },
-    ],
-  },
+  shape: { kind: "path" },
 };
 
 const ir: SceneIR = {
@@ -120,7 +112,15 @@ const ir: SceneIR = {
         ],
       },
     },
-    shape: { fill: lit<Paint>(solid([0, 1, 0, 1])) },
+    shape: {
+      segments: lit([
+        { kind: "move", to: [0, 0] },
+        { kind: "line", to: [10, 0] },
+        { kind: "line", to: [10, 10] },
+        { kind: "close" },
+      ]),
+      fill: lit<Paint>(solid([0, 1, 0, 1])),
+    },
   },
   clocks: {},
   params: {

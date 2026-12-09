@@ -293,6 +293,35 @@ describe("target pixel fidelity against canvas", () => {
           }),
           time: 0.25,
         },
+        {
+          name: "path-morph-cubic",
+          scene: scene({ size: [240, 180], duration: 1 }, (s) => {
+            s.rect("bg", {
+              size: [240, 180],
+              offset: [120, 90],
+              fill: "#111111",
+            });
+            const a = path()
+              .move([-60, -30])
+              .cubic([-20, -60], [20, -60], [60, -30])
+              .line([50, 40])
+              .line([-50, 40])
+              .close();
+            const b = path()
+              .move([-30, -50])
+              .cubic([-15, 10], [15, 10], [30, -50])
+              .line([70, 30])
+              .line([-70, 30])
+              .close();
+            s.path("blob", {
+              offset: [120, 90],
+              segments: keyframes(time, [0, a, easing.inOut], [1, b]),
+              fill: "#38bdf8",
+              stroke: { width: 4, color: "#ffffff", join: "round" },
+            });
+          }),
+          time: 0.4,
+        },
       ];
 
       for (const item of cases) {

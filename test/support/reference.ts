@@ -5,6 +5,7 @@ import type {
   Ease,
   Keyframe,
   Param,
+  PathSeg,
   Property,
   PropertyMap,
   SceneIR,
@@ -73,6 +74,7 @@ export const defaults: PropertyMap = {
   strokeTrim: [0, 1],
   visible: true,
   content: "",
+  segments: [],
 };
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
@@ -102,6 +104,46 @@ export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   strokeTrim: lerpVec,
   visible: pick,
   content: pick,
+  segments: (a, b, u) => {
+    if (u === 0) return a;
+    if (u === 1) return b;
+    if (a.length !== b.length) return u < 0.5 ? a : b;
+    return a.map((sa, i) => {
+      const sb = b[i]!;
+      if (sa.kind !== sb.kind) return u < 0.5 ? sa : sb;
+      switch (sa.kind) {
+        case "move":
+          return {
+            kind: "move",
+            to: lerpVec(
+              sa.to,
+              (sb as Extract<PathSeg, { kind: "move" }>).to,
+              u,
+            ),
+          };
+        case "line":
+          return {
+            kind: "line",
+            to: lerpVec(
+              sa.to,
+              (sb as Extract<PathSeg, { kind: "line" }>).to,
+              u,
+            ),
+          };
+        case "cubic": {
+          const cb = sb as Extract<PathSeg, { kind: "cubic" }>;
+          return {
+            kind: "cubic",
+            c1: lerpVec(sa.c1, cb.c1, u),
+            c2: lerpVec(sa.c2, cb.c2, u),
+            to: lerpVec(sa.to, cb.to, u),
+          };
+        }
+        case "close":
+          return { kind: "close" };
+      }
+    });
+  },
 };
 
 const mixer = <P extends Property>(property: P): Mix<PropertyMap[P]> =>
@@ -430,7 +472,7 @@ export function referenceFrame(
       case "group":
         return undefined;
       case "path":
-        return pathBounds(layer.segments);
+        return pathBounds(value(id, "segments"));
       case "text":
         return layer.metrics[value(id, "content")];
       default:

@@ -6,7 +6,9 @@ import {
   hex,
   keyframes,
   match,
+  path,
   scene,
+  SceneError,
   time,
   type SceneIR,
 } from "motionir";
@@ -317,5 +319,83 @@ describe("pivot transform origin", () => {
       decodeIR(JSON.parse(JSON.stringify(s.ir))),
     );
     expect(decoded).toEqual(s.ir);
+  });
+});
+
+describe("same-topology path morphing", () => {
+  test("interpolates matching path segments and updates bounds", async () => {
+    const pA = path()
+      .move([-40, -20])
+      .cubic([-10, -40], [10, -40], [40, -20])
+      .line([40, 20])
+      .line([-40, 20])
+      .close();
+    const pB = path()
+      .move([-20, -40])
+      .cubic([-10, 0], [10, 0], [20, -40])
+      .line([60, 40])
+      .line([-60, 40])
+      .close();
+
+    const s = scene({ size: [300, 200], duration: 1 }, (sc) => {
+      const morph = sc.path("morph", {
+        offset: [150, 100],
+        segments: keyframes(time, [0, pA], [1, pB]),
+        fill: hex("#38bdf8"),
+      });
+      return { morph };
+    });
+
+    const mid = at(s, 0.5).value("morph", "segments");
+    expect(mid[0]).toEqual({ kind: "move", to: [-30, -30] });
+    expect(mid[2]).toEqual({ kind: "line", to: [50, 30] });
+
+    const b0 = at(s, 0).bounds("morph")!;
+    const b1 = at(s, 1).bounds("morph")!;
+    expect(b0.max[0] - b0.min[0]).toBeCloseTo(80, 6);
+    expect(b1.max[0] - b1.min[0]).toBeCloseTo(120, 6);
+
+    const svg = emitSvg(s);
+    expect(svg.output).toContain('attributeName="d"');
+    const lottie = emitLottie(s);
+    expect(lottie.output.layers.length).toBeGreaterThan(0);
+
+    const decoded = await Effect.runPromise(
+      decodeIR(JSON.parse(JSON.stringify(s.ir))),
+    );
+    expect(decoded).toEqual(s.ir);
+  });
+
+  test("rejects mismatched path topologies with SceneError", () => {
+    const tri = path().move([0, -20]).line([20, 20]).line([-20, 20]).close();
+    const quad = path()
+      .move([-20, -20])
+      .line([20, -20])
+      .line([20, 20])
+      .line([-20, 20])
+      .close();
+    const curved = path()
+      .move([0, -20])
+      .cubic([10, -20], [20, 0], [20, 20])
+      .line([-20, 20])
+      .close();
+
+    expect(() =>
+      scene({ size: [200, 200], duration: 1 }, (sc) => {
+        sc.path("badLen", {
+          offset: [100, 100],
+          segments: keyframes(time, [0, tri], [1, quad]),
+        });
+      }),
+    ).toThrow(SceneError);
+
+    expect(() =>
+      scene({ size: [200, 200], duration: 1 }, (sc) => {
+        sc.path("badKind", {
+          offset: [100, 100],
+          segments: keyframes(time, [0, tri], [1, curved]),
+        });
+      }),
+    ).toThrow(SceneError);
   });
 });

@@ -11,6 +11,7 @@ import {
   delay,
   ge,
   has,
+  height,
   implies,
   isBool,
   le,
@@ -29,6 +30,7 @@ import {
   sq,
   sub,
   top,
+  width,
   type Bool,
   type Channel,
   type Num,
@@ -321,9 +323,15 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
             `fits(${layer}, ${box}): cannot compare across rotated layer ${id}`,
           );
       }
+      const pathBinding =
+        layerNode.kind === "path"
+          ? own(ir.bindings, layer)?.segments
+          : undefined;
       if (
         layerNode.kind === "path" &&
-        pathBounds(layerNode.segments) === undefined
+        (pathBinding === undefined ||
+          (pathBinding.kind === "const" &&
+            pathBounds(pathBinding.value) === undefined))
       ) {
         return [
           {
@@ -362,8 +370,14 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       const sizeNum = (id: string, axis: 0 | 1): Num => {
         const node = own(ir.layers, id)!;
         if (node.kind === "path") {
-          const bounds = pathBounds(node.segments)!;
-          return lit(bounds.max[axis] - bounds.min[axis]);
+          const segBinding = own(ir.bindings, id)?.segments;
+          if (segBinding?.kind === "const") {
+            const bounds = pathBounds(segBinding.value);
+            return bounds === undefined
+              ? lit(0)
+              : lit(bounds.max[axis] - bounds.min[axis]);
+          }
+          return axis === 0 ? width(id) : height(id);
         }
         return prop(id, axis === 0 ? "size.w" : "size.h");
       };
