@@ -663,7 +663,7 @@ function evalBool(ctx: EvalCtx, b: Bool): boolean | undefined {
       return b.value;
     case "ge": {
       const d = evalNum(ctx, b.a) - evalNum(ctx, b.b);
-      return Number.isNaN(d) ? undefined : d >= 0;
+      return Number.isNaN(d) ? undefined : d >= -b.slack;
     }
     case "shown":
       return kleeneAnd(lineage(frame.scene, b.layer), (each) =>
@@ -709,7 +709,7 @@ function evalMargin(ctx: EvalCtx, b: Bool): number {
       return b.value ? 1 : -1;
     case "ge": {
       const d = evalNum(ctx, b.a) - evalNum(ctx, b.b);
-      return Number.isNaN(d) ? -1 : d;
+      return Number.isNaN(d) ? -1 : d + b.slack;
     }
     case "shown": {
       let best = Infinity;

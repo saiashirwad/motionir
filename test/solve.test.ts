@@ -80,6 +80,20 @@ describe("failingIntervals", () => {
     expect(holdsAt(timeline.frame(1 + 1e-9), holds)).toBe(true);
   });
 
+  test("ge tolerance widens the bound by its slack", () => {
+    const target = scene({ size: [100, 100], duration: 1 }, (s) => {
+      s.rect("a", { size: [10, 10], offset: [0, 0] });
+    });
+    const timeline = timelineOf(target);
+    const frame = timeline.frame(0);
+    expect(holdsAt(frame, E.ge(E.left("a"), -4))).toBe(false);
+    expect(holdsAt(frame, E.ge(E.left("a"), -4, 2))).toBe(true);
+    expect(holdsAt(frame, E.le(E.left("a"), -6, 2))).toBe(true);
+    expect(
+      failingIntervals(timeline, E.ge(E.left("a"), -4, 2), 0, 1).fails,
+    ).toEqual([]);
+  });
+
   test("NaN comparisons are false at a point and fail under any negation", () => {
     const empty = scene({ size: [100, 100], duration: 1 }, (s) => {
       s.group("g", (g) => {
