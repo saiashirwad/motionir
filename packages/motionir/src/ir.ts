@@ -177,7 +177,7 @@ export interface Location {
   readonly column: number;
 }
 
-export const time = "time";
+export const rootClock = "time";
 
 export function freeze<T>(value: T): T {
   if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {

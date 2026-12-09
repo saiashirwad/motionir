@@ -10,7 +10,6 @@ export {
   delay,
   fits,
   gap,
-  has,
   height,
   inside,
   is,

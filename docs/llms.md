@@ -40,7 +40,6 @@ Boolean expressions (return `Bool`, same `.and`/`.or`/`.not`/`.implies`/`.iff` m
 
 - `overlaps`: `overlaps(a, b)` — both layers are shown, have bounds, and intersect with positive area.
 - `shown`: `shown(layer)` — layer and ancestors are visible with `opacity > 0`.
-- `has`: `has(layer)` — layer has non-empty bounds.
 - `is`: `is(choice, ...values)` — choice param's current value is one of `values`.
 - `says`: `says(textLayer, ...values)` — text layer's `content` is one of `values`.
 - `contrast`: `contrast(textLayer, { background?, min, slack? })` — contrast ratio `>= min`.

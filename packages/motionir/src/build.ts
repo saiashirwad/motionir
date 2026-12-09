@@ -4,7 +4,7 @@ import type { Face } from "./font.ts";
 import { inter } from "./fonts/inter.ts";
 import {
   freeze,
-  time as timeId,
+  rootClock,
   type Binding,
   type Bindings,
   type ClipShape,
@@ -227,7 +227,7 @@ const alwaysFalse: Binding<boolean> = { kind: "const", value: false };
 
 export const time: ClockRef = {
   ref: "clock",
-  id: timeId,
+  id: rootClock,
   started: alwaysTrue,
   active: alwaysTrue,
 };
@@ -547,7 +547,7 @@ function attachMembers(
 
 function makeScope(state: State, prefix: string, container: string): Scope {
   const full = (id: string) => `${prefix}${id}`;
-  const parentId = (driver: Driver | undefined) => driver?.id ?? timeId;
+  const parentId = (driver: Driver | undefined) => driver?.id ?? rootClock;
 
   const declareLayer = <K extends Layer["kind"]>(
     id: string,

@@ -1,7 +1,7 @@
 import { stringsOf } from "./evaluate.ts";
 import {
   properties,
-  time,
+  rootClock,
   type Binding,
   type Bindings,
   type Color,
@@ -138,7 +138,7 @@ function easeIssues(path: string, ease: Ease): ReadonlyArray<Issue> {
 }
 
 const isDriver = (ir: SceneIR, id: string): boolean =>
-  id === time || has(ir.clocks, id) || ir.params[id]?.kind === "range";
+  id === rootClock || has(ir.clocks, id) || ir.params[id]?.kind === "range";
 
 function bindingIssues<P extends Property>(
   ir: SceneIR,
@@ -225,8 +225,8 @@ function idIssues(ir: SceneIR): ReadonlyArray<Issue> {
   const owner = new Map<string, string>();
   for (const [name, table] of Object.entries(tables)) {
     for (const id of Object.keys(table)) {
-      if (id === time)
-        out.push(issue(`${name}.${id}`, `${time} is a reserved id`));
+      if (id === rootClock)
+        out.push(issue(`${name}.${id}`, `${rootClock} is a reserved id`));
       const first = owner.get(id);
       if (first === undefined) owner.set(id, name);
       else

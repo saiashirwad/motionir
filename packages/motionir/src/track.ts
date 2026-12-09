@@ -11,7 +11,7 @@ import {
   type Base,
   type Mix,
 } from "./evaluate.ts";
-import { time as global } from "./ir.ts";
+import { rootClock as global } from "./ir.ts";
 import type {
   Binding,
   Clock,

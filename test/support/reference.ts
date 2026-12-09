@@ -1,4 +1,4 @@
-import { time as global } from "../../packages/motionir/src/ir.ts";
+import { rootClock as global } from "../../packages/motionir/src/ir.ts";
 import type {
   Binding,
   Color,
