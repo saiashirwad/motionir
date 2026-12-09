@@ -9,6 +9,7 @@ interface WorkspacePackage {
   readonly dir: string;
   readonly name: string;
   readonly exports: Readonly<Record<string, string>>;
+  readonly dependencies: Readonly<Record<string, string>>;
 }
 
 const packages: ReadonlyArray<WorkspacePackage> = readdirSync(packagesDir, {
@@ -24,8 +25,14 @@ const packages: ReadonlyArray<WorkspacePackage> = readdirSync(packagesDir, {
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
       readonly name: string;
       readonly exports: Readonly<Record<string, string>>;
+      readonly dependencies?: Readonly<Record<string, string>>;
     };
-    return { dir, name: pkg.name, exports: pkg.exports };
+    return {
+      dir,
+      name: pkg.name,
+      exports: pkg.exports,
+      dependencies: pkg.dependencies ?? {},
+    };
   });
 
 const sources = (directory: string): ReadonlyArray<string> =>
@@ -171,11 +178,75 @@ test("core sources import only the core and never read the clock, the process or
           !s.startsWith(".") &&
           !core.some((pkg) => s === pkg.name || s.startsWith(`${pkg.name}/`)),
       )
-      .map((s) => `${rel(path)}: ${s}`),
+      .map(
+        (s) =>
+          `${rel(path)}: ${s} — move external or Effect imports to @motionir/effect or @motionir/cli`,
+      ),
     ...[...read(path).matchAll(/\b(performance\.now|Date|process|Bun)\b/g)].map(
-      ([word]) => `${rel(path)}: ${word}`,
+      ([word]) =>
+        `${rel(path)}: ${word} — clock, env, and runtime belong in @motionir/effect or @motionir/cli`,
     ),
   ]);
+  expect(offenders).toEqual([]);
+});
+
+test("core packages declare zero external dependencies", () => {
+  const offenders = core.flatMap((pkg) =>
+    Object.keys(pkg.dependencies)
+      .filter((dep) => !(pkg.name !== "motionir" && dep === "motionir"))
+      .map(
+        (dep) =>
+          `${pkg.name}: dependency "${dep}" — keep core dependency-free; put Effect/runtime deps in @motionir/effect or @motionir/cli`,
+      ),
+  );
+  expect(offenders).toEqual([]);
+});
+
+test("core sources are synchronous and never catch", () => {
+  const offenders = coreSrc.flatMap((path) =>
+    read(path)
+      .split("\n")
+      .flatMap((line, index) => {
+        const found: string[] = [];
+        if (/\b(?:try\s*\{|catch\b)/.test(line)) {
+          found.push(
+            `${rel(path)}:${index + 1}: try/catch — core reports data (Issue[], Outcome, EmitReport) and never catches; handle errors in @motionir/effect or @motionir/cli`,
+          );
+        }
+        if (/\b(?:async|Promise)\b/.test(line)) {
+          found.push(
+            `${rel(path)}:${index + 1}: async/Promise — core is synchronous; move async work to @motionir/effect or @motionir/cli`,
+          );
+        }
+        return found;
+      }),
+  );
+  expect(offenders).toEqual([]);
+});
+
+test("only caller.ts captures stack locations, and only build.ts and prove.ts import it", () => {
+  const callerPath = join(root, "packages", "motionir", "src", "caller.ts");
+  const allowedImporters = new Set([
+    join(root, "packages", "motionir", "src", "build.ts"),
+    join(root, "packages", "motionir", "src", "prove.ts"),
+  ]);
+  const offenders = coreSrc.flatMap((path) => {
+    const found: string[] = [];
+    if (path !== callerPath && /\.stack\b/.test(read(path))) {
+      found.push(
+        `${rel(path)}: .stack — only packages/motionir/src/caller.ts may capture stack locations`,
+      );
+    }
+    if (
+      !allowedImporters.has(path) &&
+      importsOf(path, true).includes(callerPath)
+    ) {
+      found.push(
+        `${rel(path)}: imports caller.ts — only build.ts and prove.ts (check()) may use caller()`,
+      );
+    }
+    return found;
+  });
   expect(offenders).toEqual([]);
 });
 
