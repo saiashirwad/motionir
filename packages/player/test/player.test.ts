@@ -188,6 +188,7 @@ describe("Chrome-backed player pixel fidelity", () => {
         });
         await player.ready;
         capture(() => player.set("nope", "x"));
+        capture(() => player.set("toString", 1));
         capture(() => player.set("mode", "bogus"));
         capture(() => player.set("level", 150));
         capture(() => player.seek(-1));
@@ -203,9 +204,10 @@ describe("Chrome-backed player pixel fidelity", () => {
       );
       expect(result.errors[0]).toContain("mode");
       expect(result.errors[1]).toContain('unknown param "nope"');
-      expect(result.errors[2]).toContain('param "mode"');
-      expect(result.errors[3]).toContain('param "level"');
-      expect(result.errors[4]).toContain("seek");
+      expect(result.errors[2]).toContain('unknown param "toString"');
+      expect(result.errors[3]).toContain('param "mode"');
+      expect(result.errors[4]).toContain('param "level"');
+      expect(result.errors[5]).toContain("seek");
       expect(result.trace).toEqual({
         time: 0.7,
         params: {},
@@ -307,6 +309,180 @@ describe("Chrome-backed player pixel fidelity", () => {
       expect(result.trace.events).toEqual([]);
       expect(result.mae).toBe(0);
       expect(result.max).toBe(0);
+    },
+  );
+
+  test.skipIf(chrome === undefined)(
+    "set() while paused at t=0 and mid-transition immediately renders the chosen state",
+    async () => {
+      const serialized = serializeScene(sampleScene, { fontUrl: fontFileUrl });
+      const atZero = await comparePlayer({
+        scene: serialized,
+        autoplay: false,
+        steps: [{ op: "set", param: "mode", value: "active" }],
+      });
+      expect(atZero.mae).toBe(0);
+      expect(atZero.max).toBe(0);
+      expect(atZero.trace.params).toEqual({ mode: "active" });
+
+      const atEarly = await comparePlayer({
+        scene: serialized,
+        autoplay: false,
+        steps: [
+          { op: "seek", time: 0.15 },
+          { op: "set", param: "mode", value: "active" },
+        ],
+      });
+      expect(atEarly.mae).toBe(0);
+      expect(atEarly.max).toBe(0);
+      expect(atEarly.trace.params).toEqual({ mode: "active" });
+
+      const PixelCheck = Schema.Struct({
+        leftAlpha: Schema.Int,
+        rightBlue: Schema.Int,
+      });
+      const pixels = await evalPlayer(
+        PixelCheck,
+        `
+        const canvas = document.getElementById("player");
+        const player = window.__createPlayer(canvas, ${JSON.stringify(serialized)}, {
+          autoplay: false,
+          now: () => 0,
+        });
+        await player.ready;
+        player.set("mode", "active");
+        const ctx = canvas.getContext("2d");
+        const left = ctx.getImageData(80, 60, 1, 1).data;
+        const right = ctx.getImageData(160, 60, 1, 1).data;
+        player.destroy();
+        return { leftAlpha: left[3], rightBlue: right[2] };
+        `,
+      );
+      expect(pixels.leftAlpha).toBe(0);
+      expect(pixels.rightBlue).toBeGreaterThan(200);
+    },
+  );
+
+  test.skipIf(chrome === undefined)(
+    "stops rAF when a non-looping animation ends, restarts on set/play, bounds event growth, and does not cache failed font loads",
+    async () => {
+      const serialized = serializeScene(sampleScene, { fontUrl: fontFileUrl });
+      const Result = Schema.Struct({
+        rafAfterEnd: Schema.Int,
+        rafAfterSet: Schema.Int,
+        rafAfterSetSettled: Schema.Int,
+        rafAfterSeekPlay: Schema.Int,
+        eventCount: Schema.Int,
+        finalLevel: Schema.Number,
+        firstFontFailed: Schema.Boolean,
+        secondFontSucceeded: Schema.Boolean,
+      });
+      const result = await evalPlayer(
+        Result,
+        `
+        const canvas = document.getElementById("player");
+        const scene = ${JSON.stringify(serialized)};
+        const origRaf = window.requestAnimationFrame;
+        const origCaf = window.cancelAnimationFrame;
+        let nextRafId = 1;
+        let queued = new Map();
+        window.requestAnimationFrame = (cb) => {
+          const id = nextRafId++;
+          queued.set(id, cb);
+          return id;
+        };
+        window.cancelAnimationFrame = (id) => {
+          queued.delete(id);
+        };
+        const flushFrame = () => {
+          const entries = [...queued.entries()];
+          queued.clear();
+          for (const [, cb] of entries) cb(0);
+        };
+        try {
+          let clock = 0;
+          const player = window.__createPlayer(canvas, scene, {
+            autoplay: true,
+            loop: false,
+            now: () => clock,
+          });
+          await player.ready;
+          clock = 2.5;
+          flushFrame();
+          const rafAfterEnd = queued.size;
+
+          clock = 3.0;
+          player.set("mode", "active");
+          const rafAfterSet = queued.size;
+
+          clock = 4.0;
+          flushFrame();
+          const rafAfterSetSettled = queued.size;
+
+          player.seek(0.5);
+          player.play();
+          const rafAfterSeekPlay = queued.size;
+
+          for (let i = 0; i < 120; i++) {
+            clock += 0.01;
+            player.set("level", i % 101);
+          }
+          const trace = player.trace;
+          const eventCount = trace.events.length;
+          const finalLevel = Number(trace.events.at(-1)?.value ?? trace.params.level);
+          player.destroy();
+
+          const origLoad = FontFace.prototype.load;
+          let attempts = 0;
+          FontFace.prototype.load = function () {
+            attempts++;
+            if (attempts === 1) return Promise.reject(new Error("transient font error"));
+            return origLoad.call(this);
+          };
+          let firstFontFailed = false;
+          let secondFontSucceeded = false;
+          const testFont = [{ family: "Inter", weight: 400, src: ${JSON.stringify(fontFileUrl("Inter", 400, "Inter-400.ttf"))} + "?retry-test=1" }];
+          try {
+            const p1 = window.__createPlayer(canvas, scene, { autoplay: false, fonts: testFont });
+            try {
+              await p1.ready;
+            } catch {
+              firstFontFailed = true;
+            }
+            p1.destroy();
+
+            const p2 = window.__createPlayer(canvas, scene, { autoplay: false, fonts: testFont });
+            await p2.ready;
+            secondFontSucceeded = true;
+            p2.destroy();
+          } finally {
+            FontFace.prototype.load = origLoad;
+          }
+
+          return {
+            rafAfterEnd,
+            rafAfterSet,
+            rafAfterSetSettled,
+            rafAfterSeekPlay,
+            eventCount,
+            finalLevel,
+            firstFontFailed,
+            secondFontSucceeded,
+          };
+        } finally {
+          window.requestAnimationFrame = origRaf;
+          window.cancelAnimationFrame = origCaf;
+        }
+        `,
+      );
+      expect(result.rafAfterEnd).toBe(0);
+      expect(result.rafAfterSet).toBe(1);
+      expect(result.rafAfterSetSettled).toBe(0);
+      expect(result.rafAfterSeekPlay).toBe(1);
+      expect(result.eventCount).toBeLessThanOrEqual(64);
+      expect(result.finalLevel).toBe(18);
+      expect(result.firstFontFailed).toBe(true);
+      expect(result.secondFontSucceeded).toBe(true);
     },
   );
 });
