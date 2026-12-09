@@ -34,6 +34,7 @@ import {
   SceneError,
   type BoxProps,
   type BoxRef,
+  type CameraProps,
   type Check,
   type ChoiceRef,
   type ClipProps,
@@ -569,6 +570,33 @@ function attachMembers(
   return { ...members, ...ref };
 }
 
+function validateZoomBinding(binding: Binding<number>, path: string): void {
+  switch (binding.kind) {
+    case "const":
+      if (!Number.isFinite(binding.value) || binding.value <= 0) {
+        throw new SceneError([
+          { path, message: "camera zoom must be a positive finite number" },
+        ]);
+      }
+      return;
+    case "keyframes":
+      for (const kf of binding.keyframes) {
+        if (!Number.isFinite(kf.value) || kf.value <= 0) {
+          throw new SceneError([
+            { path, message: "camera zoom must be a positive finite number" },
+          ]);
+        }
+      }
+      return;
+    case "match":
+      for (const each of Object.values(binding.cases))
+        validateZoomBinding(each, path);
+      if (binding.default !== undefined)
+        validateZoomBinding(binding.default, path);
+      return;
+  }
+}
+
 function makeScope(
   state: BuildState,
   prefix: string,
@@ -1049,6 +1077,70 @@ function makeScope(
     };
   }
 
+  function buildCamera<T = void>(
+    id: string,
+    props: CameraProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T {
+    const source = caller();
+    const viewport = props.viewport ?? state.size;
+    if (
+      !Number.isFinite(viewport[0]) ||
+      !Number.isFinite(viewport[1]) ||
+      viewport[0] <= 0 ||
+      viewport[1] <= 0
+    ) {
+      throw new SceneError([
+        {
+          path: `layers.${full(id)}.viewport`,
+          message: "camera viewport must be two positive finite numbers",
+        },
+      ]);
+    }
+    const center: Vec = [viewport[0] / 2, viewport[1] / 2];
+    const zoomBinding =
+      props.zoom === undefined ? undefined : toBinding(props.zoom);
+    if (zoomBinding !== undefined) {
+      validateZoomBinding(zoomBinding, `layers.${full(id)}.zoom`);
+    }
+    const scaleBinding =
+      zoomBinding === undefined
+        ? undefined
+        : mapBinding(zoomBinding, (z): Vec => [z, z]);
+    const rotateBinding =
+      props.rotate === undefined
+        ? undefined
+        : mapBinding(toBinding(props.rotate), (deg) => -deg);
+    const focusBinding = toBinding(props.focus ?? center);
+    const panOffset = mapBinding(focusBinding, ([x, y]): Vec => [-x, -y]);
+
+    const outerRef = declareGroupLayer(
+      id,
+      {
+        offset: center,
+        ...(scaleBinding !== undefined ? { scale: scaleBinding } : {}),
+        ...(rotateBinding !== undefined ? { rotate: rotateBinding } : {}),
+        ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
+        ...(props.visible !== undefined ? { visible: props.visible } : {}),
+        ...(props.clip !== undefined ? { clip: props.clip } : {}),
+      },
+      source,
+    );
+
+    const panId = `${outerRef.id}/pan`;
+    claim(state, "layers", panId, source);
+    state.layers[panId] = { kind: "group", children: [] };
+    state.children.get(outerRef.id)!.push(panId);
+    state.parents.set(panId, outerRef.id);
+    state.children.set(panId, []);
+    state.bindings[panId] = { offset: panOffset };
+
+    const result = body(makeScope(state, `${outerRef.id}/`, panId));
+    return attachMembers(outerRef, result) as [T] extends [void]
+      ? LayerRef<"group">
+      : LayerRef<"group"> & T;
+  }
+
   const self: Scope = {
     layer: { ref: "layer", id: container, kind: "group" },
     group: buildGroup,
@@ -1101,6 +1193,7 @@ function makeScope(
     },
     connect: (id, from, to, props) =>
       buildConnect(id, from, to, props, caller()),
+    camera: buildCamera,
     span(id, options) {
       const source = caller();
       const clockId = full(id);

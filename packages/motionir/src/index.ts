@@ -49,6 +49,7 @@ export type {
   AttachOptions,
   BoxProps,
   BoxRef,
+  CameraProps,
   Capabilities,
   ChoiceRef,
   ClipProps,

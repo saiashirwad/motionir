@@ -256,6 +256,16 @@ export type ConnectRef = LayerRef<"group"> & {
   readonly label?: LayerRef<"text">;
 };
 
+export interface CameraProps {
+  readonly focus?: Prop<"offset">;
+  readonly zoom?: Value<number>;
+  readonly rotate?: Value<number>;
+  readonly viewport?: Vec;
+  readonly opacity?: Prop<"opacity">;
+  readonly visible?: Prop<"visible">;
+  readonly clip?: ClipProps;
+}
+
 export interface ImageProps extends TransformProps {
   readonly src: string;
   readonly size?: Prop<"size">;
@@ -322,6 +332,11 @@ export interface Scope {
     to: LayerRef | Vec,
     props?: ConnectProps,
   ): ConnectRef;
+  camera<T = void>(
+    id: string,
+    props: CameraProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
   span(id: string, options: SpanOptions): ClockRef;
   stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
   loop(
