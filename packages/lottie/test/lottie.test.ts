@@ -211,7 +211,11 @@ const evalVec3 = (
 };
 
 const findLayer = (anim: LottieAnimation, name: string): LottieLayer => {
-  const found = anim.layers.find((l) => l.nm === name);
+  const found =
+    anim.layers.find((l) => l.nm === name) ??
+    anim.assets
+      .flatMap((a) => ("layers" in a ? a.layers : []))
+      .find((l) => l.nm === name);
   expect(found, `layer ${name}`).toBeDefined();
   return found!;
 };
@@ -221,7 +225,8 @@ describe("@motionir/lottie", () => {
     expect(target.name).toBe("lottie");
     expect(supports["easing.overshoot"]).toBe("native");
     expect(supports["text.animated"]).toBe("native");
-    expect(supports["paint.conic"]).toBe("approximated");
+    expect(supports["paint.conic"]).toBe("dropped");
+    expect(supports["paint.textGradient"]).toBe("dropped");
     expect(supports["layer.hole"]).toBe("dropped");
   });
 
@@ -426,7 +431,7 @@ describe("@motionir/lottie", () => {
     }
   });
 
-  test("reports approximated conic/text gradients and dropped holes", () => {
+  test("reports dropped conic/text gradients and dropped holes", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
         size: [80, 80],
@@ -454,17 +459,16 @@ describe("@motionir/lottie", () => {
     const { output, report } = emit(s);
     validateLottie(output);
     expect(report.ok).toBe(false);
-    expect(report.counts.approximated).toBe(2);
-    expect(report.counts.dropped).toBe(1);
+    expect(report.counts.approximated).toBe(0);
+    expect(report.counts.dropped).toBe(3);
     expect(
       report.notes.some(
-        (n) => n.feature === "paint.conic" && n.handling === "approximated",
+        (n) => n.feature === "paint.conic" && n.handling === "dropped",
       ),
     ).toBe(true);
     expect(
       report.notes.some(
-        (n) =>
-          n.feature === "paint.textGradient" && n.handling === "approximated",
+        (n) => n.feature === "paint.textGradient" && n.handling === "dropped",
       ),
     ).toBe(true);
     expect(
@@ -483,17 +487,24 @@ describe("@motionir/lottie", () => {
     validateLottie(launchRes.output);
 
     const hero = findLayer(launchRes.output, "hero");
-    const heroCard = findLayer(launchRes.output, "hero/card");
+    expect(hero.ty).toBe(0);
+    if (hero.ty === 0) {
+      const comp = launchRes.output.assets.find(
+        (a): a is LottiePrecompAsset => a.id === hero.refId,
+      )!;
+      const heroCard = comp.layers.find((l) => l.nm === "hero/card")!;
+      expect(evalScalar(heroCard.ks.o, 0)).toBe(100);
+    }
     for (const t of [0, 0.1, 0.25, 0.5, 5, 10]) {
       const [hx, hy] = evalVec3(hero.ks.p, t * 60);
-      const ho = evalScalar(heroCard.ks.o, t * 60) / 100;
+      const ho = evalScalar(hero.ks.o, t * 60) / 100;
       const frame = at(launch, {
         time: t,
         params: { locale: "ja", theme: "dark" },
       });
       expect(hx).toBeCloseTo(frame.value("hero", "offset")[0], 2);
       expect(hy).toBeCloseTo(frame.value("hero", "offset")[1], 2);
-      expect(ho).toBeCloseTo(frame.opacity("hero/card"), 2);
+      expect(ho).toBeCloseTo(frame.opacity("hero"), 2);
     }
 
     const checkoutRes = emit(checkout, {
@@ -600,4 +611,93 @@ test("since triggers extend horizon and animate on events in Lottie", () => {
   expect(evalKeyframes(pos.k, 0.5 * 60)[0]).toBeCloseTo(140, 1);
   expect(evalKeyframes(pos.k, 1.3 * 60)[0]).toBeCloseTo(100, 1);
   expect(evalKeyframes(pos.k, 1.6 * 60)[0]).toBeCloseTo(140, 1);
+});
+
+test("isolates translucent multi-child groups in precomps", () => {
+  const s = scene({ size: [200, 120], duration: 1 }, (b) => {
+    b.group("card", { offset: [100, 60], opacity: 0.5 }, (g) => {
+      g.rect("bg", { size: [160, 80], fill: "#000000" });
+      g.rect("fg", { size: [120, 40], fill: "#ffffff" });
+    });
+  });
+  const { output, report } = emit(s);
+  expect(report.ok).toBe(true);
+  validateLottie(output);
+  const card = findLayer(output, "card");
+  expect(card.ty).toBe(0);
+  expect(evalScalar(card.ks.o, 0)).toBeCloseTo(50, 2);
+  if (card.ty === 0) {
+    const comp = output.assets.find(
+      (a): a is LottiePrecompAsset => a.id === card.refId,
+    )!;
+    const bg = comp.layers.find((l) => l.nm === "card/bg")!;
+    const fg = comp.layers.find((l) => l.nm === "card/fg")!;
+    expect(evalScalar(bg.ks.o, 0)).toBe(100);
+    expect(evalScalar(fg.ks.o, 0)).toBe(100);
+  }
+});
+
+test("animates gradient endpoints when shape size animates and fill is static", () => {
+  const s = scene({ size: [300, 120], duration: 1 }, (b) => {
+    b.rect("r", {
+      size: keyframes(time, [0, [100, 80]], [1, [280, 80]]),
+      offset: [150, 60],
+      fill: radial([0.5, 0.5], 0.5, [
+        [0, "#ffffff"],
+        [1, "#0000ff"],
+      ]),
+    });
+  });
+  const { output, report } = emit(s, { fps: 60 });
+  expect(report.ok).toBe(true);
+  validateLottie(output);
+  const rLayer = findLayer(output, "r") as LottieShapeLayer;
+  const grp = rLayer.shapes[0] as LottieShapeGroup;
+  const gf = grp.it.find((item) => item.ty === "gf")!;
+  expect(gf.ty).toBe("gf");
+  if (gf.ty === "gf") {
+    expect(evalVec2(gf.e, 0)[0]).toBeCloseTo(50, 2);
+    expect(evalVec2(gf.e, 48)[0]).toBeCloseTo(122, 1);
+    expect(evalVec2(gf.e, 60)[0]).toBeCloseTo(140, 2);
+  }
+});
+
+test("animates image scale when image size is static", () => {
+  const s = scene({ size: [200, 200], duration: 1 }, (b) => {
+    b.image("pic", {
+      src: "data:image/svg+xml,<svg/>",
+      size: [80, 40],
+      offset: [100, 100],
+      scale: keyframes(time, [0, [1, 1]], [1, [2, 0.5]]),
+    });
+  });
+  const { output, report } = emit(s, { fps: 60 });
+  expect(report.ok).toBe(true);
+  validateLottie(output);
+  const pic = findLayer(output, "pic");
+  expect(evalVec3(pic.ks.s, 0)).toEqual([100, 100, 100]);
+  expect(evalVec3(pic.ks.s, 30)[0]).toBeCloseTo(150, 1);
+  expect(evalVec3(pic.ks.s, 30)[1]).toBeCloseTo(75, 1);
+  expect(evalVec3(pic.ks.s, 60)[0]).toBeCloseTo(200, 1);
+  expect(evalVec3(pic.ks.s, 60)[1]).toBeCloseTo(50, 1);
+});
+
+test("updates choice-driven text document at transition event time", () => {
+  const s = scene({ size: [200, 80], duration: 2 }, (b) => {
+    const mode = b.choice("mode", ["a", "b"], { transition: 0.4 });
+    b.text("label", {
+      content: mode.match({ a: "Alpha", b: "Beta" }),
+      offset: [100, 40],
+      fill: "#ffffff",
+    });
+  });
+  const { output } = emit(s, {
+    fps: 60,
+    events: [{ kind: "choose", at: 1, param: "mode", value: "b" }],
+  });
+  const label = findLayer(output, "label") as LottieTextLayer;
+  expect(label.t.d.k.map((k) => [k.t, k.s.t])).toEqual([
+    [0, "Alpha"],
+    [60, "Beta"],
+  ]);
 });
