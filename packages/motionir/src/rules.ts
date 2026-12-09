@@ -296,9 +296,9 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
       const boxNode = own(ir.layers, box);
       if (boxNode === undefined) throw new Error(`unknown layer ${box}`);
       const hasSize = (node: typeof layerNode) =>
-        node.kind !== "group" &&
-        node.kind !== "path" &&
-        !(node.kind === "clip" && node.shape.kind === "path");
+        node.kind === "group"
+          ? node.clip !== undefined && node.clip.kind !== "path"
+          : node.kind !== "path";
       if (!hasSize(boxNode))
         throw new Error(`fits(${layer}, ${box}): ${box} has no size`);
       if (!hasSize(layerNode) && layerNode.kind !== "path")

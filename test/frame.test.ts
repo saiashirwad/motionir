@@ -274,9 +274,9 @@ describe("text, paths, clips and gradients", () => {
   test("clip layer clips child bounds and hit testing", () => {
     const clipped = scene({ size: [200, 100] }, (s) => {
       const back = s.rect("back", { size: [200, 100], offset: [100, 50] });
-      const win = s.clip(
+      const win = s.group(
         "win",
-        { shape: "rect", size: [40, 40], offset: [100, 50] },
+        { offset: [100, 50], clip: { shape: "rect", size: [40, 40] } },
         (g) => {
           const wide = g.rect("wide", { size: [120, 20], offset: [0, 0] });
           return { wide };

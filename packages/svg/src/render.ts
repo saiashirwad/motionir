@@ -698,29 +698,28 @@ function renderLayer(
 
       switch (layer.kind) {
         case "group": {
-          if (isRoot && baseAttrs.length === 1 && animLines.length === 0) {
-            return joinLines(
-              layer.children.map((childId) => renderLayer(childId, d, ctx)),
+          if (layer.clip === undefined) {
+            if (isRoot && baseAttrs.length === 1 && animLines.length === 0) {
+              return joinLines(
+                layer.children.map((childId) => renderLayer(childId, d, ctx)),
+                ctx.pretty,
+              );
+            }
+            const children = layer.children.map((childId) =>
+              renderLayer(childId, d + 1, ctx),
+            );
+            return element(
+              "g",
+              baseAttrs,
+              [...animLines, ...children],
+              d,
               ctx.pretty,
             );
           }
-          const children = layer.children.map((childId) =>
-            renderLayer(childId, d + 1, ctx),
-          );
-          return element(
-            "g",
-            baseAttrs,
-            [...animLines, ...children],
-            d,
-            ctx.pretty,
-          );
-        }
-
-        case "clip": {
           const clipId = `${ctx.idPrefix}-clip-${ctx.nextId++}`;
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
           let aperture: string;
-          if (layer.shape.kind === "rect") {
+          if (layer.clip.kind === "rect") {
             const geom = renderRectGeometry(layerId, sizeCurve, ctx);
             aperture = element(
               "rect",
@@ -729,7 +728,7 @@ function renderLayer(
               2,
               ctx.pretty,
             );
-          } else if (layer.shape.kind === "ellipse") {
+          } else if (layer.clip.kind === "ellipse") {
             const geom = renderEllipseGeometry(layerId, sizeCurve, ctx);
             aperture = element(
               "ellipse",
@@ -741,7 +740,7 @@ function renderLayer(
           } else {
             aperture = element(
               "path",
-              [attr("d", pathDataOf(layer.shape.segments, ctx.precision))],
+              [attr("d", pathDataOf(layer.clip.segments, ctx.precision))],
               [],
               2,
               ctx.pretty,

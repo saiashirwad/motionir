@@ -413,9 +413,9 @@ describe("legible", () => {
   test("clip layers keep clipped children inside and on stage", () => {
     const clipped = scene({ size: [200, 100], duration: 1 }, (s) => {
       const frame = s.rect("frame", { size: [100, 60], offset: [100, 50] });
-      const win = s.clip(
+      const win = s.group(
         "win",
-        { shape: "rect", size: [80, 40], offset: [100, 50] },
+        { offset: [100, 50], clip: { shape: "rect", size: [80, 40] } },
         (g) => {
           const ticker = g.rect("ticker", {
             size: [300, 20],
@@ -754,9 +754,9 @@ describe("fits", () => {
   test("checks unclipped text size with padding, even inside a clip", () => {
     const clipped = scene({ size: [300, 100], duration: 1 }, (s) => {
       const state = s.choice("state", ["short", "long"]);
-      const card = s.clip(
+      const card = s.group(
         "card",
-        { size: [120, 40], offset: [150, 50] },
+        { offset: [150, 50], clip: { size: [120, 40] } },
         (g) => {
           const bg = g.rect("bg", { size: [120, 40] });
           const title = g.text("title", {

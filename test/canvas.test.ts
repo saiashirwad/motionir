@@ -226,9 +226,12 @@ describe("draw", () => {
 
   test("draws clip layers, cubic bezier paths and gradient fills", () => {
     const rich = scene({ size: [100, 100] }, (s) => {
-      s.clip(
+      s.group(
         "window",
-        { shape: "rect", size: [60, 40], radius: 6, offset: [50, 50] },
+        {
+          offset: [50, 50],
+          clip: { shape: "rect", size: [60, 40], radius: 6 },
+        },
         (g) => {
           g.rect("bg", {
             size: [60, 40],

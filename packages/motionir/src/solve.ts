@@ -630,7 +630,10 @@ function hasOf(ctx: EvalCtx, id: string): boolean | undefined {
   const ir = frame.scene;
   const layer = own(ir.layers, id);
   if (layer === undefined) throw new Error(`unknown layer ${id}`);
-  if (layer.kind === "clip" || clipsOf(ir, id).length > 0) {
+  if (
+    (layer.kind === "group" && layer.clip !== undefined) ||
+    clipsOf(ir, id).length > 0
+  ) {
     const box = ctx.boxes()(id);
     const dx = box.right - box.left;
     const dy = box.bottom - box.top;

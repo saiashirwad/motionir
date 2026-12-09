@@ -34,7 +34,7 @@ const demo = scene({ size: [100, 80], duration: 2 }, (s) => {
   const spin = s.loop("spin", { period: 1 });
   const mode = s.choice("mode", ["a", "b"]);
   const level = s.range("level", { min: 0, max: 5 });
-  s.clip("g", { shape: "rect", size: [60, 40], radius: 4 }, (g) => {
+  s.group("g", { clip: { shape: "rect", size: [60, 40], radius: 4 } }, (g) => {
     g.rect("r", {
       size: [4, 4],
       fill: mode.match(

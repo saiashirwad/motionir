@@ -136,9 +136,9 @@ export const architecture = scene(
       visible: reveal[2]!.started,
     });
 
-    const stream = s.clip(
+    const stream = s.group(
       "stream",
-      { offset: [360, 304], size: [480, 44], radius: 22 },
+      { offset: [360, 304], clip: { size: [480, 44], radius: 22 } },
       (g) => {
         const track = g.rect("track", {
           size: [480, 44],

@@ -214,8 +214,7 @@ function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
   const visit = (id: string) => {
     nodes.push(id);
     const layer = ir.layers[id];
-    if (layer?.kind === "group" || layer?.kind === "clip")
-      layer.children.forEach(visit);
+    if (layer?.kind === "group") layer.children.forEach(visit);
   };
   visit(ir.root);
   return nodes.flatMap((node) =>

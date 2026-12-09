@@ -17,6 +17,6 @@ Nothing here is decided.
 - Stroke trim, caps, joins, dash, `pivot` & path morphing.
 - Additive & per-channel bindings, and multi-param `match`.
 - `format()` numeric text helper.
-- Merge `group` & `clip`.
+- Merge `group` & `clip` (done).
 - Lottie importer to check existing animations.
 - WebGPU / 3D surface host targets.

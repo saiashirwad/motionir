@@ -269,8 +269,8 @@ export function arbitrary(seed: number): Arbitrary {
       layers[id] =
         depth > 0 && r.chance(0.3)
           ? {
-              kind: "clip",
-              shape: r.chance(0.6) ? { kind: "rect" } : { kind: "ellipse" },
+              kind: "group",
+              clip: r.chance(0.6) ? { kind: "rect" } : { kind: "ellipse" },
               children,
             }
           : { kind: "group", children };
@@ -306,25 +306,18 @@ export function arbitrary(seed: number): Arbitrary {
     for (const property of properties) {
       if (
         layer.kind === "group" &&
-        !["offset", "rotate", "scale", "opacity", "visible"].includes(property)
-      )
-        continue;
-      if (
-        layer.kind === "clip" &&
-        ![
-          "offset",
-          "rotate",
-          "scale",
-          "opacity",
-          "visible",
-          "size",
-          "radius",
-        ].includes(property)
+        !["offset", "rotate", "scale", "opacity", "visible", "clip"].includes(
+          property,
+        )
       )
         continue;
       if (property === "content" && layer.kind !== "text") continue;
       if (property === "size" && layer.kind === "text") continue;
-      if (layer.kind === "clip" && property === "size") {
+      if (
+        layer.kind === "group" &&
+        layer.clip !== undefined &&
+        property === "size"
+      ) {
         own[property] = {
           kind: "const",
           value: [round(r.between(60, 160)), round(r.between(60, 160))],

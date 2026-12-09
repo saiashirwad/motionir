@@ -239,13 +239,13 @@ function idIssues(ir: SceneIR): ReadonlyArray<Issue> {
 function treeIssues(ir: SceneIR): ReadonlyArray<Issue> {
   const root = ir.layers[ir.root];
   if (root === undefined) return [issue("root", `unknown root ${ir.root}`)];
-  if (root.kind !== "group" && root.kind !== "clip")
-    return [issue(`layers.${ir.root}`, "root must be a group or clip")];
+  if (root.kind !== "group")
+    return [issue(`layers.${ir.root}`, "root must be a group")];
   const out: Issue[] = [];
   const parents = new Map<string, string>();
   const visit = (id: string, path: ReadonlyArray<string>): void => {
     const layer = ir.layers[id];
-    if (layer?.kind !== "group" && layer?.kind !== "clip") return;
+    if (layer?.kind !== "group") return;
     const seen = new Set<string>();
     for (const child of layer.children) {
       if (!has(ir.layers, child))
@@ -315,12 +315,12 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
                   ),
                 ]),
           ];
+        case "group":
+          return layer.clip?.kind === "path"
+            ? segmentIssues(`${path}.clip`, layer.clip.segments)
+            : [];
         case "path":
           return segmentIssues(path, layer.segments);
-        case "clip":
-          return layer.shape.kind === "path"
-            ? segmentIssues(`${path}.shape`, layer.shape.segments)
-            : [];
         default:
           return [];
       }

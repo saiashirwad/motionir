@@ -113,11 +113,10 @@ export type Binding<T> =
 export type Bindings = { readonly [P in Property]?: Binding<PropertyMap[P]> };
 
 export type Layer =
-  | { readonly kind: "group"; readonly children: ReadonlyArray<string> }
   | {
-      readonly kind: "clip";
-      readonly shape: ClipShape;
+      readonly kind: "group";
       readonly children: ReadonlyArray<string>;
+      readonly clip?: ClipShape;
     }
   | { readonly kind: "rect" }
   | { readonly kind: "ellipse" }

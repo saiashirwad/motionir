@@ -113,12 +113,14 @@ export interface ShapeProps extends TransformProps {
   readonly stroke?: StrokeProps;
 }
 
-export type GroupProps = TransformProps;
-
-export interface ClipProps extends TransformProps {
+export interface ClipProps {
   readonly shape?: "rect" | "ellipse" | PathInput;
   readonly size?: Prop<"size">;
   readonly radius?: Prop<"radius">;
+}
+
+export interface GroupProps extends TransformProps {
+  readonly clip?: ClipProps;
 }
 
 export interface RectProps extends ShapeProps {
@@ -176,7 +178,7 @@ export interface SceneOptions {
 export type GroupMembers = Readonly<Record<string, unknown>>;
 
 export interface Scope {
-  readonly layer: LayerRef<"group" | "clip">;
+  readonly layer: LayerRef<"group">;
   group<T = void>(
     id: string,
     body: (g: Scope) => T,
@@ -186,11 +188,6 @@ export interface Scope {
     props: GroupProps,
     body: (g: Scope) => T,
   ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
-  clip<T = void>(
-    id: string,
-    props: ClipProps,
-    body: (g: Scope) => T,
-  ): [T] extends [void] ? LayerRef<"clip"> : LayerRef<"clip"> & T;
   rect(id: string, props?: RectProps): LayerRef<"rect">;
   ellipse(id: string, props?: EllipseProps): LayerRef<"ellipse">;
   path(id: string, props: PathProps): LayerRef<"path">;

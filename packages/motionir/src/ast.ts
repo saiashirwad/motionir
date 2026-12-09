@@ -792,15 +792,15 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
     up(id, ["visible", "opacity"], shift);
   const aperture = (id: string, shift: number) => {
     const layer = own(ir.layers, id);
-    if (layer?.kind !== "clip") return;
+    if (layer?.kind !== "group" || layer.clip === undefined) return;
     up(id, ["offset", "rotate", "scale"], shift);
-    if (layer.shape.kind !== "path") read(id, "size", shift);
+    if (layer.clip.kind !== "path") read(id, "size", shift);
   };
   const geometry = (id: string, shift: number): void => {
     const layer = own(ir.layers, id);
     if (layer === undefined) throw new Error(`unknown layer ${id}`);
     for (const ancestor of clipsOf(ir, id)) aperture(ancestor, shift);
-    if (layer.kind === "clip") aperture(id, shift);
+    if (layer.kind === "group" && layer.clip !== undefined) aperture(id, shift);
     if (isContainer(layer)) {
       for (const child of layer.children) {
         visibility(child, shift);

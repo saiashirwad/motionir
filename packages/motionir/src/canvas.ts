@@ -1,5 +1,5 @@
 import { normalize, paintMaxAlpha, textBoxOf } from "./evaluate.ts";
-import type { Color, Paint, PathSeg } from "./ir.ts";
+import type { ClipShape, Color, Paint, PathSeg } from "./ir.ts";
 import { frameOf } from "./motion.ts";
 import { pathBounds } from "./space.ts";
 import { irOf, type FrameInput, type SceneLike } from "./types.ts";
@@ -130,7 +130,7 @@ export function draw(
     };
     const clipAperture = (
       target: CanvasRenderingContext2D,
-      shape: Extract<typeof layer, { readonly kind: "clip" }>["shape"],
+      shape: ClipShape,
     ) => {
       if (shape.kind === "rect") traceRect(target);
       else if (shape.kind === "ellipse") traceEllipse(target);
@@ -138,7 +138,7 @@ export function draw(
       target.clip();
     };
     if (
-      (layer.kind === "group" || layer.kind === "clip") &&
+      layer.kind === "group" &&
       state.localOpacity < 1 &&
       layer.children.length > 0
     ) {
@@ -146,7 +146,7 @@ export function draw(
       if (off !== undefined) {
         off.setTransform(ctx.getTransform());
         off.transform(...state.local);
-        if (layer.kind === "clip") clipAperture(off, layer.shape);
+        if (layer.clip !== undefined) clipAperture(off, layer.clip);
         for (const child of layer.children) visit(child, off);
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -167,10 +167,7 @@ export function draw(
     };
     switch (layer.kind) {
       case "group":
-        for (const child of layer.children) visit(child, ctx);
-        break;
-      case "clip":
-        clipAperture(ctx, layer.shape);
+        if (layer.clip !== undefined) clipAperture(ctx, layer.clip);
         for (const child of layer.children) visit(child, ctx);
         break;
       case "rect":

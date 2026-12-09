@@ -132,11 +132,7 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("group"),
     children: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("clip"),
-    shape: ClipShape,
-    children: Schema.Array(Schema.String),
+    clip: Schema.optionalKey(ClipShape),
   }),
   Schema.Struct({ kind: Schema.Literal("rect") }),
   Schema.Struct({ kind: Schema.Literal("ellipse") }),

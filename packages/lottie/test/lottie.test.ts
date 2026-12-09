@@ -232,9 +232,9 @@ describe("@motionir/lottie", () => {
   test("emits valid Lottie JSON with reverse z-order, clip precomp+mask, curved path, gradients, and text", () => {
     const s = scene({ size: [320, 200] }, (b) => {
       b.rect("back", { size: [320, 200], offset: [160, 100], fill: "#111827" });
-      b.clip(
+      b.group(
         "window",
-        { offset: [160, 100], size: [200, 120], radius: 12 },
+        { offset: [160, 100], clip: { size: [200, 120], radius: 12 } },
         (g) => {
           g.rect("bg", {
             size: [200, 120],

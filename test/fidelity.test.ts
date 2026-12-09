@@ -212,9 +212,9 @@ describe("target pixel fidelity against canvas", () => {
               offset: [100, 60],
               fill: "#ffffff",
             });
-            s.clip(
+            s.group(
               "card",
-              { size: [160, 80], offset: [100, 60], opacity: 0.5 },
+              { offset: [100, 60], opacity: 0.5, clip: { size: [160, 80] } },
               (g) => {
                 g.rect("bg", { size: [160, 80], fill: "#000000" });
                 g.rect("fg", { size: [120, 40], fill: "#ffffff" });

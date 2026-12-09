@@ -516,10 +516,10 @@ function clipShapeOf(shape: ClipProps["shape"]): ClipShape {
   return { kind: "path", segments: segmentsOf(shape) };
 }
 
-function attachMembers<K extends "group" | "clip">(
-  ref: LayerRef<K>,
+function attachMembers(
+  ref: LayerRef<"group">,
   result: unknown,
-): LayerRef<K> {
+): LayerRef<"group"> {
   if (result === undefined) return ref;
   if (typeof result !== "object" || result === null || Array.isArray(result)) {
     throw new SceneError([
@@ -543,12 +543,7 @@ function attachMembers<K extends "group" | "clip">(
   return { ...members, ...ref };
 }
 
-function makeScope(
-  state: State,
-  prefix: string,
-  container: string,
-  containerKind: "group" | "clip",
-): Scope {
+function makeScope(state: State, prefix: string, container: string): Scope {
   const full = (id: string) => `${prefix}${id}`;
   const parentId = (driver: Driver | undefined) => driver?.id ?? timeId;
 
@@ -562,8 +557,7 @@ function makeScope(
     claim(state, "layers", layerId, source);
     state.layers[layerId] = layer;
     state.children.get(container)!.push(layerId);
-    if (layer.kind === "group" || layer.kind === "clip")
-      state.children.set(layerId, []);
+    if (layer.kind === "group") state.children.set(layerId, []);
     const bound = propBindings(props);
     if (Object.keys(bound).length > 0) state.bindings[layerId] = bound;
     return { ref: "layer", id: layerId, kind: layer.kind };
@@ -602,36 +596,27 @@ function makeScope(
     const body = typeof second === "function" ? second : third!;
     const ref = declareLayer(
       id,
-      { kind: "group", children: [] },
-      props,
+      props.clip !== undefined
+        ? { kind: "group", children: [], clip: clipShapeOf(props.clip.shape) }
+        : { kind: "group", children: [] },
+      props.clip !== undefined
+        ? {
+            ...props,
+            ...(props.clip.size !== undefined ? { size: props.clip.size } : {}),
+            ...(props.clip.radius !== undefined
+              ? { radius: props.clip.radius }
+              : {}),
+          }
+        : props,
       source,
     );
-    const result = body(makeScope(state, `${ref.id}/`, ref.id, "group"));
+    const result = body(makeScope(state, `${ref.id}/`, ref.id));
     return attachMembers(ref, result);
   }
 
-  function buildClip<T = void>(
-    id: string,
-    props: ClipProps,
-    body: (g: Scope) => T,
-  ): [T] extends [void] ? LayerRef<"clip"> : LayerRef<"clip"> & T {
-    const source = caller();
-    const ref = declareLayer(
-      id,
-      { kind: "clip", shape: clipShapeOf(props.shape), children: [] },
-      props,
-      source,
-    );
-    const result = body(makeScope(state, `${ref.id}/`, ref.id, "clip"));
-    return attachMembers(ref, result) as [T] extends [void]
-      ? LayerRef<"clip">
-      : LayerRef<"clip"> & T;
-  }
-
   const self: Scope = {
-    layer: { ref: "layer", id: container, kind: containerKind },
+    layer: { ref: "layer", id: container, kind: "group" },
     group: buildGroup,
-    clip: buildClip,
     rect: (id, props = {}) =>
       declareLayer(id, { kind: "rect" }, props, caller()),
     ellipse: (id, props = {}) =>
@@ -776,19 +761,19 @@ export function scene<R>(
     taken: new Set([rootId]),
     fonts: options.fonts ?? inter,
   };
-  const refs = body(makeScope(state, "", rootId, "group"));
+  const refs = body(makeScope(state, "", rootId));
   const layers = Object.fromEntries(
     Object.entries(state.layers).map(([id, layer]): [string, Layer] => {
       if (layer.kind === "group")
-        return [id, { kind: "group", children: state.children.get(id) ?? [] }];
-      if (layer.kind === "clip")
         return [
           id,
-          {
-            kind: "clip",
-            shape: layer.shape,
-            children: state.children.get(id) ?? [],
-          },
+          layer.clip !== undefined
+            ? {
+                kind: "group",
+                children: state.children.get(id) ?? [],
+                clip: layer.clip,
+              }
+            : { kind: "group", children: state.children.get(id) ?? [] },
         ];
       return [id, layer];
     }),

@@ -196,9 +196,9 @@ describe("@motionir/svg", () => {
 
   test("emits valid static SVG with rect, ellipse, curved path, clip, gradients, and text", () => {
     const s = scene({ size: [320, 200] }, (b) => {
-      b.clip(
+      b.group(
         "window",
-        { offset: [160, 100], size: [200, 120], radius: 12 },
+        { offset: [160, 100], clip: { size: [200, 120], radius: 12 } },
         (g) => {
           g.rect("bg", {
             size: [200, 120],
@@ -439,12 +439,14 @@ describe("@motionir/svg", () => {
 
   test("handles multi-channel animated transforms, animated clip aperture, solid-to-linear fill, and compact mode", () => {
     const s = scene({ size: [240, 160], duration: 2 }, (b) => {
-      b.clip(
+      b.group(
         "mask",
         {
           offset: [120, 80],
-          size: keyframes(time, [0, [40, 40]], [2, [180, 120]]),
-          radius: 8,
+          clip: {
+            size: keyframes(time, [0, [40, 40]], [2, [180, 120]]),
+            radius: 8,
+          },
         },
         (g) => {
           g.rect("card", {

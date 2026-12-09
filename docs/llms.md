@@ -218,7 +218,7 @@ CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit 
 ## Semantics & Gotchas
 
 - **Origin**: Stage coordinates start at `[0, 0]` top-left; every layer's `offset` places its center (except `text` horizontally uses `anchor`: `"start"` = left edge, `"middle"` = center, `"end"` = right edge; vertically centered on the line).
-- **Group returns**: `group`/`clip` bodies must return either `void` or a plain object whose keys are not `ref`, `id`, or `kind` (never return a `LayerRef` directly).
+- **Group returns**: `group` bodies must return either `void` or a plain object whose keys are not `ref`, `id`, or `kind` (never return a `LayerRef` directly).
 - **Hierarchy IDs**: Child IDs join with `/` (e.g. `button/label`). Layers, clocks, and params share one ID namespace.
 - **Text opacity & legibility**: Fading text `opacity` alone over an opaque background reduces its blended contrast mid-fade; fade text together with its own surface inside a shared group, or toggle with `visible`.
 - **Text fonts**: Measured at build from bundled font tables (no kerning/ligatures, single line). Missing glyphs throw `SceneError`; include `fonts: [...inter, ...notoSansJP]` for Japanese text.

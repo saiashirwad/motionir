@@ -105,9 +105,9 @@ export function buildFrame(
 
   const localAperture = (id: string): Box | undefined => {
     const layer = layerOf(id);
-    if (layer.kind !== "clip") return undefined;
-    return layer.shape.kind === "path"
-      ? pathBounds(layer.shape.segments)
+    if (layer.kind !== "group" || layer.clip === undefined) return undefined;
+    return layer.clip.kind === "path"
+      ? pathBounds(layer.clip.segments)
       : centered(value(id, "size"));
   };
 
@@ -120,7 +120,6 @@ export function buildFrame(
     const layer = layerOf(id);
     switch (layer.kind) {
       case "group":
-      case "clip":
         return undefined;
       case "path":
         return pathBounds(layer.segments);
@@ -156,9 +155,9 @@ export function buildFrame(
 
   const insideClip = (clipId: string, point: Vec): boolean => {
     const layer = layerOf(clipId);
-    if (layer.kind !== "clip") return true;
+    if (layer.kind !== "group" || layer.clip === undefined) return true;
     const localPoint = apply(invert(worldOf(clipId)), point);
-    switch (layer.shape.kind) {
+    switch (layer.clip.kind) {
       case "rect":
         return coversRoundedRect(
           value(clipId, "size"),
@@ -168,7 +167,7 @@ export function buildFrame(
       case "ellipse":
         return coversEllipse(value(clipId, "size"), localPoint);
       case "path": {
-        const box = pathBounds(layer.shape.segments);
+        const box = pathBounds(layer.clip.segments);
         return box !== undefined && covers(box, localPoint);
       }
     }

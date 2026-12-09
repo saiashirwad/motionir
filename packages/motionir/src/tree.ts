@@ -7,8 +7,8 @@ const leafTables = new WeakMap<SceneIR, ReadonlyArray<string>>();
 
 export const isContainer = (
   layer: Layer | undefined,
-): layer is Extract<Layer, { readonly kind: "group" | "clip" }> =>
-  layer !== undefined && (layer.kind === "group" || layer.kind === "clip");
+): layer is Extract<Layer, { readonly kind: "group" }> =>
+  layer !== undefined && layer.kind === "group";
 
 export function parentsOf(ir: SceneIR): ReadonlyMap<string, string> {
   const found = parentTables.get(ir);
@@ -44,7 +44,10 @@ export function lineage(ir: SceneIR, id: string): ReadonlyArray<string> {
 export function clipsOf(ir: SceneIR, id: string): ReadonlyArray<string> {
   return lineage(ir, id)
     .slice(1)
-    .filter((ancestor) => own(ir.layers, ancestor)?.kind === "clip");
+    .filter((ancestor) => {
+      const layer = own(ir.layers, ancestor);
+      return layer?.kind === "group" && layer.clip !== undefined;
+    });
 }
 
 export function layersOf(

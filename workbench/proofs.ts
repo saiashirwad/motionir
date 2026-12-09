@@ -85,8 +85,7 @@ export const subtree = (scene: Scene, id: string): ReadonlyArray<string> => {
     if (ids.includes(current)) return;
     ids.push(current);
     const found = scene.ir.layers[current];
-    if (found?.kind === "group" || found?.kind === "clip")
-      found.children.forEach(visit);
+    if (found?.kind === "group") found.children.forEach(visit);
   };
   visit(id);
   return ids;

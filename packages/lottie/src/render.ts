@@ -1,4 +1,12 @@
-import type { Color, Layer, Paint, Property, SceneIR, Vec } from "motionir";
+import type {
+  ClipShape,
+  Color,
+  Layer,
+  Paint,
+  Property,
+  SceneIR,
+  Vec,
+} from "motionir";
 import { track, type Curve } from "motionir/query";
 import {
   clamp,
@@ -401,7 +409,7 @@ function buildStrokeShape(
 
 function buildMaskShape(
   layerId: string,
-  shape: Extract<Layer, { readonly kind: "clip" }>["shape"],
+  shape: ClipShape,
   shift: Vec,
   ctx: BuildContext,
 ): ReadonlyArray<LottieMask> {
@@ -630,7 +638,7 @@ function emitPrecomp(
   parentInd: number | undefined,
   scope: CompScope,
   ctx: BuildContext,
-  clipShape?: Extract<Layer, { readonly kind: "clip" }>["shape"],
+  clipShape?: ClipShape,
 ): void {
   const compId = `comp-${ctx.nextAssetId++}`;
   const [stageW, stageH] = ctx.ir.size;
@@ -718,7 +726,10 @@ function emitSubtree(
 
   switch (layer.kind) {
     case "group": {
-      if (groupNeedsIsolation(layer, localOpacity, ctx)) {
+      if (
+        layer.clip !== undefined ||
+        groupNeedsIsolation(layer, localOpacity, ctx)
+      ) {
         emitPrecomp(
           layerId,
           layer.children,
@@ -726,6 +737,7 @@ function emitSubtree(
           parentInd,
           scope,
           ctx,
+          layer.clip,
         );
         return;
       }
@@ -765,19 +777,6 @@ function emitSubtree(
         );
       }
       scope.layers.push(nullLayer);
-      return;
-    }
-
-    case "clip": {
-      emitPrecomp(
-        layerId,
-        layer.children,
-        effectiveOpacity,
-        parentInd,
-        scope,
-        ctx,
-        layer.shape,
-      );
       return;
     }
 

@@ -358,10 +358,10 @@ export function referenceFrame(
 
   const apertureOf = (id: string): Box | undefined => {
     const layer = layerOf(id);
-    if (layer.kind !== "clip") return undefined;
+    if (layer.kind !== "group" || layer.clip === undefined) return undefined;
     const box =
-      layer.shape.kind === "path"
-        ? pathBounds(layer.shape.segments)
+      layer.clip.kind === "path"
+        ? pathBounds(layer.clip.segments)
         : centered(value(id, "size"));
     return box === undefined ? undefined : transform(worldOf(id), box);
   };
@@ -381,7 +381,6 @@ export function referenceFrame(
     const layer = layerOf(id);
     switch (layer.kind) {
       case "group":
-      case "clip":
         return undefined;
       case "path":
         return pathBounds(layer.segments);
@@ -403,7 +402,7 @@ export function referenceFrame(
             .filter((box): box is Box => box !== undefined),
         );
         const ownClip =
-          layer.kind === "clip"
+          layer.kind === "group" && layer.clip !== undefined
             ? merged === undefined
               ? undefined
               : (() => {
@@ -460,17 +459,17 @@ export function referenceFrame(
 
   const passesClip = (clipId: string, point: Vec): boolean => {
     const layer = layerOf(clipId);
-    if (layer.kind !== "clip") return true;
+    if (layer.kind !== "group" || layer.clip === undefined) return true;
     const localPt = apply(invert(worldOf(clipId)), point);
-    if (layer.shape.kind === "rect")
+    if (layer.clip.kind === "rect")
       return coversRoundedRect(
         value(clipId, "size"),
         value(clipId, "radius"),
         localPt,
       );
-    if (layer.shape.kind === "ellipse")
+    if (layer.clip.kind === "ellipse")
       return coversEllipse(value(clipId, "size"), localPt);
-    const box = pathBounds(layer.shape.segments);
+    const box = pathBounds(layer.clip.segments);
     return box !== undefined && covers(box, localPt);
   };
 

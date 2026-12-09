@@ -111,9 +111,9 @@ export const telemetry = scene({ size: [760, 440], duration: 6 }, (s) => {
         });
         return { bg, title, hint };
       });
-      const chart = g.clip(
+      const chart = g.group(
         "chart",
-        { offset: [0, 62], size: [396, 224], radius: 10 },
+        { offset: [0, 62], clip: { size: [396, 224], radius: 10 } },
         (c) => {
           const bg = c.rect("bg", {
             size: [396, 224],

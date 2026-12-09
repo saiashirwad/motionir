@@ -51,7 +51,7 @@ import { check } from "motionir/prove";
 ```
 
 - **Scene**: `scene({ size: [w, h], duration, fonts? }, (s) => ({ ...refs }))`.
-- **Layers**: `s.group(id, [props], body)`, `s.clip(id, { shape?, size?, radius?, ...transform }, body)`, `s.rect(id, props)`, `s.ellipse(id, props)`, `s.path(id, { segments } | { points, closed? })`, `s.text(id, { content, fill, fontSize?, weight?, anchor?, ...transform })`, `s.image(id, { src, size? })`.
+- **Layers**: `s.group(id, { clip?: { shape?, size?, radius? }, ...transform }, body)`, `s.rect(id, props)`, `s.ellipse(id, props)`, `s.path(id, { segments } | { points, closed? })`, `s.text(id, { content, fill, fontSize?, weight?, anchor?, ...transform })`, `s.image(id, { src, size? })`.
 - **Params**:
   - `s.choice(id, values, { initial? })` -> `.match(cases, { default? })`, `.is(...values)`.
   - `s.range(id, { min, max, initial? })` -> drive via `keyframes(rangeRef, [min, v0], [max, v1])`.
@@ -61,7 +61,7 @@ import { check } from "motionir/prove";
 Key semantics:
 
 - **Center origin**: `[0, 0]` is top-left of the stage; `offset` places a layer's center. Text aligns horizontally by `anchor` (`"start"`, `"middle"`, `"end"`) and vertically at the line middle.
-- **Group return**: `group`/`clip` bodies must return `void` or a plain object without keys `ref`, `id`, or `kind`—never return a `LayerRef` directly.
+- **Group return**: `group` bodies must return `void` or a plain object without keys `ref`, `id`, or `kind`—never return a `LayerRef` directly.
 - **Slash IDs**: nested layers join with `/` (`card/title`). Layers, clocks, and params share one ID namespace.
 - **Fonts**: real TrueType glyph metrics at build time (`inter` default; pass `fonts: [...inter, ...notoSansJP]` for Japanese). Missing glyphs throw `SceneError`.
 - **Radial gradients**: radius scales by `max(w, h)`; use a square ellipse + `scale` for oval glows.

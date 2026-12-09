@@ -377,9 +377,9 @@ describe("props", () => {
 
   test("clip container and gradient paints compile cleanly", () => {
     const s = scene({ size: [100, 100] }, (r) => {
-      const card = r.clip(
+      const card = r.group(
         "card",
-        { shape: "rect", size: [80, 60], radius: 8 },
+        { clip: { shape: "rect", size: [80, 60], radius: 8 } },
         (g) => {
           const bg = g.rect("bg", {
             size: [80, 60],
@@ -412,12 +412,12 @@ describe("props", () => {
       return { card };
     });
     expect(s.ir.layers.card).toEqual({
-      kind: "clip",
-      shape: { kind: "rect" },
+      kind: "group",
+      clip: { kind: "rect" },
       children: ["card/bg", "card/halo", "card/dial"],
     });
     expect(s.refs.card.ref).toBe("layer");
-    expect(s.refs.card.kind).toBe("clip");
+    expect(s.refs.card.kind).toBe("group");
     expect(s.refs.card.bg.id).toBe("card/bg");
     expect(s.ir.bindings["card/bg"]?.fill).toMatchObject({
       kind: "const",
