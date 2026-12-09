@@ -25,9 +25,9 @@ import {
   type LottieVec2,
   type LottieVec3,
 } from "@motionir/lottie";
-import { checkout } from "../../../test/fixtures/checkout.ts";
-import { deploy } from "../../../test/fixtures/deploy.ts";
-import { launch } from "../../../test/fixtures/launch.ts";
+import { architecture } from "../../../test/fixtures/architecture.ts";
+import { protocol } from "../../../test/fixtures/protocol.ts";
+import { telemetry } from "../../../test/fixtures/telemetry.ts";
 
 function assertFiniteJson(value: unknown, pathLabel = "root"): void {
   if (typeof value === "number") {
@@ -449,82 +449,82 @@ describe("@motionir/lottie", () => {
   });
 
   test("compiles all three real demos, passes structural validation, and agrees with at()", () => {
-    const launchRes = emit(launch, {
+    const architectureRes = emit(architecture, {
       params: { locale: "ja", theme: "dark" },
       fps: 60,
     });
-    expect(launchRes.report.ok).toBe(true);
-    validateLottie(launchRes.output);
+    expect(architectureRes.report.ok).toBe(true);
+    validateLottie(architectureRes.output);
 
-    const hero = findLayer(launchRes.output, "hero");
-    expect(hero.ty).toBe(0);
-    if (hero.ty === 0) {
-      const comp = launchRes.output.assets.find(
-        (a): a is LottiePrecompAsset => a.id === hero.refId,
+    const ingress = findLayer(architectureRes.output, "ingress");
+    expect(ingress.ty).toBe(0);
+    if (ingress.ty === 0) {
+      const comp = architectureRes.output.assets.find(
+        (a): a is LottiePrecompAsset => a.id === ingress.refId,
       )!;
-      const heroCard = comp.layers.find((l) => l.nm === "hero/card")!;
-      expect(evalScalar(heroCard.ks.o, 0)).toBe(100);
+      const ingressBox = comp.layers.find((l) => l.nm === "ingress/box")!;
+      expect(evalScalar(ingressBox.ks.o, 0)).toBe(100);
     }
-    for (const t of [0, 0.1, 0.25, 0.5, 5, 10]) {
-      const [hx, hy] = evalVec3(hero.ks.p, t * 60);
-      const ho = evalScalar(hero.ks.o, t * 60) / 100;
-      const frame = at(launch, {
+    for (const t of [0, 0.1, 0.25, 0.5, 2.5, 5]) {
+      const [ix, iy] = evalVec3(ingress.ks.p, t * 60);
+      const io = evalScalar(ingress.ks.o, t * 60) / 100;
+      const frame = at(architecture, {
         time: t,
         params: { locale: "ja", theme: "dark" },
       });
-      expect(hx).toBeCloseTo(frame.value("hero", "offset")[0], 2);
-      expect(hy).toBeCloseTo(frame.value("hero", "offset")[1], 2);
-      expect(ho).toBeCloseTo(frame.opacity("hero"), 2);
+      expect(ix).toBeCloseTo(frame.value("ingress", "offset")[0], 2);
+      expect(iy).toBeCloseTo(frame.value("ingress", "offset")[1], 2);
+      expect(io).toBeCloseTo(frame.opacity("ingress"), 2);
     }
 
-    const checkoutRes = emit(checkout, {
-      params: { screen: "paying", theme: "light", promo: "applied" },
+    const telemetryRes = emit(telemetry, {
+      params: { view: "overview", theme: "light", threshold: 50 },
       fps: 60,
     });
-    expect(checkoutRes.report.ok).toBe(true);
-    validateLottie(checkoutRes.output);
+    expect(telemetryRes.report.ok).toBe(true);
+    validateLottie(telemetryRes.output);
 
-    const paySpinner = findLayer(checkoutRes.output, "phone/pay/spinner");
-    for (const t of [0, 0.45, 0.89, 1.35, 3.0, 5.5]) {
-      const deg = evalScalar(paySpinner.ks.r, t * 60);
-      const expected = at(checkout, {
+    const spinner = findLayer(telemetryRes.output, "cluster/spinner");
+    for (const t of [0, 0.25, 0.5, 0.9, 2.5, 5.5]) {
+      const deg = evalScalar(spinner.ks.r, t * 60);
+      const expected = at(telemetry, {
         time: t,
-        params: { screen: "paying", theme: "light", promo: "applied" },
-      }).value("phone/pay/spinner", "rotate");
+        params: { view: "overview", theme: "light", threshold: 50 },
+      }).value("cluster/spinner", "rotate");
       expect(deg).toBeCloseTo(expected, 0);
     }
 
-    const deployRes = emit(deploy, {
-      params: { outcome: "failure", env: "production", zoom: 1.1 },
+    const protocolRes = emit(protocol, {
+      params: { mode: "async", theme: "dark", zoom: 1.1 },
       fps: 60,
     });
-    expect(deployRes.report.ok).toBe(false);
-    expect(deployRes.report.counts.dropped).toBe(1);
+    expect(protocolRes.report.ok).toBe(false);
+    expect(protocolRes.report.counts.dropped).toBe(1);
     expect(
-      deployRes.report.notes.some(
-        (n) => n.feature === "layer.hole" && n.layer === "logs",
+      protocolRes.report.notes.some(
+        (n) => n.feature === "layer.hole" && n.layer === "traceSlot",
       ),
     ).toBe(true);
     expect(
-      deployRes.report.notes.some((n) => n.feature === "easing.overshoot"),
+      protocolRes.report.notes.some((n) => n.feature === "easing.overshoot"),
     ).toBe(false);
-    validateLottie(deployRes.output);
+    validateLottie(protocolRes.output);
 
-    const bar = findLayer(deployRes.output, "pipeline/bar") as LottieShapeLayer;
+    const bar = findLayer(protocolRes.output, "lanes/bar") as LottieShapeLayer;
     const barGroup = bar.shapes[0] as LottieShapeGroup;
     const rc = barGroup.it.find((item) => item.ty === "rc")!;
     if (rc.ty === "rc") {
-      for (const t of [0, 0.6, 1.8, 3.0, 5.4, 8]) {
+      for (const t of [0, 0.5, 0.75, 1.0, 3.0, 6]) {
         const [w] = evalVec2(rc.s, t * 60);
-        const expected = at(deploy, {
+        const expected = at(protocol, {
           time: t,
-          params: { outcome: "failure", env: "production", zoom: 1.1 },
-        }).value("pipeline/bar", "size")[0];
+          params: { mode: "async", theme: "dark", zoom: 1.1 },
+        }).value("lanes/bar", "size")[0];
         expect(w).toBeCloseTo(expected, 1);
       }
     }
     expect(
-      deployRes.output.assets.some(
+      protocolRes.output.assets.some(
         (a) => !("layers" in a) && a.p.startsWith("data:image/svg+xml"),
       ),
     ).toBe(true);

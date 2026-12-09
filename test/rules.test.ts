@@ -21,9 +21,9 @@ import {
   type Rule,
 } from "motionir/expr";
 import { check, prove } from "motionir/prove";
-import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
-import { deploy, deployChecks } from "./fixtures/deploy.ts";
-import { launch, launchChecks } from "./fixtures/launch.ts";
+import { architecture, architectureChecks } from "./fixtures/architecture.ts";
+import { protocol, protocolChecks } from "./fixtures/protocol.ts";
+import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
 import {
   expr,
   lower,
@@ -95,9 +95,9 @@ const differences = (
 
 describe("lowered checks agree with the reference oracle", () => {
   test.each([
-    ["launch", launch, launchChecks],
-    ["checkout", checkout, checkoutChecks],
-    ["deploy", deploy, deployChecks],
+    ["architecture", architecture, architectureChecks],
+    ["telemetry", telemetry, telemetryChecks],
+    ["protocol", protocol, protocolChecks],
   ] as const)(
     "%s",
     (_, target, checks) => {
@@ -324,17 +324,17 @@ describe("show", () => {
 
   test("names each obligation after the rule it comes from", () => {
     const names = (pred: Predicate) =>
-      lower(checkout.ir, pred).map((obligation) => obligation.name);
-    const [first, second, third] = Object.keys(checkout.ir.layers).filter(
-      (id) => checkout.ir.layers[id]!.kind === "rect",
+      lower(telemetry.ir, pred).map((obligation) => obligation.name);
+    const [first, second, third] = Object.keys(telemetry.ir.layers).filter(
+      (id) => telemetry.ir.layers[id]!.kind === "rect",
     );
     expect(names(apart(first!, second!, third!))).toEqual([
       `apart(${first}, ${second})`,
       `apart(${first}, ${third})`,
       `apart(${second}, ${third})`,
     ]);
-    expect(names(is("screen", "paying").implies(onStage(first!)))).toEqual([
-      `is(screen, "paying") implies onStage(${first})`,
+    expect(names(is("view", "errors").implies(onStage(first!)))).toEqual([
+      `is(view, "errors") implies onStage(${first})`,
     ]);
     expect(
       names(readableSize()).every((name) =>

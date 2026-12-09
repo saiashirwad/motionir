@@ -11,9 +11,9 @@ import {
 } from "motionir";
 import { at } from "motionir/query";
 import { emit, supports, target } from "@motionir/svg";
-import { checkout } from "../../../test/fixtures/checkout.ts";
-import { deploy } from "../../../test/fixtures/deploy.ts";
-import { launch } from "../../../test/fixtures/launch.ts";
+import { architecture } from "../../../test/fixtures/architecture.ts";
+import { protocol } from "../../../test/fixtures/protocol.ts";
+import { telemetry } from "../../../test/fixtures/telemetry.ts";
 
 interface XmlNode {
   readonly tag: string;
@@ -367,85 +367,85 @@ describe("@motionir/svg", () => {
   });
 
   test("compiles all three real demos and agrees with at() on animated properties", () => {
-    const launchRes = emit(launch, {
+    const architectureRes = emit(architecture, {
       params: { locale: "ja", theme: "dark" },
     });
-    expect(launchRes.report.ok).toBe(true);
-    const launchXml = parseXml(launchRes.output);
-    const heroNode = findAll(
-      launchXml,
-      (n) => n.attrs["data-layer"] === "hero",
+    expect(architectureRes.report.ok).toBe(true);
+    const architectureXml = parseXml(architectureRes.output);
+    const ingressNode = findAll(
+      architectureXml,
+      (n) => n.attrs["data-layer"] === "ingress",
     )[0]!;
-    const heroOffsetAnim = findAll(
-      heroNode,
+    const ingressOffsetAnim = findAll(
+      ingressNode,
       (n) => n.tag === "animateTransform" && n.attrs.type === "translate",
     )[0]!;
-    const heroOpacityAnim = heroNode.children.find(
+    const ingressOpacityAnim = ingressNode.children.find(
       (n) => n.tag === "animate" && n.attrs.attributeName === "opacity",
     )!;
-    for (const t of [0, 0.1, 0.25, 0.5, 5, 10]) {
-      const [hx, hy] = evalSmilVec(heroOffsetAnim, t);
-      const ho = evalSmilNumber(heroOpacityAnim, t);
-      const frame = at(launch, {
+    for (const t of [0, 0.1, 0.25, 0.5, 2.5, 5]) {
+      const [ix, iy] = evalSmilVec(ingressOffsetAnim, t);
+      const io = evalSmilNumber(ingressOpacityAnim, t);
+      const frame = at(architecture, {
         time: t,
         params: { locale: "ja", theme: "dark" },
       });
-      expect(hx).toBeCloseTo(frame.value("hero", "offset")[0], 2);
-      expect(hy).toBeCloseTo(frame.value("hero", "offset")[1], 2);
-      expect(ho).toBeCloseTo(frame.value("hero", "opacity"), 2);
+      expect(ix).toBeCloseTo(frame.value("ingress", "offset")[0], 2);
+      expect(iy).toBeCloseTo(frame.value("ingress", "offset")[1], 2);
+      expect(io).toBeCloseTo(frame.value("ingress", "opacity"), 2);
     }
 
-    const checkoutRes = emit(checkout, {
-      params: { screen: "paying", theme: "light", promo: "applied" },
+    const telemetryRes = emit(telemetry, {
+      params: { view: "overview", theme: "light", threshold: 50 },
     });
-    expect(checkoutRes.report.ok).toBe(true);
-    const checkoutXml = parseXml(checkoutRes.output);
-    const paySpinner = findAll(
-      checkoutXml,
-      (n) => n.attrs["data-layer"] === "phone/pay/spinner",
+    expect(telemetryRes.report.ok).toBe(true);
+    const telemetryXml = parseXml(telemetryRes.output);
+    const spinnerNode = findAll(
+      telemetryXml,
+      (n) => n.attrs["data-layer"] === "cluster/spinner",
     )[0]!;
     const spinAnim = findAll(
-      paySpinner,
+      spinnerNode,
       (n) => n.tag === "animateTransform" && n.attrs.type === "rotate",
     )[0]!;
-    for (const t of [0, 0.45, 0.89, 1.35, 3.0, 5.5]) {
+    for (const t of [0, 0.25, 0.5, 0.9, 2.5, 5.5]) {
       const deg = evalSmilNumber(spinAnim, t);
-      const expected = at(checkout, {
+      const expected = at(telemetry, {
         time: t,
-        params: { screen: "paying", theme: "light", promo: "applied" },
-      }).value("phone/pay/spinner", "rotate");
+        params: { view: "overview", theme: "light", threshold: 50 },
+      }).value("cluster/spinner", "rotate");
       expect(deg).toBeCloseTo(expected, 1);
     }
 
-    const deployRes = emit(deploy, {
-      params: { outcome: "failure", env: "production", zoom: 1.1 },
+    const protocolRes = emit(protocol, {
+      params: { mode: "async", theme: "dark", zoom: 1.1 },
     });
-    expect(deployRes.report.ok).toBe(false);
-    expect(deployRes.report.counts.dropped).toBe(1);
+    expect(protocolRes.report.ok).toBe(false);
+    expect(protocolRes.report.counts.dropped).toBe(1);
     expect(
-      deployRes.report.notes.some(
-        (n) => n.feature === "layer.hole" && n.layer === "logs",
+      protocolRes.report.notes.some(
+        (n) => n.feature === "layer.hole" && n.layer === "traceSlot",
       ),
     ).toBe(true);
     expect(
-      deployRes.report.notes.some(
-        (n) => n.feature === "easing.overshoot" && n.layer === "preview/badge",
+      protocolRes.report.notes.some(
+        (n) => n.feature === "easing.overshoot" && n.layer === "badge",
       ),
     ).toBe(true);
-    const deployXml = parseXml(deployRes.output);
+    const protocolXml = parseXml(protocolRes.output);
     const barNode = findAll(
-      deployXml,
-      (n) => n.attrs["data-layer"] === "pipeline/bar",
+      protocolXml,
+      (n) => n.attrs["data-layer"] === "lanes/bar",
     )[0]!;
     const barWAnim = barNode.children.find(
       (n) => n.tag === "animate" && n.attrs.attributeName === "width",
     )!;
-    for (const t of [0, 0.6, 1.8, 3.0, 5.4, 8]) {
+    for (const t of [0, 0.5, 0.75, 1.0, 3.0, 6]) {
       const w = evalSmilNumber(barWAnim, t);
-      const expected = at(deploy, {
+      const expected = at(protocol, {
         time: t,
-        params: { outcome: "failure", env: "production", zoom: 1.1 },
-      }).value("pipeline/bar", "size")[0];
+        params: { mode: "async", theme: "dark", zoom: 1.1 },
+      }).value("lanes/bar", "size")[0];
       expect(w).toBeCloseTo(expected, 1);
     }
   });

@@ -1,9 +1,9 @@
 <h1 align="center">motionir</h1>
 
-<p align="center">An IR for 2D motion — author scenes in TypeScript, prove invariants over all time, and emit to Canvas, SVG, or Lottie</p>
+<p align="center">An IR for programmatic 2D motion & diagrams — author scenes in TypeScript, check spatial and contrast invariants across timelines and variants, and emit to Canvas, zero-JS SVG, or Lottie</p>
 
 <div align="center">
-  <a href="VISION.md">Vision</a> · <a href="examples/">Examples</a> · <a href="docs/llms.md">Agent docs</a> · <a href="https://github.com/saiashirwad/motionir/issues/21">What's next</a>
+  <a href="VISION.md">Vision</a> · <a href="examples/">Examples</a> · <a href="docs/llms.md">Agent docs</a> · <a href="https://github.com/saiashirwad/motionir/issues/25">What's next</a>
 </div>
 
 <br/>
@@ -14,14 +14,14 @@
 
 <br/>
 
-Describe a UI animation once, as typed data. motionir checks rules like _"the label never overflows"_ or _"toasts never overlap"_ across every moment, every input and every interrupted transition, and returns the exact failing frame when one breaks. The same scene plays in the browser and compiles to SVG and Lottie.
+Describe a programmatic diagram or explainer once, as typed data. motionir checks rules like _"labels never collide"_, _"callouts fit their boxes"_, or _"contrast holds through every cross-fade"_ across every moment, parameter combination, and timeline span, and returns the exact failing frame when one breaks. The same scene plays in the browser and compiles to SVG and Lottie.
 
 Early prototype, derived from [svjeez](https://github.com/saiashirwad/svjeez).
 
 ```sh
 bun install && bun run check   # tests
 bun run workbench              # http://localhost:4321
-bun run motionir prove examples/bug-toast-overlap.ts
+bun run motionir prove examples/bug-diagram-overlap.ts
 ```
 
 ## Status
@@ -30,24 +30,19 @@ bun run motionir prove examples/bug-toast-overlap.ts
 
 ### Core
 
-|     |                                                                                   |
-| :-: | --------------------------------------------------------------------------------- |
-| ✅  | Typed scene builder: keyframes, choices, ranges, loops, stagger, `since` triggers |
-| ✅  | Real font metrics (Inter, Noto Sans JP), exact to Chrome on 18/18 strings         |
-| ✅  | Zero-dependency core; Effect only at the edges                                    |
-| ✅  | Validation rejects malformed colours, out-of-range values, duplicate keyframes    |
+|     |                                                                                       |
+| :-: | ------------------------------------------------------------------------------------- |
+| ✅  | Typed scene builder: keyframes, static choice & range variants, spans, loops, stagger |
+| ✅  | Real font metrics (Inter, Noto Sans JP), exact to Chrome on 18/18 strings             |
+| ✅  | Zero-dependency core; Effect only at the edges                                        |
+| ✅  | Validation rejects malformed colours, out-of-range values, duplicate keyframes        |
 
-### Prover
+### Checker / Prover
 
-|     |                                                                                                                                                |
-| :-: | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✅  | Checks: `onStage` `inside` `fits` `apart` `gap` `within` `legible` `readableSize` `speedLimit`                                                 |
-| ✅  | Exact counterexamples with replay commands                                                                                                     |
-| ✅  | Fixed: endpoint, event-instant and step-easing false passes ([#19](https://github.com/saiashirwad/motionir/issues/19))                         |
-| 🟡  | **Soundness:** a false pass on strict comparisons and `or` across split time ranges ([#21](https://github.com/saiashirwad/motionir/issues/21)) |
-| 🟡  | Unknowns: 0/99 on examples, 6/68 on unseen realistic scenes ([#13](https://github.com/saiashirwad/motionir/issues/13))                         |
-| ⬜  | Proof certificates checked by a small independent checker ([#21](https://github.com/saiashirwad/motionir/issues/21))                           |
-| ⬜  | Reachable states only ([#9](https://github.com/saiashirwad/motionir/issues/9))                                                                 |
+|     |                                                                                                                                             |
+| :-: | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✅  | Deterministic knot + timeline sweep checker: `onStage`, `inside`, `fits`, `apart`, `gap`, `within`, `legible`, `readableSize`, `speedLimit` |
+| ✅  | Exact `pass` / `fail` verdicts (no unknowns) with replayable counterexamples                                                                |
 
 ### Targets
 
@@ -61,27 +56,22 @@ bun run motionir prove examples/bug-toast-overlap.ts
 
 ### Tooling
 
-|     |                                                                                                                |
-| :-: | -------------------------------------------------------------------------------------------------------------- |
-| ✅  | CLI: `prove` `frame` `sheet` `emit` `diff`, all with `--json`                                                  |
-| ✅  | Workbench and player demo                                                                                      |
-| ✅  | PR behaviour diffs with a sticky comment                                                                       |
-| 🟡  | `diff` misses scenes whose imported helpers changed ([#21](https://github.com/saiashirwad/motionir/issues/21)) |
-| ⬜  | Default checks with no authoring ([#10](https://github.com/saiashirwad/motionir/issues/10))                    |
-| ⬜  | Fix hints on every failure ([#11](https://github.com/saiashirwad/motionir/issues/11))                          |
-| ⬜  | Live dev loop ([#12](https://github.com/saiashirwad/motionir/issues/12))                                       |
-| ⬜  | Layout primitives ([#14](https://github.com/saiashirwad/motionir/issues/14))                                   |
-| ⬜  | Repair suggestions ([#15](https://github.com/saiashirwad/motionir/issues/15))                                  |
+|     |                                                                                                                                                                 |
+| :-: | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✅  | CLI: `prove` `frame` `sheet` `emit` `diff`, all with `--json`                                                                                                   |
+| ✅  | Workbench and player demo                                                                                                                                       |
+| ✅  | PR behaviour diffs with a sticky comment                                                                                                                        |
+| ⬜  | Zero-authoring default checks ([#10](https://github.com/saiashirwad/motionir/issues/10))                                                                        |
+| ⬜  | Build-time layout & measurement ([#14](https://github.com/saiashirwad/motionir/issues/14))                                                                      |
+| ⬜  | Stroke trim, connectors, pivot, path morph ([#22](https://github.com/saiashirwad/motionir/issues/22), [#24](https://github.com/saiashirwad/motionir/issues/24)) |
 
 ### Agents
 
-|     |                                                                                                                  |
-| :-: | ---------------------------------------------------------------------------------------------------------------- |
-| ✅  | Agent skill and single-file reference (`docs/llms.md`)                                                           |
-| ✅  | Fair benchmark: 27 tasks, sampling-based grader, equal tools except `prove`                                      |
-| 🟡  | Result: both arms ~100% correct; with `prove` ~20% faster and fewer tokens. Tasks too easy to show more          |
-| ⬜  | Rare-case tasks where sampling misses bugs ([#21](https://github.com/saiashirwad/motionir/issues/21))            |
-| ⬜  | Property-based testing across prover, targets and CLI ([#21](https://github.com/saiashirwad/motionir/issues/21)) |
+|     |                                                                                                         |
+| :-: | ------------------------------------------------------------------------------------------------------- |
+| ✅  | Agent skill and single-file reference (`docs/llms.md`)                                                  |
+| ✅  | Fair benchmark: 27 tasks, sampling-based grader, equal tools except `prove`                             |
+| 🟡  | Result: both arms ~100% correct; with `prove` ~20% faster and fewer tokens. Tasks too easy to show more |
 
 ## Packages
 

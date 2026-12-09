@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { keyframes, scene, time, type Scene, type Trace } from "motionir";
 import type { Check } from "motionir/prove";
-import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
-import { deploy, deployChecks } from "./fixtures/deploy.ts";
-import { launch, launchChecks } from "./fixtures/launch.ts";
+import { architecture, architectureChecks } from "./fixtures/architecture.ts";
+import { protocol, protocolChecks } from "./fixtures/protocol.ts";
+import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
 import {
   expr as E,
   failingIntervals,
@@ -121,9 +121,9 @@ const legibleTargets = (checks: ReadonlyArray<Check>) =>
 
 describe("contrast atom", () => {
   test.each([
-    ["checkout", checkout, checkoutChecks],
-    ["launch", launch, launchChecks],
-    ["deploy", deploy, deployChecks],
+    ["telemetry", telemetry, telemetryChecks],
+    ["architecture", architecture, architectureChecks],
+    ["protocol", protocol, protocolChecks],
   ] as const)(
     "agrees with legible on %s",
     (_, target, checks) => {
@@ -177,40 +177,40 @@ describe("contrast atom", () => {
 describe("reads", () => {
   test("folds the properties and inputs an expression depends on", () => {
     const found = E.reads(
-      checkout.ir,
-      apart("phone/pay/spinner", "phone/pay/label"),
+      telemetry.ir,
+      apart("cluster/spinner", "cluster/header"),
     );
     const pairs = found.pairs.map(([node, property]) => `${node}.${property}`);
-    expect(pairs).toContain("phone/pay/spinner.rotate");
-    expect(pairs).toContain("phone/pay/label.content");
-    expect(pairs).toContain("phone/pay.visible");
-    expect(pairs).toContain("phone.opacity");
-    expect(pairs).not.toContain("phone/pay/bg.size");
-    expect(found.params).toEqual(["screen"]);
+    expect(pairs).toContain("cluster/spinner.rotate");
+    expect(pairs).toContain("cluster/header.content");
+    expect(pairs).toContain("cluster/spinner.visible");
+    expect(pairs).toContain("cluster.opacity");
+    expect(pairs).not.toContain("cluster/panel.size");
+    expect(found.params).toEqual(["view"]);
     const delayed = E.footprint(
-      checkout.ir,
-      E.ge(E.delay(0.5, E.prop("phone/pay/spinner", "rotate")), 0),
+      telemetry.ir,
+      E.ge(E.delay(0.5, E.prop("cluster/spinner", "rotate")), 0),
     );
     expect(delayed.props).toEqual([
-      { layer: "phone/pay/spinner", property: "rotate", shift: 0.5 },
+      { layer: "cluster/spinner", property: "rotate", shift: 0.5 },
     ]);
-    expect(E.reads(checkout.ir, E.is("theme", "dark")).params).toEqual([
+    expect(E.reads(telemetry.ir, E.is("theme", "dark")).params).toEqual([
       "theme",
     ]);
   });
 });
 
 describe("speed", () => {
-  test("one apart obligation on checkout solves in under a millisecond warm", () => {
-    const timeline = timelineOf(checkout);
-    const holds = apart("phone/pay/spinner", "phone/pay/label");
+  test("one apart obligation on telemetry solves in under a millisecond warm", () => {
+    const timeline = timelineOf(telemetry);
+    const holds = apart("cluster/spinner", "cluster/header");
     const until = timeline.until;
     failingIntervals(timeline, holds, 0, until);
     const runs = 50;
     const start = performance.now();
     for (let i = 0; i < runs; i++) failingIntervals(timeline, holds, 0, until);
     const each = (performance.now() - start) / runs;
-    console.log(`apart(spinner, label) on checkout: ${each.toFixed(3)} ms`);
+    console.log(`apart(spinner, header) on telemetry: ${each.toFixed(3)} ms`);
     expect(each).toBeLessThan(1);
   });
 });

@@ -1,14 +1,17 @@
 import { prove } from "motionir/prove";
-import { checkout, checkoutChecks } from "../test/fixtures/checkout.ts";
-import { deploy, deployChecks } from "../test/fixtures/deploy.ts";
-import { launch, launchChecks } from "../test/fixtures/launch.ts";
+import {
+  architecture,
+  architectureChecks,
+} from "../test/fixtures/architecture.ts";
+import { protocol, protocolChecks } from "../test/fixtures/protocol.ts";
+import { telemetry, telemetryChecks } from "../test/fixtures/telemetry.ts";
 
 const runs = Number(Bun.argv[2] ?? 10);
 
 const scenes = {
-  launch: [launch, launchChecks],
-  checkout: [checkout, checkoutChecks],
-  deploy: [deploy, deployChecks],
+  architecture: [architecture, architectureChecks],
+  telemetry: [telemetry, telemetryChecks],
+  protocol: [protocol, protocolChecks],
 } as const;
 
 for (const [name, [scene, checks]] of Object.entries(scenes)) {

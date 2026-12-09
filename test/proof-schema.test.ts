@@ -70,7 +70,7 @@ describe("every example check survives JSON and still evaluates", () => {
 
 describe("decoded predicates keep their operators", () => {
   test("combinators on a decoded predicate build the same predicate", () => {
-    const { checks } = examples.find((each) => each.name === "checkout")!;
+    const { checks } = examples.find((each) => each.name === "telemetry")!;
     for (const check of checks) {
       const decoded = trip(CheckSchema, check).holds;
       expect(decoded.not()).toEqual(check.holds.not());
@@ -79,7 +79,7 @@ describe("decoded predicates keep their operators", () => {
   });
 
   test("encoding yields plain data", () => {
-    const { checks } = examples.find((each) => each.name === "checkout")!;
+    const { checks } = examples.find((each) => each.name === "telemetry")!;
     const plain = Schema.encodeSync(CheckSchema)(checks[0]!);
     const stack: unknown[] = [plain];
     while (stack.length > 0) {
@@ -127,7 +127,7 @@ describe("examples prove except for their BUG checks", () => {
 });
 
 describe("outcomes survive JSON and prove the same", () => {
-  for (const name of ["checkout", "deploy", "launch"])
+  for (const name of ["architecture", "protocol", "telemetry"])
     test(name, () => {
       const { scene, checks } = examples.find((each) => each.name === name)!;
       const outcomes = prove(scene, checks).outcomes;

@@ -73,17 +73,17 @@ const printed = <S extends Schema.Codec<any, any>>(schema: S) =>
   );
 
 const diagram = "examples/bug-diagram-overlap.ts";
-const launch = "test/fixtures/launch.ts";
+const architecture = "test/fixtures/architecture.ts";
 
 describe("prove", () => {
   effect(
     "prints each check and a summary, and succeeds when all pass",
     Effect.gen(function* () {
-      yield* run(["prove", launch]);
+      yield* run(["prove", architecture]);
       const lines = (yield* TestConsole.logLines).map(String);
-      expect(lines[0]).toStartWith("✓ 1 Wordmark is legible  (legible,");
+      expect(lines[0]).toStartWith("✓ 1 Diagram title is legible  (legible,");
       expect(lines.at(-1)).toMatch(
-        /^test\/fixtures\/launch\.ts launch: \d+ passed, 0 failed in \d+ ms$/,
+        /^test\/fixtures\/architecture\.ts architecture: \d+ passed, 0 failed in \d+ ms$/,
       );
     }),
   );
@@ -301,21 +301,23 @@ describe("emit", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const out = yield* fs.makeTempDirectoryScoped();
-      yield* run(["emit", launch, "--out", out, "--preview", "--json"]);
+      yield* run(["emit", architecture, "--out", out, "--preview", "--json"]);
       const report = yield* printed(EmitOutput);
       expect(report.ok).toBe(true);
       expect(report.outputs.map((each) => each.path)).toEqual([
-        path.join(out, "launch.svg"),
-        path.join(out, "launch.json"),
+        path.join(out, "architecture.svg"),
+        path.join(out, "architecture.json"),
       ]);
       expect(
-        yield* fs.readFileString(path.join(out, "launch.svg")),
+        yield* fs.readFileString(path.join(out, "architecture.svg")),
       ).toStartWith("<svg");
       expect(
-        JSON.parse(yield* fs.readFileString(path.join(out, "launch.json"))),
-      ).toMatchObject({ nm: "launch", fr: 60 });
+        JSON.parse(
+          yield* fs.readFileString(path.join(out, "architecture.json")),
+        ),
+      ).toMatchObject({ nm: "architecture", fr: 60 });
       expect(yield* fs.readFileString(path.join(out, "index.html"))).toContain(
-        '<img src="./launch.svg" />',
+        '<img src="./architecture.svg" />',
       );
     }).pipe(Effect.scoped),
   );
@@ -342,7 +344,10 @@ describe("emit", () => {
 test("frames draw text with the bundled faces, not a fallback", () =>
   Effect.gen(function* () {
     const renderer = yield* Renderer;
-    const { scene } = yield* (yield* SceneLoader).load(launch, Option.none());
+    const { scene } = yield* (yield* SceneLoader).load(
+      architecture,
+      Option.none(),
+    );
     const shot = (ir: Sheet["ir"]) =>
       renderer.render({
         ir,

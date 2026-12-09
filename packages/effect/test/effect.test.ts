@@ -4,7 +4,10 @@ import { sceneModule } from "@motionir/effect/schema";
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { launch, launchChecks } from "../../../test/fixtures/launch.ts";
+import {
+  architecture,
+  architectureChecks,
+} from "../../../test/fixtures/architecture.ts";
 
 const effect = <A, E>(
   name: string,
@@ -31,10 +34,10 @@ describe("Prover", () => {
     Effect.gen(function* () {
       const prover = yield* Prover;
       const proved = yield* Stream.runCollect(
-        prover.outcomes(launch, launchChecks),
+        prover.outcomes(architecture, architectureChecks),
       );
       expect(proved.map(({ outcome, ms }) => [outcome.status, ms])).toEqual(
-        launchChecks.map(() => ["pass", 0]),
+        architectureChecks.map(() => ["pass", 0]),
       );
     }),
   );
@@ -43,14 +46,14 @@ describe("Prover", () => {
 describe("sceneModule", () => {
   test("finds every scene and every check among a module's exports", () => {
     const { scenes, checks } = sceneModule({
-      launch,
-      launchChecks,
-      more: launchChecks.slice(0, 1),
+      architecture,
+      architectureChecks,
+      more: architectureChecks.slice(0, 1),
       size: 3,
       empty: [],
     });
-    expect(Object.keys(scenes)).toEqual(["launch"]);
-    expect(checks).toEqual([...launchChecks, launchChecks[0]!]);
+    expect(Object.keys(scenes)).toEqual(["architecture"]);
+    expect(checks).toEqual([...architectureChecks, architectureChecks[0]!]);
   });
 });
 

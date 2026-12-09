@@ -27,9 +27,9 @@ import {
 } from "motionir/expr";
 import { check, prove, type Check } from "motionir/prove";
 import { at } from "motionir/query";
-import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
-import { deploy, deployChecks } from "./fixtures/deploy.ts";
-import { launch, launchChecks } from "./fixtures/launch.ts";
+import { architecture, architectureChecks } from "./fixtures/architecture.ts";
+import { protocol, protocolChecks } from "./fixtures/protocol.ts";
+import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
 import {
   failingIntervals,
   holdsAt,
@@ -602,9 +602,9 @@ describe("prove is sound", () => {
 
 describe("counterexamples replay", () => {
   const fixtures: ReadonlyArray<readonly [Scene, ReadonlyArray<Check>]> = [
-    [checkout, checkoutChecks],
-    [launch, launchChecks],
-    [deploy, deployChecks],
+    [telemetry, telemetryChecks],
+    [architecture, architectureChecks],
+    [protocol, protocolChecks],
     [fast, [check("apart", apart("a", "b"))]],
     [
       blink,
@@ -650,19 +650,19 @@ describe("counterexamples replay", () => {
         replayed++;
       }
     }
-    expect(replayed).toBe(6);
+    expect(replayed).toBe(8);
   });
 });
 
 describe("speed", () => {
-  test("checkout proves in under 100 ms warm", () => {
-    prove(checkout, checkoutChecks);
+  test("telemetry proves in under 100 ms warm", () => {
+    prove(telemetry, telemetryChecks);
     const times = Array.from({ length: 5 }, () => {
       const started = performance.now();
-      prove(checkout, checkoutChecks);
+      prove(telemetry, telemetryChecks);
       return performance.now() - started;
     }).sort((a, b) => a - b);
-    console.log(`checkout prove: ${times[2]!.toFixed(1)} ms warm`);
+    console.log(`telemetry prove: ${times[2]!.toFixed(1)} ms warm`);
     expect(times[2]!).toBeLessThan(100);
   });
 });
