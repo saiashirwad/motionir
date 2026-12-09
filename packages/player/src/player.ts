@@ -265,22 +265,11 @@ export function createPlayer(
             `param "${param}" expects one of ${spec.values.join(", ")}, got ${JSON.stringify(value)}`,
           );
         }
-        const at = timeOf(state, now);
-        if (!state.playing && at < spec.transition) {
-          state = {
-            ...state,
-            params: { ...state.params, [param]: value },
-            events: state.events.filter(
-              (event) => event.at <= at && event.param !== param,
-            ),
-          };
-        } else {
-          state = step(
-            state,
-            { kind: "choose", param, value, transition: spec.transition },
-            now,
-          );
-        }
+        state = step(
+          state,
+          { kind: "choose", param, value, transition: spec.transition },
+          now,
+        );
       } else {
         if (
           typeof value !== "number" ||

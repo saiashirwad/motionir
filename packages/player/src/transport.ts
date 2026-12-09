@@ -61,20 +61,22 @@ export const step = (
   const at = timeOf(state, now);
   switch (action.kind) {
     case "choose": {
-      const stamped = state.playing ? at : Math.max(0, at - action.transition);
+      if (!state.playing) {
+        return {
+          ...state,
+          params: { ...state.params, [action.param]: action.value },
+          events: state.events.filter(
+            (event) => event.at <= at && event.param !== action.param,
+          ),
+        };
+      }
       return {
         ...state,
         events: [
-          ...state.events.filter(
-            (event) =>
-              event.at <= at &&
-              (state.playing ||
-                event.param !== action.param ||
-                event.at < stamped),
-          ),
+          ...state.events.filter((event) => event.at <= at),
           {
             kind: "choose",
-            at: stamped,
+            at,
             param: action.param,
             value: action.value,
           },

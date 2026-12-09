@@ -13,7 +13,7 @@ import {
 } from "@motionir/player";
 import { serializeScene } from "@motionir/player/serialize";
 import { Effect, Schema } from "effect";
-import { scene } from "motionir";
+import { keyframes, scene } from "motionir";
 import { inter, notoSansJP } from "motionir/fonts";
 import { bugLocaleOverflow } from "../../../examples/bug-locale-overflow.ts";
 import { lamp } from "../../../examples/lamp.ts";
@@ -36,6 +36,12 @@ const sampleScene = scene(
       edge: "enter",
       value: "active",
       duration: 0.6,
+    });
+    s.rect("pulse", {
+      size: [20, 20],
+      offset: [20, 20],
+      opacity: keyframes(pop, [0, 0.2], [0.4, 0.4], [0.6, 1]),
+      fill: "#22c55e",
     });
     s.rect("box", {
       size: [80, 40],
@@ -89,9 +95,8 @@ describe("shared transport semantics", () => {
       { kind: "choose", param: "mode", value: "idle", transition: 0.5 },
       13.0,
     );
-    expect(state.events).toEqual([
-      { kind: "choose", at: 0.25, param: "mode", value: "idle" },
-    ]);
+    expect(state.params).toEqual({ mode: "idle" });
+    expect(state.events).toEqual([]);
 
     state = step(state, { kind: "restart", params: { mode: "idle" } }, 15.0);
     expect(state).toEqual({
@@ -337,9 +342,26 @@ describe("Chrome-backed player pixel fidelity", () => {
       expect(atEarly.max).toBe(0);
       expect(atEarly.trace.params).toEqual({ mode: "active" });
 
+      const atLate = await comparePlayer({
+        scene: serialized,
+        autoplay: false,
+        steps: [
+          { op: "seek", time: 1.0 },
+          { op: "set", param: "mode", value: "active" },
+        ],
+      });
+      expect(atLate.mae).toBe(0);
+      expect(atLate.max).toBe(0);
+      expect(atLate.trace.params).toEqual({ mode: "active" });
+      expect(atLate.trace.events).toEqual([]);
+
       const PixelCheck = Schema.Struct({
         leftAlpha: Schema.Int,
         rightBlue: Schema.Int,
+        pulseAlphaAtZero: Schema.Int,
+        lateLeftAlpha: Schema.Int,
+        lateRightBlue: Schema.Int,
+        pulseAlphaAtLate: Schema.Int,
       });
       const pixels = await evalPlayer(
         PixelCheck,
@@ -354,12 +376,30 @@ describe("Chrome-backed player pixel fidelity", () => {
         const ctx = canvas.getContext("2d");
         const left = ctx.getImageData(80, 60, 1, 1).data;
         const right = ctx.getImageData(160, 60, 1, 1).data;
+        const pulseZero = ctx.getImageData(20, 20, 1, 1).data;
+        player.seek(1.0);
+        player.set("mode", "idle");
+        player.set("mode", "active");
+        const lateLeft = ctx.getImageData(80, 60, 1, 1).data;
+        const lateRight = ctx.getImageData(160, 60, 1, 1).data;
+        const pulseLate = ctx.getImageData(20, 20, 1, 1).data;
         player.destroy();
-        return { leftAlpha: left[3], rightBlue: right[2] };
+        return {
+          leftAlpha: left[3],
+          rightBlue: right[2],
+          pulseAlphaAtZero: pulseZero[3],
+          lateLeftAlpha: lateLeft[3],
+          lateRightBlue: lateRight[2],
+          pulseAlphaAtLate: pulseLate[3],
+        };
         `,
       );
       expect(pixels.leftAlpha).toBe(0);
       expect(pixels.rightBlue).toBeGreaterThan(200);
+      expect(pixels.pulseAlphaAtZero).toBe(255);
+      expect(pixels.lateLeftAlpha).toBe(0);
+      expect(pixels.lateRightBlue).toBeGreaterThan(200);
+      expect(pixels.pulseAlphaAtLate).toBe(255);
     },
   );
 

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { keyframes, scene } from "motionir";
+import { at } from "motionir/query";
 import { step, timeOf, type TransportState } from "../workbench/transport.ts";
 
 const initial: TransportState = {
@@ -14,30 +16,61 @@ test("time advances only while playing", () => {
   expect(timeOf({ ...initial, playing: false, at: 1, since: 2 }, 4)).toBe(1);
 });
 
-test("choosing while paused stamps the event before the transition", () => {
+test("choosing while paused settles the param and drops prior events for that param", () => {
   const state = step(
     {
       ...initial,
-      events: [{ kind: "choose", at: 0.2, param: "gear", value: "a" }],
+      events: [
+        { kind: "choose", at: 0.2, param: "gear", value: "a" },
+        { kind: "set", at: 0.5, param: "speed", value: 2 },
+        { kind: "set", at: 3, param: "speed", value: 4 },
+      ],
     },
     { kind: "choose", param: "gear", value: "b", transition: 0.5 },
     5,
   );
+  expect(state.params).toEqual({ gear: "b" });
   expect(state.events).toEqual([
-    { kind: "choose", at: 0.2, param: "gear", value: "a" },
-    { kind: "choose", at: 1.5, param: "gear", value: "b" },
+    { kind: "set", at: 0.5, param: "speed", value: 2 },
   ]);
 });
 
-test("choosing before the first transition completes never stamps a negative time", () => {
-  const state = step(
-    { ...initial, at: 0.2 },
-    { kind: "choose", param: "gear", value: "b", transition: 0.5 },
-    5,
-  );
-  expect(state.events).toEqual([
-    { kind: "choose", at: 0, param: "gear", value: "b" },
-  ]);
+test("choosing while paused shows the chosen state and keeps since triggers settled before and after transition", () => {
+  const s = scene({ size: [200, 100], duration: 2 }, (b) => {
+    const gear = b.choice("gear", ["a", "b"], { transition: 0.4 });
+    const pulse = b.since("pulse", gear, {
+      edge: "enter",
+      value: "b",
+      duration: 0.8,
+    });
+    b.rect("box", {
+      size: [40, 40],
+      offset: gear.match({ a: [40, 50], b: [140, 50] }),
+      opacity: keyframes(pulse, [0, 0.2], [0.4, 0.5], [0.8, 1]),
+      fill: "#2563eb",
+    });
+    return { gear, pulse };
+  });
+
+  for (const pauseAt of [0, 0.2, 1.5]) {
+    const state = step(
+      { ...initial, at: pauseAt },
+      { kind: "choose", param: "gear", value: "b", transition: 0.4 },
+      5,
+    );
+    expect(state.params).toEqual({ gear: "b" });
+    expect(state.events).toEqual([]);
+    const view = at(s, {
+      time: pauseAt,
+      params: state.params,
+      events: state.events,
+    });
+    expect(view.layer("box").bounds).toEqual({
+      min: [120, 30],
+      max: [160, 70],
+    });
+    expect(view.layer("box").opacity).toBe(1);
+  }
 });
 
 test("choosing while playing stamps now and drops events from the future", () => {
