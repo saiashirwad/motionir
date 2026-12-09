@@ -34,15 +34,10 @@ import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
 import { deploy, deployChecks } from "./fixtures/deploy.ts";
 import { launch, launchChecks } from "./fixtures/launch.ts";
 import {
+  failingIntervals,
   holdsAt,
-  horizonOf,
-  lin,
   lower,
   motionOf,
-  regionView,
-  solve,
-  traceView,
-  verdictAt,
 } from "./support/internal.ts";
 import { random } from "./support/arbitrary.ts";
 
@@ -140,18 +135,16 @@ describe("prove is sound", () => {
     expect(at(edge, trace).overlaps("a", "b")).toBe(true);
   });
 
-  test("siblings touching inside an eased, scaling group pass within 200 cells", () => {
+  test("siblings touching inside an eased, scaling group pass", () => {
     const [obligation] = lower(touching.ir, apart("g/a", "g/b"));
     const timeline = motionOf(touching.ir).timeline({ params: {}, events: [] });
-    const solved = solve(
-      traceView(timeline),
+    const solved = failingIntervals(
+      timeline,
       obligation!.holds,
       0,
       timeline.until,
-      { budget: 200 },
     );
     expect(solved.fails).toEqual([]);
-    expect(solved.complete).toBe(true);
     expect(
       prove(touching, [check("apart", apart("g/a", "g/b"))]).outcomes[0],
     ).toMatchObject({ status: "pass" });
@@ -170,10 +163,10 @@ describe("prove is sound", () => {
       "fail",
       "pass",
     ]);
-    expect(report.unknown).toBe(0);
+    expect(report.fail).toBe(1);
   });
 
-  test("NaN comparisons are false at a point and never pass a cell, under any negation", () => {
+  test("NaN comparisons are false at a point and fail under any negation", () => {
     const empty = scene({ size: [100, 100], duration: 1 }, (s) => {
       s.group("g", (g) => {
         g.rect("r", { size: [10, 10], visible: false });
@@ -193,11 +186,11 @@ describe("prove is sound", () => {
       not(nan.lt(0)),
     ]) {
       expect(holdsAt(timeline.frame(0.5), holds)).toBe(false);
-      expect(verdictAt(timeline.frame(0.5), holds).wt).toBe(false);
-      const solved = solve(traceView(timeline), holds, 0, 1);
-      expect(solved.fails.length + solved.unknown.length).toBeGreaterThan(0);
-      expect(prove(empty, [check("nan", holds)]).outcomes[0]!.status).not.toBe(
-        "pass",
+      expect(
+        failingIntervals(timeline, holds, 0, 1).fails.length,
+      ).toBeGreaterThan(0);
+      expect(prove(empty, [check("nan", holds)]).outcomes[0]!.status).toBe(
+        "fail",
       );
     }
   });
@@ -427,23 +420,6 @@ describe("prove is sound", () => {
       });
       return { mode, trig, box1, box2 };
     });
-    const view = regionView(motionOf(stepSince.ir), {
-      choices: {
-        mode: {
-          kind: "moving",
-          now: "b",
-          age: { lo: 0, hi: 2 },
-          from: { kind: "settled", value: "a" },
-        },
-      },
-      ranges: {},
-    });
-    const cell = view.cell(0, 2);
-    const [ox] = view.over("box1", "offset", cell);
-    const [lo, hi] = lin.range(cell, ox);
-    expect(lo).toBeLessThanOrEqual(100);
-    expect(hi).toBeGreaterThanOrEqual(200);
-
     const found = failure(
       stepSince,
       check("apart", apart(stepSince.refs.box1, stepSince.refs.box2)),
@@ -736,10 +712,7 @@ describe("prove is sound", () => {
 
       for (const pred of picked) {
         const chk = check(`seed-${seed}`, pred);
-        const started = performance.now();
-        const outcome = prove(s, [chk], {
-          stop: () => performance.now() - started > 200,
-        }).outcomes[0]!;
+        const outcome = prove(s, [chk]).outcomes[0]!;
         if (outcome.status === "fail") {
           failed++;
           if (at(s, outcome.counterexample.trace).holds(pred)) {
@@ -749,9 +722,8 @@ describe("prove is sound", () => {
           }
           continue;
         }
-        if (outcome.status !== "pass") continue;
         passed++;
-        const end = horizonOf(s.ir);
+        const end = s.ir.duration + Math.max(transition, sinceDur);
         const values = ["a", "b", "c"] as const;
         const traces: Array<{
           readonly params: Record<string, string | number>;
@@ -871,7 +843,6 @@ describe("counterexamples replay", () => {
     for (const [target, checks] of fixtures) {
       const report = prove(target, checks);
       for (const outcome of report.outcomes) {
-        expect(outcome.status).not.toBe("unknown");
         if (outcome.status !== "fail") continue;
         const trace = outcome.counterexample.trace;
         expect(at(target, trace).holds(outcome.check.holds)).toBe(false);

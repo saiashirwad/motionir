@@ -55,7 +55,7 @@ export class Grader extends Context.Service<
       const grade = Effect.fn("Grader.grade")(function* (
         task: BenchmarkTask,
         sceneFile: string,
-        budget: Duration.Input,
+        _budget: Duration.Input,
       ) {
         const started = yield* Clock.currentTimeMillis;
         return yield* Effect.matchEffect(
@@ -121,7 +121,7 @@ export class Grader extends Context.Service<
                 );
                 const oracleResults = oracleChecks(loaded.scene, runnable);
                 const timed = yield* Stream.runCollect(
-                  prover.outcomes(loaded.scene, runnable, budget),
+                  prover.outcomes(loaded.scene, runnable),
                 );
 
                 let cursor = 0;
@@ -149,8 +149,7 @@ export class Grader extends Context.Service<
                     else oracleViolations++;
 
                     if (outcome.status === "pass") proverPassed++;
-                    else if (outcome.status === "fail") proverFailed++;
-                    else proverUnknown++;
+                    else proverFailed++;
 
                     return {
                       label: outcome.label,

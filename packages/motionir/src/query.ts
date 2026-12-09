@@ -3,7 +3,7 @@ import { isDiscrete, mix, normalize, type Base, type Mix } from "./evaluate.ts";
 import type { Ease, Event, Property, PropertyMap } from "./ir.ts";
 import { motionOf } from "./motion.ts";
 import { lower, toBool } from "./rules.ts";
-import { holdsAt, solve } from "./solve.ts";
+import { failingIntervals, holdsAt } from "./solve.ts";
 import { locate, shapeAt, type Shape } from "./track.ts";
 import {
   idOf,
@@ -17,7 +17,6 @@ import {
   type SceneLike,
   type Segment,
 } from "./types.ts";
-import { traceView } from "./view.ts";
 
 export type {
   Box,
@@ -61,30 +60,25 @@ export function at(scene: SceneLike, input: FrameInput): Frame {
 
 export interface Intervals {
   readonly during: ReadonlyArray<Interval>;
-  readonly unknown: ReadonlyArray<Interval>;
   readonly precision: number;
-  readonly complete: boolean;
 }
 
 export function intervals(
   scene: SceneLike,
   holds: Predicate,
-  options?: QueryOptions & { readonly budget?: number },
+  options?: QueryOptions,
 ): Intervals {
   const ir = irOf(scene);
   const timeline = motionOf(ir).timeline(baseOf(options), options?.until);
-  const solved = solve(
-    traceView(timeline),
+  const solved = failingIntervals(
+    timeline,
     not(toBool(ir, holds)),
     0,
     timeline.until,
-    options?.budget === undefined ? {} : { budget: options.budget },
   );
   return {
     during: solved.fails,
-    unknown: solved.unknown,
     precision: solved.precision,
-    complete: solved.complete,
   };
 }
 

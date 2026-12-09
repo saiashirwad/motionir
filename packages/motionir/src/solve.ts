@@ -1,520 +1,24 @@
+import { channels, footprint, type Bool, type Num, type Side } from "./ast.ts";
 import {
   own,
   paintMaxAlpha,
   rgbLuminance,
   rgbOver,
-  srgbJump,
-  srgbSlope,
-  srgbThreshold,
-  srgbTransfer,
   type Rgb,
 } from "./evaluate.ts";
-import { channels, footprint, type Bool, type Num, type Side } from "./ast.ts";
 import { shiftFrame } from "./frame.ts";
-import type { Color, Continuous, Paint, SceneIR } from "./ir.ts";
-import * as L from "./lin.ts";
-import type { Cell, Lin } from "./lin.ts";
-import { dimOf } from "./region.ts";
-import { signalsOf, type Signals } from "./signal.ts";
+import type { Color, Paint } from "./ir.ts";
+import type { Timeline } from "./motion.ts";
 import { contains, covers, intersects, pathBounds } from "./space.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
-import type { Box, Cause, FrameBase, Interval } from "./types.ts";
-import type { View } from "./view.ts";
+import type { Box, FrameBase, Interval } from "./types.ts";
 
-export interface Verdict {
-  readonly wt: boolean;
-  readonly wf: boolean;
-  readonly st: boolean;
-  readonly sf: boolean;
+interface Edges {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
 }
-
-export type Causes = Map<string, readonly [Cause, number]>;
-
-export interface Blame {
-  readonly blame: ReadonlyMap<string, number>;
-  readonly unblamed: number;
-  readonly causes: ReadonlyMap<string, readonly [Cause, number]>;
-}
-
-export interface Solved extends Blame {
-  readonly fails: ReadonlyArray<Interval>;
-  readonly unknown: ReadonlyArray<Interval>;
-  readonly precision: number;
-  readonly complete: boolean;
-  readonly cells: number;
-}
-
-function tally(into: Causes, cause: Cause, weight: number): void {
-  const key = JSON.stringify(cause);
-  into.set(key, [cause, (into.get(key)?.[1] ?? 0) + weight]);
-}
-
-export function absorb(
-  blame: Map<string, number>,
-  causes: Causes,
-  from: Blame,
-): void {
-  for (const [dim, weight] of from.blame)
-    blame.set(dim, (blame.get(dim) ?? 0) + weight);
-  for (const [cause, weight] of from.causes.values())
-    tally(causes, cause, weight);
-}
-
-interface SolveOptions {
-  readonly budget?: number;
-  readonly expired?: () => boolean;
-}
-
-const yes: Verdict = { wt: true, st: true, wf: false, sf: false };
-const no: Verdict = { wt: false, st: false, wf: true, sf: true };
-const open: Verdict = { wt: false, st: false, wf: false, sf: false };
-
-const truth = (value: boolean | undefined): Verdict =>
-  value === undefined ? open : value ? yes : no;
-
-function within<V>(
-  possible: ReadonlyArray<V>,
-  wanted: ReadonlyArray<V>,
-): Verdict {
-  const hits = possible.filter((value) => wanted.includes(value)).length;
-  return hits === possible.length ? yes : hits === 0 ? no : open;
-}
-
-const negate = (v: Verdict): Verdict => ({
-  wt: v.wf,
-  st: v.sf,
-  wf: v.wt,
-  sf: v.st,
-});
-
-const both = (a: Verdict, b: Verdict): Verdict => ({
-  wt: a.wt && b.wt,
-  st: a.st && b.st,
-  wf: a.wf || b.wf,
-  sf: a.sf || b.sf,
-});
-
-const either = (a: Verdict, b: Verdict): Verdict => ({
-  wt: a.wt || b.wt,
-  st: a.st || b.st,
-  wf: a.wf && b.wf,
-  sf: a.sf && b.sf,
-});
-
-function conjoinList<T>(
-  items: ReadonlyArray<T>,
-  evalItem: (item: T) => Verdict,
-): Verdict {
-  let wt = true;
-  let st = true;
-  let wf = false;
-  let sf = false;
-  for (const item of items) {
-    const v = evalItem(item);
-    if (v.sf && !v.wt) return no;
-    wt &&= v.wt;
-    st &&= v.st;
-    wf ||= v.wf;
-    sf ||= v.sf;
-  }
-  return { wt, st, wf, sf };
-}
-
-function disjoinList<T>(
-  items: ReadonlyArray<T>,
-  evalItem: (item: T) => Verdict,
-): Verdict {
-  let wf = true;
-  let sf = true;
-  let wt = false;
-  let st = false;
-  for (const item of items) {
-    const v = evalItem(item);
-    if (v.st && !v.wf) return yes;
-    wf &&= v.wf;
-    sf &&= v.sf;
-    wt ||= v.wt;
-    st ||= v.st;
-  }
-  return { wt, st, wf, sf };
-}
-
-function meet(vs: ReadonlyArray<Verdict>): Verdict {
-  let wt = true;
-  let st = true;
-  let wf = true;
-  let sf = true;
-  for (const v of vs) {
-    wt &&= v.wt;
-    st &&= v.st;
-    wf &&= v.wf;
-    sf &&= v.sf;
-  }
-  return { wt, st, wf, sf };
-}
-
-interface Edges<T> {
-  readonly left: T;
-  readonly top: T;
-  readonly right: T;
-  readonly bottom: T;
-}
-
-type Sign = 1 | -1;
-
-interface Domain<T> {
-  readonly ir: SceneIR;
-  readonly frame?: FrameBase;
-  lit(value: number): T;
-  time(): T;
-  prop(layer: string, property: Continuous, index: number): T;
-  edges(layer: string): Edges<T> | undefined;
-  opacity(layer: string): T;
-  local(layer: string): T;
-  visible(layer: string): ReadonlyArray<boolean>;
-  scale(layer: string, axis: 0 | 1): T;
-  chars(layer: string): T;
-  content(layer: string): ReadonlyArray<string>;
-  param(id: string): ReadonlyArray<string>;
-  settled(id: string): ReadonlyArray<boolean>;
-  clock(id: string): T;
-  add(a: T, b: T): T;
-  sub(a: T, b: T): T;
-  mul(a: T, b: T): T;
-  min(a: T, b: T): T;
-  max(a: T, b: T): T;
-  neg(a: T): T;
-  abs(a: T): T;
-  sq(a: T): T;
-  hull(a: T, b: T): T;
-  channel(c: T): T;
-  ge(d: T | undefined, slack: number, sign: Sign): Verdict;
-  gt(d: T | undefined, slack: number, sign: Sign): Verdict;
-  shift(by: number): Domain<T>;
-  tentative<R>(run: () => R, keep: (result: R) => boolean): R;
-}
-
-function evaluate<T>(D: Domain<T>, n: Num): T | undefined {
-  switch (n.kind) {
-    case "lit":
-      return D.lit(n.value);
-    case "time":
-      return D.time();
-    case "prop": {
-      const [property, index] = channels[n.channel];
-      return D.prop(n.layer, property, index);
-    }
-    case "edge":
-      return D.edges(n.layer)?.[n.side as Side];
-    case "world":
-      return n.field === "opacity"
-        ? D.opacity(n.layer)
-        : D.scale(n.layer, n.field === "scaleX" ? 0 : 1);
-    case "chars":
-      return D.chars(n.layer);
-    case "clock":
-      return D.clock(n.id);
-    case "add":
-    case "sub":
-    case "mul":
-    case "min":
-    case "max": {
-      const a = evaluate(D, n.a);
-      const b = evaluate(D, n.b);
-      return a === undefined || b === undefined ? undefined : D[n.kind](a, b);
-    }
-    case "neg":
-    case "abs":
-    case "sq": {
-      const a = evaluate(D, n.a);
-      return a === undefined ? undefined : D[n.kind](a);
-    }
-    case "pick": {
-      const c = decide(D, n.if, 1);
-      if (c.st) return evaluate(D, n.then);
-      if (c.sf) return evaluate(D, n.else);
-      const a = evaluate(D, n.then);
-      const b = evaluate(D, n.else);
-      return a === undefined || b === undefined ? undefined : D.hull(a, b);
-    }
-    case "delay":
-      return evaluate(D.shift(n.by), n.of);
-  }
-}
-
-function shownOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
-  return conjoinList(lineage(D.ir, id), (each) => aloneOf(D, each, sign));
-}
-
-function aloneOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
-  const vis = within(D.visible(id), [true]);
-  if (vis.sf && !vis.wt) return no;
-  return both(vis, D.gt(D.local(id), 0, sign));
-}
-
-function hasOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
-  const layer = own(D.ir.layers, id);
-  if (layer === undefined) throw new Error(`unknown layer ${id}`);
-  if (layer.kind === "clip" || clipsOf(D.ir, id).length > 0) {
-    const box = D.edges(id);
-    if (box === undefined) return open;
-    const dx = D.gt(D.sub(box.right, box.left), 0, sign);
-    if (dx.sf && !dx.wt) return no;
-    return both(dx, D.gt(D.sub(box.bottom, box.top), 0, sign));
-  }
-  if (layer.kind === "group") {
-    return disjoinList(layer.children, (child) => {
-      const a = aloneOf(D, child, sign);
-      if (a.sf && !a.wt) return no;
-      return both(a, hasOf(D, child, sign));
-    });
-  }
-  return truth(
-    layer.kind !== "path" || pathBounds(layer.segments) !== undefined,
-  );
-}
-
-function decide<T>(D: Domain<T>, b: Bool, sign: Sign): Verdict {
-  switch (b.kind) {
-    case "const":
-      return truth(b.value);
-    case "ge": {
-      const x = evaluate(D, b.a);
-      const y = evaluate(D, b.b);
-      return D.ge(
-        x === undefined || y === undefined ? undefined : D.sub(x, y),
-        b.slack,
-        sign,
-      );
-    }
-    case "shown":
-      return shownOf(D, b.layer, sign);
-    case "has":
-      return hasOf(D, b.layer, sign);
-    case "is":
-      return within(D.param(b.param), b.values);
-    case "settled":
-      return within(D.settled(b.param), [true]);
-    case "content":
-      return within(D.content(b.layer), b.values);
-    case "contrast":
-      return D.frame !== undefined
-        ? contrastAtPoint(D.frame, b.text, b.background, b.min, b.slack)
-        : contrastOf(D, b.text, b.background, b.min, b.slack, sign);
-    case "and":
-      return conjoinList(b.of, (each) => decide(D, each, sign));
-    case "or":
-      return disjoinList(b.of, (each) => decide(D, each, sign));
-    case "not":
-      return negate(decide(D, b.of, sign === 1 ? -1 : 1));
-  }
-}
-
-const combos = 4;
-
-interface CandidateInfo<T> {
-  readonly id: string;
-  readonly chain: ReadonlyArray<string>;
-  readonly fill: readonly [T, T, T, T];
-}
-
-function contrastOf<T>(
-  D: Domain<T>,
-  text: string,
-  background: string | undefined,
-  min: number,
-  slack: number,
-  sign: Sign,
-): Verdict {
-  const { ir } = D;
-  const candidates = layersOf(ir, text, background);
-  const box =
-    background === undefined && candidates.length > 0
-      ? D.edges(text)
-      : undefined;
-  const line = lineage(ir, text);
-  const lineSet = new Set(line);
-  const fixed: string[] = [];
-  const partial: string[] = [];
-  const maybe: string[] = [];
-  const info = new Map<string, CandidateInfo<T>>();
-  const colorOf = (id: string): readonly [T, T, T, T] => [
-    D.prop(id, "fill", 0),
-    D.prop(id, "fill", 1),
-    D.prop(id, "fill", 2),
-    D.prop(id, "fill", 3),
-  ];
-
-  for (const id of candidates) {
-    const chain = lineage(ir, id);
-    const meeting = chain.findIndex((each) => lineSet.has(each));
-    const ownChain = meeting < 0 ? chain : chain.slice(0, meeting);
-    const outcome = D.tentative(
-      () => {
-        const fillAlpha = D.prop(id, "fill", 3);
-        let vis = conjoinList(ownChain, (each) => aloneOf(D, each, 1));
-        if (!vis.sf || vis.wt) {
-          vis = both(
-            vis,
-            D.gt(
-              ownChain.reduce(
-                (product, each) => D.mul(product, D.local(each)),
-                fillAlpha,
-              ),
-              0,
-              1,
-            ),
-          );
-        }
-        if (vis.sf && !vis.wt) return { kind: "skip" as const };
-        if (background !== undefined) {
-          return {
-            kind: vis.st ? ("fixed" as const) : ("maybe" as const),
-            fillAlpha,
-          };
-        }
-        const around = D.edges(id);
-        if (box === undefined || around === undefined)
-          return { kind: "maybe" as const, fillAlpha };
-        const full = conjoinList(
-          [
-            D.sub(box.left, around.left),
-            D.sub(around.right, box.right),
-            D.sub(box.top, around.top),
-            D.sub(around.bottom, box.bottom),
-          ],
-          (d) => D.ge(d, 0, 1),
-        );
-        const touch = conjoinList(
-          [
-            D.sub(box.right, around.left),
-            D.sub(around.right, box.left),
-            D.sub(box.bottom, around.top),
-            D.sub(around.bottom, box.top),
-          ],
-          (d) => D.gt(d, 0, 1),
-        );
-        if (touch.sf && full.sf) return { kind: "skip" as const };
-        if (vis.st && full.st) return { kind: "fixed" as const, fillAlpha };
-        if (vis.st && touch.st && full.sf)
-          return { kind: "partial" as const, fillAlpha };
-        return { kind: "maybe" as const, fillAlpha };
-      },
-      (result) => result.kind === "maybe",
-    );
-    if (outcome.kind === "skip") continue;
-    if (outcome.kind === "fixed") fixed.push(id);
-    else if (outcome.kind === "partial") partial.push(id);
-    else maybe.push(id);
-    info.set(id, {
-      id,
-      chain,
-      fill: [
-        D.prop(id, "fill", 0),
-        D.prop(id, "fill", 1),
-        D.prop(id, "fill", 2),
-        outcome.fillAlpha,
-      ],
-    });
-  }
-  const hidden = negate(shownOf(D, text, sign === 1 ? -1 : 1));
-  if (hidden.st && !hidden.wf) return yes;
-  const varying = partial.length === 1 ? maybe : [...maybe, ...partial];
-  const singlePartial = partial.length === 1 ? partial[0]! : undefined;
-  if (varying.length + (singlePartial === undefined ? 0 : 1) > combos)
-    return either(hidden, open);
-  const textFill = colorOf(text);
-  const evalChosen = (chosen: ReadonlySet<string>) => {
-    const active: CandidateInfo<T>[] = [];
-    for (const id of candidates) if (chosen.has(id)) active.push(info.get(id)!);
-    return composite(D, text, line, textFill, active, min, slack, sign);
-  };
-  const verdicts: Verdict[] = [];
-  for (let mask = 0; mask < 1 << varying.length; mask++) {
-    const chosen = new Set(fixed);
-    for (let i = 0; i < varying.length; i++)
-      if (mask & (1 << i)) chosen.add(varying[i]!);
-    if (singlePartial === undefined) {
-      verdicts.push(evalChosen(chosen));
-    } else {
-      const without = evalChosen(chosen);
-      chosen.add(singlePartial);
-      verdicts.push(both(without, evalChosen(chosen)));
-    }
-  }
-  return either(hidden, meet(verdicts));
-}
-
-function composite<T>(
-  D: Domain<T>,
-  text: string,
-  textLine: ReadonlyArray<string>,
-  textFill: readonly [T, T, T, T],
-  layers: ReadonlyArray<CandidateInfo<T>>,
-  min: number,
-  slack: number,
-  sign: Sign,
-): Verdict {
-  const common =
-    layers.length === 0
-      ? undefined
-      : textLine.find((candidate) =>
-          layers.every((layer) => layer.chain.includes(candidate)),
-        );
-  const one = D.lit(1);
-  const relative = (id: string, chain: ReadonlyArray<string>): T => {
-    if (common === undefined) return D.opacity(id);
-    let product = one;
-    const stop = chain.indexOf(common);
-    for (let i = 0; i < stop; i++) product = D.mul(product, D.local(chain[i]!));
-    return product;
-  };
-  const over = (
-    c: readonly [T, T, T, T],
-    alpha: T,
-    below: readonly [T, T, T],
-  ): readonly [T, T, T] => {
-    const rest = D.sub(one, alpha);
-    return [
-      D.add(D.mul(c[0], alpha), D.mul(below[0], rest)),
-      D.add(D.mul(c[1], alpha), D.mul(below[1], rest)),
-      D.add(D.mul(c[2], alpha), D.mul(below[2], rest)),
-    ];
-  };
-  const alpha = D.mul(textFill[3], relative(text, textLine));
-  let backdrop: readonly [T, T, T] = [one, one, one];
-  for (const layer of layers) {
-    backdrop = over(
-      layer.fill,
-      D.mul(layer.fill[3], relative(layer.id, layer.chain)),
-      backdrop,
-    );
-  }
-  const foreground = over(textFill, alpha, backdrop);
-  const luminance = ([r, g, b]: readonly [T, T, T]): T =>
-    D.add(
-      D.add(
-        D.mul(D.lit(0.2126), D.channel(r)),
-        D.mul(D.lit(0.7152), D.channel(g)),
-      ),
-      D.mul(D.lit(0.0722), D.channel(b)),
-    );
-  const a = D.add(luminance(foreground), D.lit(0.05));
-  const b = D.add(luminance(backdrop), D.lit(0.05));
-  const m = D.lit(min);
-  const ratio = either(
-    D.ge(D.sub(a, D.mul(m, b)), slack, sign),
-    D.ge(D.sub(b, D.mul(m, a)), slack, sign),
-  );
-  return either(negate(D.gt(alpha, 0, sign === 1 ? -1 : 1)), ratio);
-}
-
-const pointVerdict = (d: number, slack: number, strict: boolean): Verdict =>
-  Number.isNaN(d)
-    ? open
-    : strict
-      ? { st: d > 0, wt: d > -slack, sf: d <= 0, wf: d <= slack }
-      : { st: d >= 0, wt: d >= -slack, sf: d < 0, wf: d < slack };
 
 interface ActiveLayer {
   readonly id: string;
@@ -537,6 +41,8 @@ export interface PointContrast {
   readonly a: number;
   readonly b: number;
 }
+
+const phi = (Math.sqrt(5) - 1) / 2;
 
 const lerpColor = (c0: Color, c1: Color, u: number): Color => [
   c0[0] + (c1[0] - c0[0]) * u,
@@ -599,8 +105,6 @@ function evalPair(
     b,
   };
 }
-
-const phi = (Math.sqrt(5) - 1) / 2;
 
 function minimizeSegment(
   evalAt: (u: number) => ContrastSample | undefined,
@@ -921,37 +425,21 @@ export function worstContrastAt(
   return best;
 }
 
-function contrastAtPoint(
-  frame: FrameBase,
-  text: string,
-  background: string | undefined,
-  min: number,
-  slack: number,
-): Verdict {
-  if (!frame.visible(text)) return yes;
-  const line = lineage(frame.scene, text);
-  const stacks = activeStacksAt(frame, text, background);
-  return conjoinList(stacks, (active) => {
-    const sample = worstOnStack(frame, text, line, active);
-    if (sample === undefined) return yes;
-    return either(
-      pointVerdict(sample.a - min * sample.b, slack, false),
-      pointVerdict(sample.b - min * sample.a, slack, false),
-    );
-  });
-}
-
-const nowhere: Edges<number> = {
+const nowhere: Edges = {
   left: Infinity,
   top: Infinity,
   right: -Infinity,
   bottom: -Infinity,
 };
 
-function boxesAt(frame: FrameBase): (id: string) => Edges<number> {
+const frameBoxes = new WeakMap<FrameBase, (id: string) => Edges>();
+
+function boxesAt(frame: FrameBase): (id: string) => Edges {
+  const existing = frameBoxes.get(frame);
+  if (existing !== undefined) return existing;
   const ir = frame.scene;
-  const memo = new Map<string, Edges<number>>();
-  const of = (id: string): Edges<number> => {
+  const memo = new Map<string, Edges>();
+  const of = (id: string): Edges => {
     const found = memo.get(id);
     if (found !== undefined) return found;
     const layer = own(ir.layers, id);
@@ -985,711 +473,565 @@ function boxesAt(frame: FrameBase): (id: string) => Edges<number> {
     memo.set(id, made);
     return made;
   };
+  frameBoxes.set(frame, of);
   return of;
 }
 
-function pointDomain(frame: FrameBase): Domain<number> {
-  const ir = frame.scene;
-  const boxes = boxesAt(frame);
-  const D: Domain<number> = {
-    ir,
+const kleeneNot = (v: boolean | undefined): boolean | undefined =>
+  v === undefined ? undefined : !v;
+
+function kleeneAnd<T>(
+  items: ReadonlyArray<T>,
+  check: (item: T) => boolean | undefined,
+): boolean | undefined {
+  let open = false;
+  for (const item of items) {
+    const v = check(item);
+    if (v === false) return false;
+    if (v === undefined) open = true;
+  }
+  return open ? undefined : true;
+}
+
+function kleeneOr<T>(
+  items: ReadonlyArray<T>,
+  check: (item: T) => boolean | undefined,
+): boolean | undefined {
+  let open = false;
+  for (const item of items) {
+    const v = check(item);
+    if (v === true) return true;
+    if (v === undefined) open = true;
+  }
+  return open ? undefined : false;
+}
+
+interface EvalCtx {
+  readonly frame: FrameBase;
+  boxes(): (id: string) => Edges;
+  shift(by: number): EvalCtx;
+  samples(
+    text: string,
+    background: string | undefined,
+  ): ReadonlyArray<ContrastSample>;
+}
+
+const frameCtxs = new WeakMap<FrameBase, EvalCtx>();
+
+function makeCtx(frame: FrameBase): EvalCtx {
+  const existing = frameCtxs.get(frame);
+  if (existing !== undefined) return existing;
+  let cachedBoxes: ((id: string) => Edges) | undefined;
+  let shifts: Map<number, EvalCtx> | undefined;
+  let contrasts: Map<string, ReadonlyArray<ContrastSample>> | undefined;
+  const ctx: EvalCtx = {
     frame,
-    lit: (value) => value,
-    time: () => frame.time,
-    prop: (layer, property, index) => {
+    boxes: () => (cachedBoxes ??= boxesAt(frame)),
+    shift: (by: number) => {
+      if (by === 0) return ctx;
+      shifts ??= new Map();
+      let hit = shifts.get(by);
+      if (hit === undefined) {
+        hit = makeCtx(shiftFrame(frame, -by));
+        shifts.set(by, hit);
+      }
+      return hit;
+    },
+    samples: (text, background) => {
+      contrasts ??= new Map();
+      const key =
+        background === undefined ? text : `${text}\u0000${background}`;
+      let hit = contrasts.get(key);
+      if (hit === undefined) {
+        const line = lineage(frame.scene, text);
+        const list: ContrastSample[] = [];
+        for (const active of activeStacksAt(frame, text, background)) {
+          const sample = worstOnStack(frame, text, line, active);
+          if (sample !== undefined) list.push(sample);
+        }
+        hit = list;
+        contrasts.set(key, hit);
+      }
+      return hit;
+    },
+  };
+  frameCtxs.set(frame, ctx);
+  return ctx;
+}
+
+function evalNum(ctx: EvalCtx, n: Num): number {
+  const { frame } = ctx;
+  switch (n.kind) {
+    case "lit":
+      return n.value;
+    case "time":
+      return frame.time;
+    case "prop": {
+      const [property, index] = channels[n.channel];
       if (property === "fill") {
-        const paint = frame.value(layer, "fill");
+        const paint = frame.value(n.layer, "fill");
         return paint.kind === "solid"
           ? paint.color[index]!
           : paint.stops[0]![1][index]!;
       }
-      const value = frame.value(layer, property) as
+      const value = frame.value(n.layer, property) as
         | number
         | ReadonlyArray<number>;
       return typeof value === "number" ? value : value[index]!;
-    },
-    edges: boxes,
-    opacity: (layer) => frame.opacity(layer),
-    local: (layer) => frame.value(layer, "opacity"),
-    visible: (layer) => [frame.value(layer, "visible")],
-    scale: (layer, axis) => {
-      const m = frame.layer(layer).world;
-      return axis === 0 ? Math.hypot(m[0], m[1]) : Math.hypot(m[2], m[3]);
-    },
-    chars: (layer) => frame.value(layer, "content").length,
-    content: (layer) => [frame.value(layer, "content")],
-    param: (id) => [String(frame.param(id))],
-    settled: (id) => [frame.settled(id)],
-    clock: (id) => frame.clock(id),
-    add: (a, b) => a + b,
-    sub: (a, b) => a - b,
-    mul: (a, b) => a * b,
-    min: Math.min,
-    max: Math.max,
-    neg: (a) => -a,
-    abs: Math.abs,
-    sq: (a) => a * a,
-    hull: (a) => a,
-    channel: srgbTransfer,
-    ge: (d, slack) => (d === undefined ? open : pointVerdict(d, slack, false)),
-    gt: (d, slack) => (d === undefined ? open : pointVerdict(d, slack, true)),
-    shift: (by) => pointDomain(shiftFrame(frame, -by)),
-    tentative: (run) => run(),
-  };
-  return D;
+    }
+    case "edge":
+      return ctx.boxes()(n.layer)[n.side as Side];
+    case "world": {
+      if (n.field === "opacity") return frame.opacity(n.layer);
+      const m = frame.layer(n.layer).world;
+      return n.field === "scaleX"
+        ? Math.hypot(m[0], m[1])
+        : Math.hypot(m[2], m[3]);
+    }
+    case "chars":
+      return frame.value(n.layer, "content").length;
+    case "clock":
+      return frame.clock(n.id);
+    case "add":
+      return evalNum(ctx, n.a) + evalNum(ctx, n.b);
+    case "sub":
+      return evalNum(ctx, n.a) - evalNum(ctx, n.b);
+    case "mul":
+      return evalNum(ctx, n.a) * evalNum(ctx, n.b);
+    case "min":
+      return Math.min(evalNum(ctx, n.a), evalNum(ctx, n.b));
+    case "max":
+      return Math.max(evalNum(ctx, n.a), evalNum(ctx, n.b));
+    case "neg":
+      return -evalNum(ctx, n.a);
+    case "abs":
+      return Math.abs(evalNum(ctx, n.a));
+    case "sq": {
+      const a = evalNum(ctx, n.a);
+      return a * a;
+    }
+    case "pick":
+      return evalBool(ctx, n.if) === false
+        ? evalNum(ctx, n.else)
+        : evalNum(ctx, n.then);
+    case "delay":
+      return evalNum(ctx.shift(n.by), n.of);
+  }
 }
 
-export function verdictAt(frame: FrameBase, holds: Bool): Verdict {
-  return decide(pointDomain(frame), holds, 1);
+function aloneOf(frame: FrameBase, id: string): boolean | undefined {
+  if (!frame.value(id, "visible")) return false;
+  const opacity = frame.value(id, "opacity");
+  return Number.isNaN(opacity) ? undefined : opacity > 0;
 }
 
-export function holdsAt(frame: FrameBase, holds: Bool): boolean {
-  return verdictAt(frame, holds).st;
+function hasOf(ctx: EvalCtx, id: string): boolean | undefined {
+  const { frame } = ctx;
+  const ir = frame.scene;
+  const layer = own(ir.layers, id);
+  if (layer === undefined) throw new Error(`unknown layer ${id}`);
+  if (layer.kind === "clip" || clipsOf(ir, id).length > 0) {
+    const box = ctx.boxes()(id);
+    const dx = box.right - box.left;
+    const dy = box.bottom - box.top;
+    if (Number.isNaN(dx) || Number.isNaN(dy))
+      return dx <= 0 || dy <= 0 ? false : undefined;
+    return dx > 0 && dy > 0;
+  }
+  if (layer.kind === "group") {
+    return kleeneOr(layer.children, (child) => {
+      const a = aloneOf(frame, child);
+      if (a === false) return false;
+      const h = hasOf(ctx, child);
+      if (h === false) return false;
+      return a === undefined || h === undefined ? undefined : true;
+    });
+  }
+  return layer.kind !== "path" || pathBounds(layer.segments) !== undefined;
+}
+
+function evalBool(ctx: EvalCtx, b: Bool): boolean | undefined {
+  const { frame } = ctx;
+  switch (b.kind) {
+    case "const":
+      return b.value;
+    case "ge": {
+      const d = evalNum(ctx, b.a) - evalNum(ctx, b.b);
+      return Number.isNaN(d) ? undefined : d >= 0;
+    }
+    case "shown":
+      return kleeneAnd(lineage(frame.scene, b.layer), (each) =>
+        aloneOf(frame, each),
+      );
+    case "has":
+      return hasOf(ctx, b.layer);
+    case "is":
+      return b.values.includes(String(frame.param(b.param)));
+    case "settled":
+      return frame.settled(b.param);
+    case "content":
+      return b.values.includes(frame.value(b.layer, "content"));
+    case "contrast": {
+      if (!frame.visible(b.text)) return true;
+      return kleeneAnd(ctx.samples(b.text, b.background), (sample) => {
+        const d1 = sample.a - b.min * sample.b;
+        const d2 = sample.b - b.min * sample.a;
+        if (d1 >= 0 || d2 >= 0) return true;
+        return Number.isNaN(d1) || Number.isNaN(d2) ? undefined : false;
+      });
+    }
+    case "and":
+      return kleeneAnd(b.of, (each) => evalBool(ctx, each));
+    case "or":
+      return kleeneOr(b.of, (each) => evalBool(ctx, each));
+    case "not":
+      return kleeneNot(evalBool(ctx, b.of));
+  }
+}
+
+const isDiscreteGate = (b: Bool): boolean =>
+  b.kind === "const" ||
+  b.kind === "shown" ||
+  b.kind === "has" ||
+  b.kind === "is" ||
+  b.kind === "settled" ||
+  b.kind === "content" ||
+  (b.kind === "not" && isDiscreteGate(b.of)) ||
+  ((b.kind === "and" || b.kind === "or") && b.of.every(isDiscreteGate));
+
+function evalMargin(ctx: EvalCtx, b: Bool): number {
+  const { frame } = ctx;
+  switch (b.kind) {
+    case "const":
+      return b.value ? 1 : -1;
+    case "ge": {
+      const d = evalNum(ctx, b.a) - evalNum(ctx, b.b);
+      return Number.isNaN(d) ? -1 : d;
+    }
+    case "shown": {
+      let best = Infinity;
+      for (const each of lineage(frame.scene, b.layer)) {
+        if (!frame.value(each, "visible")) return -1;
+        const opacity = frame.value(each, "opacity");
+        if (!(opacity > 0)) return -1;
+        if (opacity < best) best = opacity;
+      }
+      return best;
+    }
+    case "has":
+      return hasOf(ctx, b.layer) === true ? 1 : -1;
+    case "is":
+      return b.values.includes(String(frame.param(b.param))) ? 1 : -1;
+    case "settled":
+      return frame.settled(b.param) ? 1 : -1;
+    case "content":
+      return b.values.includes(frame.value(b.layer, "content")) ? 1 : -1;
+    case "contrast": {
+      if (!frame.visible(b.text)) return 1;
+      let worst = Infinity;
+      for (const sample of ctx.samples(b.text, b.background)) {
+        if (sample.contrast < worst) worst = sample.contrast;
+      }
+      if (worst === Infinity) return 1;
+      return Number.isNaN(worst) ? -1 : worst - b.min;
+    }
+    case "and": {
+      if (b.of.length === 0) return 1;
+      let best = Infinity;
+      for (const each of b.of) {
+        const m = evalMargin(ctx, each);
+        if (m === -1 && isDiscreteGate(each)) return -1;
+        if (m < best) best = m;
+      }
+      return best;
+    }
+    case "or": {
+      if (b.of.length === 0) return -1;
+      let best = -Infinity;
+      for (const each of b.of) {
+        const m = evalMargin(ctx, each);
+        if (m === 1 && isDiscreteGate(each)) return 1;
+        if (m > best) best = m;
+      }
+      return best;
+    }
+    case "not":
+      return -evalMargin(ctx, b.of);
+  }
+}
+
+export function marginAt(frame: FrameBase, b: Bool): number {
+  return evalMargin(makeCtx(frame), b);
 }
 
 export function numAt(frame: FrameBase, value: Num): number {
-  return evaluate(pointDomain(frame), value)!;
+  return evalNum(makeCtx(frame), value);
 }
 
-const finite = (x: Lin): boolean => Number.isFinite(x.c);
-
-function extended(
-  cell: Cell,
-  a: Lin,
-  b: Lin,
-  f: (x: number, y: number) => number,
-): Lin {
-  if ((!finite(a) && !L.isConstant(a)) || (!finite(b) && !L.isConstant(b)))
-    return L.unbounded;
-  const [al, ah] = finite(a) ? L.range(cell, a) : [a.c, a.c];
-  const [bl, bh] = finite(b) ? L.range(cell, b) : [b.c, b.c];
-  const first = f(al, bl);
-  const rest = [f(al, bh), f(ah, bl), f(ah, bh)];
-  return rest.every(
-    (v) => Object.is(v, first) || (Number.isNaN(v) && Number.isNaN(first)),
-  )
-    ? L.lit(first)
-    : L.unbounded;
+export function holdsAt(frame: FrameBase, holds: Bool): boolean {
+  return evalBool(makeCtx(frame), holds) === true;
 }
 
-function beyond(cell: Cell, a: Lin, b: Lin, sign: 1 | -1): Lin {
-  if ((!finite(a) && !L.isConstant(a)) || (!finite(b) && !L.isConstant(b)))
-    return L.unbounded;
-  if (Number.isNaN(a.c) || Number.isNaN(b.c)) return L.lit(NaN);
-  if (!finite(a)) return a.c === sign * Infinity ? a : b;
-  if (!finite(b)) return b.c === sign * Infinity ? b : a;
-  return sign < 0 ? L.min(cell, a, b) : L.max(cell, a, b);
-}
-
-interface Pending {
-  readonly d: Lin;
-  readonly slack: number;
-  readonly sign: Sign;
-}
-
-function shifted(
-  base: Cell,
-  by: number,
-  snap: ReadonlyMap<number, number> | undefined,
-): Cell {
-  const from = snap?.get(base.from) ?? base.from - by;
-  const to = snap?.get(base.to) ?? base.to - by;
-  return {
-    from,
-    to,
-    mid: (from + to) / 2,
-    half: (to - from) / 2,
-    shift: by,
-    symbol: (key) => base.symbol(`${key}@${by}`),
-    share: base.share,
-  };
-}
-
-type Culprit = Cause & { readonly param: string };
-
-interface Context {
-  readonly view: View;
-  readonly snaps: ReadonlyMap<number, ReadonlyMap<number, number>>;
-  readonly pending: Pending[];
-  readonly poison: { nan: boolean };
-  readonly ambiguous: Culprit[];
-}
-
-function linVerdict(
-  cell: Cell,
-  d: Lin | undefined,
-  slack: number,
-  sign: Sign,
-  strict: boolean,
-  pending: Pending[],
-  poison: { nan: boolean },
-): Verdict {
-  if (d === undefined) return open;
-  const [lo, hi] = L.range(cell, d);
-  if (Number.isNaN(lo) || Number.isNaN(hi) || Number.isNaN(d.c)) {
-    poison.nan = true;
-    return open;
-  }
-  const openAffine =
-    strict && cell.to > cell.from && d.e.length === 0 && d.r === 0 && d.k !== 0;
-  const affineLo = d.c - Math.abs(d.k) * cell.half;
-  const v = strict
-    ? {
-        st: lo > 0 || (openAffine && affineLo >= 0),
-        wt: lo > -slack || (openAffine && affineLo >= -slack),
-        sf: hi <= 0,
-        wf: hi <= slack,
-      }
-    : { st: lo >= 0, wt: lo >= -slack, sf: hi < 0, wf: hi < slack };
-  if (sign === 1 ? !v.wt && !v.sf : !v.wf && !v.st)
-    pending.push({ d, slack, sign });
-  return v;
-}
-
-function sqrtLin(cell: Cell, x: Lin): Lin {
-  const [l, h] = L.range(cell, x);
-  if (l > 1e-12)
-    return L.apply(cell, x, Math.sqrt, (a, b) => [
-      0.5 / Math.sqrt(b),
-      0.5 / Math.sqrt(a),
-    ]);
-  const a = Math.sqrt(Math.max(0, l));
-  const b = Math.sqrt(Math.max(0, h));
-  return { c: (a + b) / 2, k: 0, e: [], r: (b - a) / 2, lo: a, hi: b };
-}
-
-function channelLin(cell: Cell, x: Lin): Lin {
-  const [l, h] = L.range(cell, x);
-  if (l === h) return L.lit(srgbTransfer(l));
-  const fitted = L.apply(cell, x, srgbTransfer, (a, b) => {
-    if (b <= srgbThreshold) return [1 / 12.92, 1 / 12.92];
-    if (a >= srgbThreshold) return [srgbSlope(a), srgbSlope(b)];
-    return [
-      Math.min(1 / 12.92, srgbSlope(srgbThreshold)),
-      Math.max(1 / 12.92, srgbSlope(b)),
-    ];
-  });
-  return l <= srgbThreshold && h > srgbThreshold
-    ? L.add(fitted, {
-        c: 0,
-        k: 0,
-        e: [],
-        r: srgbJump,
-        lo: -srgbJump,
-        hi: srgbJump,
-      })
-    : fitted;
-}
-
-function cellDomain(
-  ctx: Context,
-  base: Cell,
-  offset: number,
-  shifts: Map<number, Domain<Lin>>,
-): Domain<Lin> {
-  const { view, pending } = ctx;
-  const { ir } = view;
-  const cell =
-    offset === 0 ? base : shifted(base, offset, ctx.snaps.get(offset));
-  let signals: Signals | undefined;
-  const S = () => (signals ??= signalsOf(view, cell));
-  const noted = <V>(
-    found: ReadonlyArray<V>,
-    causes: () => ReadonlyArray<Culprit>,
-  ): ReadonlyArray<V> => {
-    if (found.length > 1) ctx.ambiguous.push(...causes());
-    return found;
-  };
-  const culprits = (layer: string, property: "visible" | "content") => () =>
-    view
-      .culprits(layer, property)
-      .map((param): Culprit => ({ kind: "property", layer, property, param }));
-  const prop = (node: string, property: Continuous, index: number): Lin => {
-    const value = view.over(node, property, cell) as Lin | ReadonlyArray<Lin>;
-    return Array.isArray(value)
-      ? (value as ReadonlyArray<Lin>)[index]!
-      : (value as Lin);
-  };
-  const D: Domain<Lin> = {
-    ir,
-    lit: L.lit,
-    time: () => L.exact(cell, cell.mid, 1),
-    prop,
-    edges: (node) => S().edges(node),
-    opacity: (node) => S().opacity(node),
-    local: (node) => prop(node, "opacity", 0),
-    visible: (node) =>
-      noted(view.over(node, "visible", cell), culprits(node, "visible")),
-    scale: (node, axis) => {
-      const m = S().world(node);
-      return sqrtLin(
-        cell,
-        L.add(L.sq(cell, m[axis * 2]!), L.sq(cell, m[axis * 2 + 1]!)),
-      );
-    },
-    chars: (node) => {
-      const lengths = noted(
-        view.over(node, "content", cell),
-        culprits(node, "content"),
-      ).map((content) => content.length);
-      const [low, high] = [Math.min(...lengths), Math.max(...lengths)];
-      return low === high
-        ? L.lit(low)
-        : {
-            c: (low + high) / 2,
-            k: 0,
-            e: [],
-            r: (high - low) / 2,
-            lo: low,
-            hi: high,
-          };
-    },
-    content: (layer) =>
-      noted(view.over(layer, "content", cell), culprits(layer, "content")),
-    param: (id) =>
-      noted(view.choices(id, cell), () => [{ kind: "param", param: id }]),
-    settled: (id) =>
-      noted(view.settled(id, cell), () => [{ kind: "param", param: id }]),
-    clock: (id) => view.clock(id, cell),
-    add: (a, b) =>
-      finite(a) && finite(b)
-        ? L.add(a, b)
-        : extended(cell, a, b, (x, y) => x + y),
-    sub: (a, b) =>
-      finite(a) && finite(b)
-        ? L.tightenDiff(cell, a, b, L.sub(a, b))
-        : extended(cell, a, b, (x, y) => x - y),
-    mul: (a, b) =>
-      finite(a) && finite(b)
-        ? L.mul(cell, a, b)
-        : extended(cell, a, b, (x, y) => x * y),
-    min: (a, b) =>
-      finite(a) && finite(b) ? L.min(cell, a, b) : beyond(cell, a, b, -1),
-    max: (a, b) =>
-      finite(a) && finite(b) ? L.max(cell, a, b) : beyond(cell, a, b, 1),
-    neg: L.neg,
-    abs: (a) => (finite(a) ? L.abs(cell, a) : L.lit(Math.abs(a.c))),
-    sq: (a) => (finite(a) ? L.sq(cell, a) : L.lit(a.c * a.c)),
-    hull: (a, b) =>
-      finite(a) && finite(b)
-        ? L.hull(cell, a, b)
-        : a.c === b.c && L.isConstant(a) && L.isConstant(b)
-          ? a
-          : L.unbounded,
-    channel: (c) => channelLin(cell, c),
-    ge: (d, slack, sign) =>
-      linVerdict(cell, d, slack, sign, false, pending, ctx.poison),
-    gt: (d, slack, sign) =>
-      linVerdict(cell, d, slack, sign, true, pending, ctx.poison),
-    shift: (by) => {
-      if (by === 0) return D;
-      const total = offset + by;
-      const found = shifts.get(total);
-      if (found !== undefined) return found;
-      const made = cellDomain(ctx, base, total, shifts);
-      shifts.set(total, made);
-      return made;
-    },
-    tentative: (run, keep) => {
-      const pendingMark = ctx.pending.length;
-      const ambiguousMark = ctx.ambiguous.length;
-      const poisonMark = ctx.poison.nan;
-      const result = run();
-      if (!keep(result)) {
-        ctx.pending.length = pendingMark;
-        ctx.ambiguous.length = ambiguousMark;
-        ctx.poison.nan = poisonMark;
-      }
-      return result;
-    },
-  };
-  return D;
-}
-
-const budgetDefault = 1e5;
-
-interface Leaf {
-  readonly from: number;
-  readonly to: number;
-  readonly status: "pass" | "fail" | "unknown";
-  readonly sharpFrom: boolean;
-  readonly sharpTo: boolean;
-  readonly blame?: Blame;
-}
-
-interface Pane {
-  readonly from: number;
-  readonly to: number;
-  readonly sharpFrom: boolean;
-  readonly sharpTo: boolean;
-}
-
-const spread = (d: Lin): number => {
-  let sum = 0;
-  for (let i = 1; i < d.e.length; i += 2) sum += Math.abs(d.e[i]!);
-  return sum + d.r;
-};
-
-function timely(view: View, d: Lin, half: number): boolean {
-  const linear = Math.abs(d.k) * half;
-  let timed = linear + d.r;
-  let total = linear + d.r;
-  for (let i = 0; i < d.e.length; i += 2) {
-    const weight = Math.abs(d.e[i + 1]!);
-    total += weight;
-    const key = view.blame(d.e[i]!);
-    if (key === undefined || dimOf(key) === undefined) timed += weight;
-  }
-  return !(timed < total / 2);
-}
-
-function blameOf(view: View, ctx: Context): Blame {
-  const blame = new Map<string, number>();
-  const causes: Causes = new Map();
-  let unblamed = 0;
-  for (const { d } of ctx.pending) {
-    unblamed += d.r;
-    for (let i = 0; i < d.e.length; i += 2) {
-      const weight = Math.abs(d.e[i + 1]!);
-      const key = view.blame(d.e[i]!);
-      const dim = key === undefined ? undefined : dimOf(key);
-      if (dim === undefined) unblamed += weight;
-      else blame.set(dim, (blame.get(dim) ?? 0) + weight);
-      const cause = view.cause(d.e[i]!);
-      if (cause !== undefined) tally(causes, cause, weight);
+function hasTimeAst(b: Bool): boolean {
+  const num = (n: Num): boolean => {
+    switch (n.kind) {
+      case "time":
+      case "clock":
+      case "delay":
+        return true;
+      case "add":
+      case "sub":
+      case "mul":
+      case "min":
+      case "max":
+        return num(n.a) || num(n.b);
+      case "neg":
+      case "abs":
+      case "sq":
+        return num(n.a);
+      case "pick":
+        return bool(n.if) || num(n.then) || num(n.else);
+      default:
+        return false;
     }
-  }
-  for (const cause of ctx.ambiguous) {
-    blame.set(`param:${cause.param}`, Infinity);
-    tally(causes, cause, Infinity);
-  }
-  if (ctx.poison.nan || (unblamed > 0 && causes.size === 0))
-    for (const cause of view.loose()) tally(causes, cause, Infinity);
-  return { blame, unblamed, causes };
+  };
+  const bool = (x: Bool): boolean => {
+    switch (x.kind) {
+      case "ge":
+        return num(x.a) || num(x.b);
+      case "and":
+      case "or":
+        return x.of.some(bool);
+      case "not":
+        return bool(x.of);
+      default:
+        return false;
+    }
+  };
+  return bool(b);
 }
 
-function cutsOf(
-  p: Pending,
-  from: number,
-  to: number,
-): ReadonlyArray<readonly [number, boolean]> {
-  const { d, slack, sign } = p;
-  if (d.k === 0 || !Number.isFinite(d.k) || !Number.isFinite(d.c)) return [];
-  const inside = (t: number) =>
-    t > from &&
-    t < to &&
-    t - from > (to - from) * 1e-9 &&
-    to - t > (to - from) * 1e-9;
-  const mid = (from + to) / 2;
-  if (d.e.length === 0 && d.r === 0) {
-    const root = mid + ((-sign * slack) / 2 - d.c) / d.k;
-    return inside(root) ? [[root, true]] : [];
-  }
-  const R = spread(d);
-  const fail = mid + (sign * -R - d.c) / d.k;
-  const pass = mid + (sign * (R - slack) - d.c) / d.k;
-  return [fail, pass].filter(inside).map((t) => [t, false] as const);
-}
-
-export function solve(
-  view: View,
+function gatherKnots(
+  timeline: Timeline,
   holds: Bool,
   from: number,
   to: number,
-  options: SolveOptions = {},
-): Solved {
-  const budget = options.budget ?? budgetDefault;
-  const spent = () => cells >= budget || options.expired?.() === true;
-  const { clocks, params } = footprint(view.ir, holds);
-  const spannable = clocks.length === 0 && params.length === 0;
-  const leaves: Leaf[] = [];
-  let cells = 0;
-  let complete = true;
-  const fresh = (
-    snapping: ReadonlyMap<number, ReadonlyMap<number, number>>,
-  ): Context => ({
-    view,
-    snaps: snapping,
-    pending: [],
-    poison: { nan: false },
-    ambiguous: [],
-  });
-  const coarse = (a: number, b: number): boolean => {
-    if (!spannable || !(b > a) || spent()) return false;
-    cells++;
-    const cell = view.cell(a, b);
-    if (view.empty(cell)) return true;
-    const v = decide(
-      cellDomain(fresh(new Map()), cell, 0, new Map()),
-      holds,
-      1,
-    );
-    return v.wt;
+): { readonly knots: ReadonlyArray<number>; readonly constant: boolean } {
+  const { ir } = timeline;
+  const { props, clocks, params } = footprint(ir, holds);
+  const raw: number[] = [from];
+  const interior: number[] = [];
+  let varies = timeline.base.events.length > 0 || hasTimeAst(holds);
+  const add = (t: number) => {
+    if (t > from && t < to) interior.push(t);
   };
-  const probe = (
-    t: number,
-    snapping: ReadonlyMap<number, ReadonlyMap<number, number>>,
-  ) => {
-    const cell = view.cell(t, t);
-    if (view.empty(cell)) return { v: yes, ctx: fresh(snapping) };
-    const ctx = fresh(snapping);
-    return { v: decide(cellDomain(ctx, cell, 0, new Map()), holds, 1), ctx };
-  };
-  if (coarse(from, to)) {
-    const ok = (t: number) =>
-      view.frame !== undefined
-        ? verdictAt(view.frame(t), holds).wt
-        : (cells++, probe(t, new Map()).v.wt);
-    if (ok(from) && ok(to))
-      return {
-        fails: [],
-        unknown: [],
-        precision: 0,
-        complete: true,
-        cells,
-        blame: new Map(),
-        unblamed: 0,
-        causes: new Map(),
-      };
+  for (const { layer, property, shift } of props) {
+    const tr = timeline.track(layer, property);
+    if (tr.knots.length > 1 || tr.shapes[0]?.kind !== "hold") varies = true;
+    const ks = tr.knots;
+    for (let i = 0; i < ks.length; i++) add(ks[i]! + shift);
   }
-  const { knots, snaps } = partition(view, holds, from, to);
-  const { frame } = view;
-  const point = (t: number) => {
-    if (frame !== undefined) {
-      const v = verdictAt(frame(t), holds);
-      leaves.push({
-        from: t,
-        to: t,
-        status: v.wt ? "pass" : "fail",
-        sharpFrom: true,
-        sharpTo: true,
-      });
-      return;
+  for (const { id, shift } of clocks) {
+    varies = true;
+    const ks = timeline.timing(id).line.knots;
+    for (let i = 0; i < ks.length; i++) add(ks[i]! + shift);
+  }
+  for (const { id, shift } of params) {
+    const spec = own(ir.params, id);
+    if (spec === undefined) throw new Error(`unknown param ${id}`);
+    const transition = spec.kind === "choice" ? spec.transition : 0;
+    for (const event of timeline.base.events) {
+      if (event.param !== id) continue;
+      add(event.at + shift);
+      if (event.kind === "choose" && transition > 0)
+        add(event.at + transition + shift);
     }
-    cells++;
-    const { v, ctx } = probe(t, snaps);
-    if (v.wt || v.sf)
-      leaves.push({
-        from: t,
-        to: t,
-        status: v.wt ? "pass" : "fail",
-        sharpFrom: true,
-        sharpTo: true,
-      });
-    else
-      leaves.push({
-        from: t,
-        to: t,
-        status: "unknown",
-        sharpFrom: true,
-        sharpTo: true,
-        blame: blameOf(view, ctx),
-      });
+  }
+  interior.sort((a, b) => a - b);
+  for (const t of interior) {
+    const prev = raw[raw.length - 1]!;
+    if (
+      t - prev > 1e-12 * Math.max(1, Math.abs(prev)) &&
+      to - t > 1e-12 * Math.max(1, Math.abs(t))
+    )
+      raw.push(t);
+  }
+  if (to > raw[raw.length - 1]!) raw.push(to);
+  return { knots: raw, constant: !varies && raw.length <= 2 };
+}
+
+export function failingIntervals(
+  timeline: Timeline,
+  holds: Bool,
+  from: number,
+  to: number,
+): { readonly fails: ReadonlyArray<Interval>; readonly precision: number } {
+  if (to < from) return { fails: [], precision: 0 };
+  const oks = new Map<number, boolean>();
+  const ok = (t: number): boolean => {
+    let v = oks.get(t);
+    if (v === undefined) {
+      v = evalBool(makeCtx(timeline.frame(t)), holds) === true;
+      oks.set(t, v);
+    }
+    return v;
   };
-  const gap = (t: number, next: number) => {
-    const stack: Pane[] = [
-      { from: t, to: next, sharpFrom: true, sharpTo: true },
-    ];
-    while (stack.length > 0) {
-      const pane = stack.pop()!;
-      if (spent()) {
-        complete = false;
-        leaves.push({ ...pane, status: "unknown" });
-        continue;
-      }
-      cells++;
-      const cell = view.cell(pane.from, pane.to);
-      if (view.empty(cell)) {
-        leaves.push({ ...pane, status: "pass" });
-        continue;
-      }
-      const ctx = fresh(snaps);
-      const { pending, poison } = ctx;
-      const v = decide(cellDomain(ctx, cell, 0, new Map()), holds, 1);
-      if (v.wt || v.sf) {
-        leaves.push({ ...pane, status: v.wt ? "pass" : "fail" });
-        continue;
-      }
-      if (frame === undefined) {
-        const tested = probe((pane.from + pane.to) / 2, snaps);
-        if (!tested.v.wt && !tested.v.sf) {
-          complete = false;
-          leaves.push({
-            ...pane,
-            status: "unknown",
-            blame: blameOf(view, tested.ctx),
-          });
-          continue;
+  const margin = (t: number): number =>
+    evalMargin(makeCtx(timeline.frame(t)), holds);
+
+  const { knots, constant } = gatherKnots(timeline, holds, from, to);
+  if (constant) {
+    return ok(from)
+      ? { fails: [], precision: 0 }
+      : { fails: [{ from, to }], precision: 0 };
+  }
+  const fails: Interval[] = [];
+  let precision = 0;
+
+  const pushInterval = (f: number, t: number) => {
+    const last = fails[fails.length - 1];
+    if (last !== undefined && f <= last.to)
+      fails[fails.length - 1] = { from: last.from, to: Math.max(last.to, t) };
+    else fails.push({ from: f, to: t });
+  };
+
+  if (!ok(knots[0]!)) pushInterval(knots[0]!, knots[0]!);
+
+  for (let i = 0; i + 1 < knots.length; i++) {
+    const a = knots[i]!;
+    const b = knots[i + 1]!;
+    if (b > a) {
+      const eps = Math.min(1e-7, (b - a) * 1e-4);
+      const lo = a + eps;
+      const hi = b - eps;
+      if (!(lo < hi)) {
+        const mid = (a + b) / 2;
+        if (mid > a && mid < b && !ok(mid)) pushInterval(a, b);
+      } else {
+        const steps = Math.max(4, Math.min(8, Math.ceil((b - a) * 12)));
+        const grid = new Array<number>(steps + 1);
+        const gridCtxs = new Array<EvalCtx>(steps + 1);
+        const gridOks = new Array<boolean>(steps + 1);
+        let allPass = true;
+        for (let k = 0; k <= steps; k++) {
+          const t = k === steps ? hi : lo + ((hi - lo) * k) / steps;
+          grid[k] = t;
+          const c = makeCtx(timeline.frame(t));
+          gridCtxs[k] = c;
+          const v = evalBool(c, holds) === true;
+          gridOks[k] = v;
+          if (!v) allPass = false;
+        }
+        let samples = grid;
+        let sampleOks = gridOks;
+        if (allPass) {
+          const margins = new Array<number>(steps + 1);
+          for (let idx = 0; idx <= steps; idx++)
+            margins[idx] = evalMargin(gridCtxs[idx]!, holds);
+          let i0 = -1;
+          let m0 = Infinity;
+          let i1 = -1;
+          let m1 = Infinity;
+          for (let idx = 1; idx < steps; idx++) {
+            const m = margins[idx]!;
+            const prev = margins[idx - 1]!;
+            const next = margins[idx + 1]!;
+            if (!(m <= prev && m <= next && (m < prev || m < next))) continue;
+            if (m < m0) {
+              i1 = i0;
+              m1 = m0;
+              i0 = idx;
+              m0 = m;
+            } else if (m < m1) {
+              i1 = idx;
+              m1 = m;
+            }
+          }
+          const brackets: Array<readonly [number, number]> = [];
+          if (i0 > 0) brackets.push([grid[i0 - 1]!, grid[i0 + 1]!]);
+          if (i1 > 0) brackets.push([grid[i1 - 1]!, grid[i1 + 1]!]);
+          const extra: number[] = [];
+          for (const [bl0, br0] of brackets) {
+            if (!(br0 > bl0)) continue;
+            let bl = bl0;
+            let br = br0;
+            let x1 = br - phi * (br - bl);
+            let x2 = bl + phi * (br - bl);
+            let f1 = margin(x1);
+            let f2 = margin(x2);
+            let bestT = f1 < f2 ? x1 : x2;
+            let bestM = Math.min(f1, f2);
+            for (let iter = 0; iter < 18; iter++) {
+              if (f1 < f2) {
+                br = x2;
+                x2 = x1;
+                f2 = f1;
+                x1 = br - phi * (br - bl);
+                f1 = margin(x1);
+                if (f1 < bestM) {
+                  bestM = f1;
+                  bestT = x1;
+                }
+              } else {
+                bl = x1;
+                x1 = x2;
+                f1 = f2;
+                x2 = bl + phi * (br - bl);
+                f2 = margin(x2);
+                if (f2 < bestM) {
+                  bestM = f2;
+                  bestT = x2;
+                }
+              }
+            }
+            const span = br0 - bl0;
+            const probes = [bestT];
+            for (const d of [span * 1e-4, span * 1e-3, span * 1e-2]) {
+              if (bestT - d > lo) probes.push(bestT - d);
+              if (bestT + d < hi) probes.push(bestT + d);
+            }
+            for (const p of probes) {
+              if (!ok(p)) extra.push(p);
+            }
+          }
+          if (extra.length > 0) {
+            samples = [...grid, ...extra].sort((x, y) => x - y);
+            sampleOks = samples.map((t) => ok(t));
+          }
+        }
+
+        if (!allPass || samples !== grid) {
+          let inFail = !sampleOks[0]!;
+          let failStart = inFail ? a : 0;
+          for (let j = 0; j + 1 < samples.length; j++) {
+            const t0 = samples[j]!;
+            const t1 = samples[j + 1]!;
+            if (!(t1 > t0)) continue;
+            const ok0 = sampleOks[j]!;
+            const ok1 = sampleOks[j + 1]!;
+            if (ok0 === ok1) continue;
+            let sLo = t0;
+            let sHi = t1;
+            for (let step = 0; step < 30; step++) {
+              const mid = (sLo + sHi) / 2;
+              if (ok(mid) === ok0) sLo = mid;
+              else sHi = mid;
+            }
+            precision = Math.max(precision, sHi - sLo);
+            if (ok0 && !ok1) {
+              failStart = sHi;
+              inFail = true;
+            } else if (!ok0 && ok1) {
+              pushInterval(failStart, sLo);
+              inFail = false;
+            }
+          }
+          if (inFail) pushInterval(failStart, b);
         }
       }
-      if (poison.nan && pending.length === 0) {
-        complete = false;
-        leaves.push({
-          ...pane,
-          status: "unknown",
-          blame: blameOf(view, ctx),
-        });
-        continue;
-      }
-      const width = pane.to - pane.from;
-      if (
-        !(
-          width >
-          (frame === undefined ? 1e-9 : 1e-12) *
-            Math.max(1, Math.abs(pane.from))
-        )
-      ) {
-        complete = false;
-        leaves.push({
-          ...pane,
-          status: "unknown",
-          blame: blameOf(view, ctx),
-        });
-        continue;
-      }
-      const chosen = pending[0];
-      if (
-        chosen !== undefined &&
-        frame !== undefined &&
-        !timely(view, chosen.d, width / 2)
-      ) {
-        complete = false;
-        leaves.push({ ...pane, status: "unknown" });
-        continue;
-      }
-      const cuts =
-        chosen === undefined ? [] : cutsOf(chosen, pane.from, pane.to);
-      const points: ReadonlyArray<readonly [number, boolean]> =
-        cuts.length > 0
-          ? cuts.toSorted((a, b) => a[0] - b[0])
-          : [[(pane.from + pane.to) / 2, false]];
-      const bounds: ReadonlyArray<readonly [number, boolean]> = [
-        [pane.from, pane.sharpFrom],
-        ...points,
-        [pane.to, pane.sharpTo],
-      ];
-      for (let j = bounds.length - 2; j >= 0; j--) {
-        const [a, sa] = bounds[j]!;
-        const [b, sb] = bounds[j + 1]!;
-        if (b > a) stack.push({ from: a, to: b, sharpFrom: sa, sharpTo: sb });
-      }
     }
-  };
-  const block = (i: number, j: number): void => {
-    if (j - i === 1) return gap(knots[i]!, knots[j]!);
-    if ((i > 0 || j < knots.length - 1) && coarse(knots[i]!, knots[j]!)) {
-      leaves.push({
-        from: knots[i]!,
-        to: knots[j]!,
-        status: "pass",
-        sharpFrom: true,
-        sharpTo: true,
-      });
-      return;
-    }
-    const m = (i + j) >> 1;
-    block(i, m);
-    point(knots[m]!);
-    block(m, j);
-  };
-  point(knots[0]!);
-  if (knots.length > 1) {
-    block(0, knots.length - 1);
-    point(knots[knots.length - 1]!);
+    if (!ok(b)) pushInterval(b, b);
   }
-  return summarize(leaves, complete, cells);
-}
 
-function summarize(
-  leaves: ReadonlyArray<Leaf>,
-  complete: boolean,
-  cells: number,
-): Solved {
-  const fails: Interval[] = [];
-  const unknown: Interval[] = [];
-  const blame = new Map<string, number>();
-  const causes: Causes = new Map();
-  let unblamed = 0;
-  let precision = 0;
-  let previous: Leaf | undefined;
-  for (const leaf of leaves) {
-    if (leaf.blame !== undefined) {
-      absorb(blame, causes, leaf.blame);
-      unblamed += leaf.blame.unblamed;
-    }
-    if (leaf.status !== "pass") {
-      const list = leaf.status === "fail" ? fails : unknown;
-      const last = list.at(-1);
-      if (
-        previous?.status === leaf.status &&
-        last !== undefined &&
-        last.to === leaf.from
-      )
-        list[list.length - 1] = { from: last.from, to: leaf.to };
-      else list.push({ from: leaf.from, to: leaf.to });
-    }
-    if (
-      previous !== undefined &&
-      previous.status !== leaf.status &&
-      (previous.status === "fail" || leaf.status === "fail")
-    ) {
-      const other = previous.status === "fail" ? leaf : previous;
-      const sharp =
-        previous.status === "fail" ? leaf.sharpFrom : previous.sharpTo;
-      if (!sharp && other.status === "pass")
-        precision = Math.max(precision, other.to - other.from);
-    }
-    previous = leaf;
-  }
-  return {
-    fails,
-    unknown,
-    precision,
-    complete,
-    cells,
-    blame,
-    unblamed,
-    causes,
-  };
-}
-
-function partition(view: View, holds: Bool, from: number, to: number) {
-  const { ir } = view;
-  const { props, clocks, params } = footprint(ir, holds);
-  const marks: number[] = [from, to];
-  const snaps = new Map<number, Map<number, number>>();
-  const add = (k: number, shift = 0) => {
-    const t = k + shift;
-    if (!(t > from && t < to)) return;
-    marks.push(t);
-    if (shift === 0) return;
-    const snap = snaps.get(shift) ?? new Map<number, number>();
-    snaps.set(shift, snap);
-    snap.set(t, k);
-  };
-  const addAll = (list: ArrayLike<number>, shift: number) => {
-    for (let i = 0; i < list.length; i++) add(list[i]!, shift);
-  };
-  for (const { layer, property, shift } of props)
-    addAll(view.knots(layer, property), shift);
-  for (const { id, shift } of clocks) addAll(view.clockKnots(id), shift);
-  for (const { id, shift } of params) {
-    if (own(ir.params, id) === undefined)
-      throw new Error(`unknown param ${id}`);
-    addAll(view.changes(id), shift);
-  }
-  const shifts = new Set([
-    0,
-    ...props.map((each) => each.shift),
-    ...clocks.map((each) => each.shift),
-    ...params.map((each) => each.shift),
-  ]);
-  const viewMarks = view.marks();
-  for (let i = 0; i < viewMarks.length; i++)
-    for (const shift of shifts) add(viewMarks[i]!, shift);
-  marks.sort((a, b) => a - b);
-  const out: number[] = [];
-  for (const t of marks)
-    if (out.length === 0 || t !== out[out.length - 1]) out.push(t);
-  return { knots: out, snaps };
+  return { fails, precision };
 }

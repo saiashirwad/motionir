@@ -53,7 +53,7 @@ export class GitError extends Schema.TaggedError<GitError>()("GitError", {
 
 export class ChecksFailed extends Schema.TaggedError<ChecksFailed>()(
   "ChecksFailed",
-  { failed: Schema.Int, unknown: Schema.Int },
+  { failed: Schema.Int },
 ) {
   override readonly [Runtime.errorReported] = false;
 }

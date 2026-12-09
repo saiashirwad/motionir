@@ -41,7 +41,8 @@ export interface Motion {
 const none: ReadonlyArray<Event> = [];
 const empty: Base = { params: {}, events: none };
 
-const capacity = 64;
+const capacity = 512;
+const frameCapacity = 512;
 
 const grow = (current: number, target: number): number =>
   Math.max(target, current > 0 ? current * 2 : target);
@@ -156,6 +157,7 @@ function makeTimeline(
 
   const localTimings = new Map<string, Timing>();
   const tracks = new Map<string, Track<unknown>>();
+  const frames = new Map<number, FrameBase>();
   let marks: ReadonlyArray<number> | undefined;
 
   const src: Source = {
@@ -220,10 +222,17 @@ function makeTimeline(
     clock: (id) => src.timing(id).pieces,
     param: (id, time) => paramAt(src, id, time),
     settled: (id, time) => settledAt(src, id, time),
-    frame: (time) =>
-      time > until
-        ? motion.timeline(base, grow(until, time)).frame(time)
-        : buildFrame(ir, timeline, time),
+    frame: (time) => {
+      if (time > until)
+        return motion.timeline(base, grow(until, time)).frame(time);
+      const hit = frames.get(time);
+      if (hit !== undefined) return hit;
+      const made = buildFrame(ir, timeline, time);
+      if (frames.size >= frameCapacity)
+        frames.delete(frames.keys().next().value!);
+      frames.set(time, made);
+      return made;
+    },
     moments: () => {
       marks ??= collectMoments(ir, src, until);
       return marks;

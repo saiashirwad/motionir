@@ -74,7 +74,6 @@ const printed = <S extends Schema.Codec<any, any>>(schema: S) =>
 
 const diagram = "examples/bug-diagram-overlap.ts";
 const launch = "test/fixtures/launch.ts";
-const springy = "packages/cli/test/fixtures/springy.ts";
 
 describe("prove", () => {
   effect(
@@ -84,7 +83,7 @@ describe("prove", () => {
       const lines = (yield* TestConsole.logLines).map(String);
       expect(lines[0]).toStartWith("✓ 1 Wordmark is legible  (legible,");
       expect(lines.at(-1)).toMatch(
-        /^test\/fixtures\/launch\.ts launch: \d+ passed, 0 failed, 0 unknown in \d+ ms$/,
+        /^test\/fixtures\/launch\.ts launch: \d+ passed, 0 failed in \d+ ms$/,
       );
     }),
   );
@@ -115,7 +114,7 @@ describe("prove", () => {
       yield* Effect.flip(run(["prove", diagram, "--json"]));
       expect(yield* TestConsole.logLines).toHaveLength(1);
       const report = yield* printed(ProveOutput);
-      expect(report).toMatchObject({ ok: false, proved: false, file: diagram });
+      expect(report).toMatchObject({ ok: false, file: diagram });
       expect(report.outcomes.map(({ outcome }) => outcome.status)).toEqual([
         "fail",
         "fail",
@@ -131,56 +130,6 @@ describe("prove", () => {
           counterexample: { trace: { params: { density: "verbose" } } },
         },
         sources: { "worker/label": { file: diagram } },
-      });
-    }),
-  );
-
-  effect(
-    "says which obligation, limit and layers leave a check unknown",
-    Effect.gen(function* () {
-      const error = yield* Effect.flip(run(["prove", springy]));
-      expect(error).toMatchObject({ _tag: "ChecksFailed", unknown: 1 });
-      expect(String((yield* TestConsole.logLines)[0]).split("\n")).toEqual([
-        expect.stringMatching(
-          /^\? 1 dot stays on stage  \(onStage, [\d.]+ ms\)$/,
-        ),
-        "    at     packages/cli/test/fixtures/springy.ts:16:24",
-        "    why    onStage(dot): 8 regions undecided past 2 overlapping transitions; 32 concrete traces held; loosest: dot.offset driven by side",
-        "    cause  dot.offset driven by side",
-        "    layer  dot at packages/cli/test/fixtures/springy.ts:10:5",
-      ]);
-    }),
-  );
-
-  effect(
-    "--json carries the reason of an unknown check",
-    Effect.gen(function* () {
-      yield* Effect.flip(run(["prove", springy, "--json"]));
-      const report = yield* printed(ProveOutput);
-      expect(report).toMatchObject({ ok: false, proved: false });
-      expect(report.outcomes[0]!.outcome).toMatchObject({
-        status: "unknown",
-        reason: {
-          limit: "overlap",
-          obligation: "onStage(dot)",
-          undecided: 8,
-          causes: [{ layer: "dot", property: "offset", param: "side" }],
-        },
-      });
-    }),
-  );
-
-  effect(
-    "a spent budget leaves checks unknown, which fails",
-    Effect.gen(function* () {
-      const error = yield* Effect.flip(
-        run(["prove", launch, "--budget", "0", "--json"]),
-      );
-      const report = yield* printed(ProveOutput);
-      expect(error).toMatchObject({
-        _tag: "ChecksFailed",
-        failed: 0,
-        unknown: report.outcomes.length,
       });
     }),
   );

@@ -44,11 +44,6 @@ export const event = Flag.String("event").pipe(
   Flag.atLeast(0),
 );
 
-export const budget = Flag.Finite("budget").pipe(
-  Flag.withDescription("Seconds allowed per check; past it a check is unknown"),
-  Flag.withDefault(10),
-);
-
 export const out = Flag.Path("out").pipe(
   Flag.withAlias("o"),
   Flag.withDescription("Where to write; defaults to out/<scene file name>/"),

@@ -6,10 +6,8 @@ import {
   isDiscrete,
   mix,
   own,
-  paintChannelRange,
   sizeOf,
   textBoxOf,
-  widthOf,
   type Base,
   type Mix,
 } from "./evaluate.ts";
@@ -27,20 +25,9 @@ import type {
   SceneIR,
   Vec,
 } from "./ir.ts";
-import {
-  add,
-  eased,
-  exact,
-  hull,
-  lit,
-  mul,
-  scale,
-  sub,
-  type Cell,
-  type Cubic,
-  type Lin,
-} from "./lin.ts";
 import type { Piece } from "./types.ts";
+
+type Cubic = Extract<Ease, { kind: "cubic" }>;
 
 export type Shape<T> =
   | { readonly kind: "hold"; readonly value: T }
@@ -68,21 +55,12 @@ export type Shape<T> =
       readonly ease: Ease;
     };
 
-export type Enclosure<T> = T extends number
-  ? Lin
-  : T extends Paint
-    ? readonly [Lin, Lin, Lin, Lin]
-    : T extends ReadonlyArray<number>
-      ? { readonly [K in keyof T]: Lin }
-      : T;
-
 export interface Track<T> {
   readonly knots: Float64Array;
   readonly points: ReadonlyArray<T>;
   readonly shapes: ReadonlyArray<Shape<T>>;
   readonly reads: Readonly<Record<string, string>>;
   at(t: number): T;
-  over(cell: Cell): Enclosure<T>;
 }
 
 export interface Timing {
@@ -111,13 +89,6 @@ interface Builder<T> {
   readonly points: T[];
   readonly shapes: Shape<T>[];
 }
-
-type Form = "scalar" | "vector" | "discrete";
-
-const formOf = (property: Property): Form => {
-  const width = widthOf(property);
-  return width === 0 ? "discrete" : width === 1 ? "scalar" : "vector";
-};
 
 const hold = <T>(value: T): Shape<T> => ({ kind: "hold", value });
 
@@ -343,7 +314,7 @@ interface Step {
   readonly branch: (middle: number) => (u: number) => number;
 }
 
-export function step(clock: Extract<Clock, { kind: "span" | "loop" }>): Step {
+function step(clock: Extract<Clock, { kind: "span" | "loop" }>): Step {
   if (clock.kind === "span") {
     const end = clock.start + clock.duration;
     return {
@@ -373,7 +344,7 @@ export function step(clock: Extract<Clock, { kind: "span" | "loop" }>): Step {
   };
 }
 
-export function reshape(
+function reshape(
   piece: Piece<number>,
   cuts: ReadonlyArray<number>,
   branch: (middle: number) => (u: number) => number,
@@ -512,7 +483,7 @@ const read = (ctx: Context, id: string): void => {
 
 const discreteOf = isDiscrete;
 
-export function sampleKeyframes<T>(
+function sampleKeyframes<T>(
   property: Property,
   keyframes: ReadonlyArray<Keyframe<T>>,
   u: number,
@@ -735,96 +706,6 @@ function textSize(
   return simplify(b);
 }
 
-export function componentRange(
-  value: unknown,
-  i: number,
-): readonly [number, number] {
-  if (typeof value === "number") return [value, value];
-  if (Array.isArray(value)) {
-    const n = (value as ReadonlyArray<number>)[i]!;
-    return [n, n];
-  }
-  return paintChannelRange(value as Paint, i);
-}
-
-export function componentLin(value: unknown, i: number): Lin {
-  const [lo, hi] = componentRange(value, i);
-  return lo === hi
-    ? lit(lo)
-    : { c: (lo + hi) / 2, k: 0, e: [], r: (hi - lo) / 2, lo, hi };
-}
-
-function clip(x: Lin, a: number, b: number): Lin {
-  return {
-    ...x,
-    lo: Math.max(x.lo, Math.min(a, b)),
-    hi: Math.min(x.hi, Math.max(a, b)),
-  };
-}
-
-function shapeLin<T extends PropertyValue>(
-  shape: Shape<T>,
-  cell: Cell,
-  a: number,
-  b: number,
-  i: number,
-): Lin {
-  switch (shape.kind) {
-    case "hold":
-      return componentLin(shape.value, i);
-    case "ramp": {
-      const [fLo, fHi] = componentRange(shape.from, i);
-      const [tLo, tHi] = componentRange(shape.to, i);
-      if (fLo === fHi && tLo === tHi) {
-        if (shape.t1 === shape.t0) return lit(tLo);
-        const k = (tLo - fLo) / (shape.t1 - shape.t0);
-        const at = (t: number) => fLo + (t - shape.t0) * k;
-        return clip(exact(cell, at(cell.mid), k), at(a), at(b));
-      }
-      return hull(cell, componentLin(shape.from, i), componentLin(shape.to, i));
-    }
-    case "ease": {
-      const [fLo, fHi] = componentRange(shape.from, i);
-      const [tLo, tHi] = componentRange(shape.to, i);
-      const p = eased(cell, shape.t0, shape.t1, shape.ease, a, b);
-      if (fLo === fHi && tLo === tHi) return add(lit(fLo), scale(p, tLo - fLo));
-      const from = componentLin(shape.from, i);
-      const to = componentLin(shape.to, i);
-      return hull(
-        cell,
-        hull(cell, from, to),
-        add(from, mul(cell, sub(to, from), p)),
-      );
-    }
-    case "blend": {
-      const from = componentLin(shape.from, i);
-      const target = shapeLin(shape.to, cell, a, b, i);
-      const p = progressLin(shape.t0, shape.t1, shape.ease, cell, a, b);
-      const mixed = add(from, mul(cell, sub(target, from), p));
-      const fromPaint = asPaint(shape.from);
-      return fromPaint !== undefined && fromPaint.kind !== "solid"
-        ? hull(cell, hull(cell, from, target), mixed)
-        : mixed;
-    }
-  }
-}
-
-function progressLin(
-  t0: number,
-  t1: number,
-  curve: Ease,
-  cell: Cell,
-  a: number,
-  b: number,
-): Lin {
-  if (curve.kind === "cubic") return eased(cell, t0, t1, curve, a, b);
-  if (curve.kind === "step")
-    return { c: 0.5, k: 0, e: [], r: 0.5, lo: 0, hi: 1 };
-  const k = 1 / (t1 - t0);
-  const at = (t: number) => clamp((t - t0) * k, 0, 1);
-  return clip(exact(cell, (cell.mid - t0) * k, k), at(a), at(b));
-}
-
 function seal<P extends Property>(
   line: Line<PropertyMap[P]>,
   property: P,
@@ -832,7 +713,6 @@ function seal<P extends Property>(
 ): Track<PropertyMap[P]> {
   type T = PropertyMap[P];
   const lerp = mix[property] as Mix<T>;
-  const form = formOf(property);
   const knots = Float64Array.from(line.knots);
   const { points, shapes } = line;
   const only = knots.length === 1 ? points[0]! : undefined;
@@ -841,96 +721,7 @@ function seal<P extends Property>(
     const i = locate(knots, t);
     return knots[i] === t ? points[i]! : shapeAt(shapes[i]!, t, lerp);
   };
-  const width = widthOf(property);
-  const near = (x: T, y: T): boolean => {
-    for (let i = 0; i < width; i++) {
-      const [pLo, pHi] = componentRange(x, i);
-      const [qLo, qHi] = componentRange(y, i);
-      if (
-        Math.abs(pLo - qLo) > 1e-12 * (1 + Math.abs(pLo)) ||
-        Math.abs(pHi - qHi) > 1e-12 * (1 + Math.abs(pHi))
-      )
-        return false;
-    }
-    return true;
-  };
-  const over = (cell: Cell): Enclosure<T> => {
-    if (!(cell.to > cell.from)) {
-      const value = at(cell.from);
-      if (form === "discrete") return value as Enclosure<T>;
-      if (form === "scalar") return lit(value as number) as Enclosure<T>;
-      return Array.from({ length: width }, (_, i) =>
-        componentLin(value, i),
-      ) as unknown as Enclosure<T>;
-    }
-    const i0 = locate(knots, cell.from);
-    let i1 = locate(knots, cell.to);
-    if (knots[i1] === cell.to && i1 > i0) i1 -= 1;
-    if (form === "discrete") {
-      const value = (shapes[i0] as Extract<Shape<T>, { kind: "hold" }>).value;
-      for (let j = i0 + 1; j <= i1; j++) {
-        const s = shapes[j]!;
-        if (!(
-          s.kind === "hold" &&
-          same(s.value, value) &&
-          same(points[j]!, value)
-        ))
-          throw new Error("a discrete track changes inside the cell");
-      }
-      return value as Enclosure<T>;
-    }
-    const parts = Array.from({ length: width }, (_, c) => {
-      let out: Lin | undefined;
-      const join = (x: Lin) => {
-        out = out === undefined ? x : hull(cell, out, x);
-      };
-      for (let j = i0; j <= i1; j++) {
-        const a = Math.max(cell.from, knots[j]!);
-        const b = Math.min(cell.to, knots[j + 1] ?? Infinity);
-        join(shapeLin(shapes[j]!, cell, a, b, c));
-        if (j > i0) {
-          const t = knots[j]!;
-          const p = points[j]!;
-          if (
-            !near(p, shapeAt(shapes[j - 1]!, t, lerp)) &&
-            !near(p, shapeAt(shapes[j]!, t, lerp))
-          )
-            join(componentLin(p, c));
-        }
-      }
-      return out!;
-    });
-    return (form === "scalar" ? parts[0]! : parts) as Enclosure<T>;
-  };
-  return { knots, points, shapes, reads: Object.fromEntries(reads), at, over };
-}
-
-export function quiet(ir: SceneIR, until: number): Source {
-  const timings = new Map<string, Timing>();
-  const none: ReadonlyArray<Event> = [];
-  const src: Source = {
-    ir,
-    base: { params: {}, events: none },
-    until,
-    events: () => none,
-    timing: (id) => {
-      const found = timings.get(id);
-      if (found !== undefined) return found;
-      const made = timingOf(src, id);
-      timings.set(id, made);
-      return made;
-    },
-  };
-  return src;
-}
-
-export function keyed<P extends Property>(
-  src: Source,
-  property: P,
-  binding: Extract<Binding<PropertyMap[P]>, { kind: "keyframes" }>,
-): Track<PropertyMap[P]> {
-  const ctx: Context = { src, reads: new Map() };
-  return seal(keyframesLine(ctx, property, binding), property, ctx.reads);
+  return { knots, points, shapes, reads: Object.fromEntries(reads), at };
 }
 
 export function compile<P extends Property>(

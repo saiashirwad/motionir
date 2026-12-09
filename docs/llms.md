@@ -73,16 +73,15 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 ## `motionir/query`
 
 - `at`: `at(scene, time | { time?, params?, events? }) => Frame` — evaluates one instant; `frame` exposes `.layer(id)`, `.bounds(id)`, `.opacity(id)`, `.visible(id)`, `.value(id, prop)`, `.clock(id)`, `.param(id)`, `.settled(choice)`, `.overlaps(a, b)`, `.hit([x, y])`, `.holds(predicate)`.
-- `intervals`: `intervals(scene, predicate, { params?, events?, until?, budget? }?) => { during, unknown, precision, complete }` — exact time intervals where `predicate` holds for a concrete trace.
+- `intervals`: `intervals(scene, predicate, { params?, events?, until? }?) => { during, precision }` — exact time intervals where `predicate` holds for a concrete trace.
 - `track`: `track(scene, layer, property, options?) => Curve<T>` or `track(scene, clock, options?) => Curve<number>` — piecewise segments and `.at(t)`.
 
 ## `motionir/prove`
 
 - `check`: `check(label, predicate, { severity?: "error" | "warning" }?) => Check` — captures source location.
-- `prove`: `prove(scene, checks, { stop?: () => boolean }?) => Report` — proves all checks over all time and param histories; returns `{ ok, proved, pass, fail, unknown, outcomes }`.
-- `proveCheck`: `proveCheck(scene, check, { stop?: () => boolean }?) => Outcome` — proves a single check (`status: "pass" | "fail" | "unknown"`).
-- `summarize`: `summarize(outcomes) => Summary` (`{ ok, proved, pass, fail, unknown }`).
-- `showCause`: `showCause(cause) => string` — formats one `Reason["causes"][number]` as e.g. `dot.offset driven by side`.
+- `prove`: `prove(scene, checks) => Report` — verifies all checks across timelines and param states; returns `{ ok, pass, fail, outcomes }`.
+- `proveCheck`: `proveCheck(scene, check) => Outcome` — verifies a single check (`status: "pass" | "fail"`).
+- `summarize`: `summarize(outcomes) => Summary` (`{ ok, pass, fail }`).
 
 ## `motionir/ir`
 
@@ -156,7 +155,7 @@ Shared compiler contract and lowering helpers for target backends:
 
 - `SceneLoader`: Effect `Context.Service` (`SceneLoader.layer`) with `load(file, sceneNameOption) => Effect<LoadedScene, SceneLoadError>`.
 - `SceneLoadError`: `Schema.TaggedError` (exit code 2) with `file`, `message`, optional `location`.
-- `Prover`: Effect `Context.Service` (`Prover.layer`) with `outcomes(scene, checks, budget) => Stream<Timed>`.
+- `Prover`: Effect `Context.Service` (`Prover.layer`) with `outcomes(scene, checks) => Stream<Timed>`.
 
 ## `@motionir/effect/schema`
 
@@ -212,11 +211,11 @@ Programmatic exports:
 
 CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit codes: `0` ok, `1` check/strict failure or bad usage, `2` load/input/render/git error):
 
-- `motionir prove <file> [--json] [--budget <sec>]`
+- `motionir prove <file> [--json]`
 - `motionir frame <file> [--at <sec>...] [--param k=v...] [--event k=v@sec...] [--check <n>] [--mark <layer>...] [-o <path>] [--scale <n>] [--json]`
-- `motionir sheet <file> [--moments <n>] [--budget <sec>] [-o <path>] [--scale <n>] [--columns <n>] [--json]`
+- `motionir sheet <file> [--moments <n>] [-o <path>] [--scale <n>] [--columns <n>] [--json]`
 - `motionir emit <file> [-t svg|lottie...] [--param k=v...] [--event k=v@sec...] [--fps <n>] [--strict] [--preview] [-o <dir>] [--json]`
-- `motionir diff <base-ref> [head-ref] [files...] [--markdown] [--json] [--budget <sec>]`
+- `motionir diff <base-ref> [head-ref] [files...] [--markdown] [--json]`
 
 ## Semantics & Gotchas
 
@@ -227,5 +226,4 @@ CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit 
 - **Text opacity & legibility**: Fading text `opacity` alone over an opaque background reduces its blended contrast mid-fade; fade text together with its own surface inside a shared group, or toggle with `visible`.
 - **Text fonts**: Measured at build from bundled font tables (no kerning/ligatures, single line). Missing glyphs throw `SceneError`; include `fonts: [...inter, ...notoSansJP]` for Japanese text.
 - **Radial gradients**: Radius scales by `max(width, height)` — use a square ellipse + `scale` for an elliptical glow.
-- **Evaluation domain**: Scenes are evaluated over all settled parameter combinations, range values, and interrupted transitions on `[0, duration + longest transition/trigger]`.
-- **Prover scope & unknowns**: `prove` verifies over the full evaluation domain. `unknown` carries `reason.limit` (`stopped`, `regions`, `cells`, `overlap`, `resolution`) and `reason.causes` naming the loosest `layer.property driven by param`. Avoid multiplying two bindings driven by the same param inside one expression if you want exact proofs.
+- **Evaluation domain**: Scenes are checked across keyframe knots, dense timeline sweeps, settled parameter combinations, range values, and transitions, returning exact `pass` or `fail` outcomes with replayable counterexamples.

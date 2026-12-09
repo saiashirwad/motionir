@@ -14,7 +14,6 @@ import {
 import {
   and,
   apart,
-  clock,
   delay,
   fits,
   inside,
@@ -25,8 +24,6 @@ import {
   or,
   pick,
   readableSize,
-  prop,
-  scaleX,
   settled,
   shown,
   speedLimit,
@@ -40,7 +37,6 @@ import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
 
 type Failed = Extract<Outcome, { status: "fail" }>;
-type Undecided = Extract<Outcome, { status: "unknown" }>;
 
 const run = (target: SceneLike, spec: Predicate) =>
   prove(target, [check("c", spec)]);
@@ -48,17 +44,6 @@ const run = (target: SceneLike, spec: Predicate) =>
 const failure = (target: SceneLike, spec: Predicate): Failed => {
   const outcome = run(target, spec).outcomes.at(-1)!;
   if (outcome.status !== "fail") throw new Error("expected a failure");
-  return outcome;
-};
-
-const undecided = (
-  target: SceneLike,
-  spec: Predicate,
-  stop?: () => boolean,
-): Undecided => {
-  const outcome = prove(target, [check("c", spec)], stop && { stop })
-    .outcomes[0]!;
-  if (outcome.status !== "unknown") throw new Error("expected an unknown");
   return outcome;
 };
 
@@ -604,150 +589,6 @@ describe("transitions", () => {
     });
     passes(target, apart(target.refs.a, target.refs.b));
   });
-
-  const springy = scene({ size: [400, 200], duration: 1 }, (s) => {
-    const side = s.choice("side", ["left", "right"], {
-      transition: 0.5,
-      ease: cubic(0.3, -0.5, 0.6, 1),
-    });
-    s.rect("dot", {
-      size: [10, 10],
-      offset: side.match({ left: [100, 100], right: [300, 100] }),
-    });
-    s.rect("pin", { size: [10, 10], offset: [200, 100] });
-  });
-
-  test("an overshooting choice that may be interrupted again and again is undecided, not proved", () => {
-    expect(run(springy, onStage("dot"))).toMatchObject({
-      ok: false,
-      proved: false,
-      unknown: 1,
-    });
-    const outcome = undecided(springy, onStage("dot"));
-    expect(outcome.reason).toMatchObject({
-      limit: "overlap",
-      obligation: "onStage(dot)",
-      causes: [{ layer: "dot", property: "offset", param: "side" }],
-    });
-    expect(outcome.reason.replayed).toBeGreaterThan(0);
-    expect(outcome.message).toStartWith("onStage(dot): ");
-    expect(outcome.message).toContain("past 2 overlapping transitions");
-    expect(outcome.message).toEndWith("loosest: dot.offset driven by side");
-  });
-
-  test("one undecided obligation leaves its check unknown, a later failure still fails", () => {
-    for (const holds of [
-      and(onStage("dot"), onStage("pin")),
-      and(onStage("pin"), onStage("dot")),
-    ])
-      expect(run(springy, holds).outcomes[0]!.status).toBe("unknown");
-    const found = failure(springy, and(onStage("dot"), apart("dot", "pin")));
-    expect(
-      at(springy, found.counterexample.trace).holds(found.check.holds),
-    ).toBe(false);
-  });
-
-  test("summarize lets only warnings through and counts each status", () => {
-    const checks = [
-      check("pinned", onStage("pin")),
-      check("dot", onStage("dot"), { severity: "warning" }),
-      check("apart", apart("dot", "pin"), { severity: "warning" }),
-    ];
-    expect(summarize(prove(springy, checks).outcomes)).toEqual({
-      ok: true,
-      proved: false,
-      pass: 1,
-      fail: 1,
-      unknown: 1,
-    });
-    expect(
-      prove(springy, [...checks, check("strict", onStage("dot"))]),
-    ).toMatchObject({
-      ok: false,
-      proved: false,
-      unknown: 2,
-    });
-  });
-});
-
-describe("reasons", () => {
-  test("a stop names the layer and the range still being split", () => {
-    const slider = scene({ size: [400, 200] }, (s) => {
-      const progress = s.range("progress", { min: 0, max: 1 });
-      s.rect("card", {
-        size: [40, 40],
-        offset: keyframes(progress, [0, [100, 50]], [1, [300, 150]]),
-      });
-      s.rect("wall", { size: [40, 40], offset: [250, 60] });
-    });
-    passes(slider, apart("card", "wall"));
-    let polls = 0;
-    expect(
-      undecided(slider, apart("card", "wall"), () => polls++ >= 1),
-    ).toMatchObject({
-      message:
-        "apart(card, wall): 1 region undecided when stopped after 1 region; loosest: card.offset driven by progress",
-      reason: {
-        limit: "stopped",
-        obligation: "apart(card, wall)",
-        regions: 1,
-        undecided: 1,
-        causes: [{ layer: "card", property: "offset", param: "progress" }],
-      },
-    });
-  });
-
-  test("a bound that stays tight at the finest split is unknown at the resolution limit", () => {
-    const dial = scene({ size: [400, 200] }, (s) => {
-      const level = s.range("level", { min: 0, max: 1 });
-      s.rect("knob", {
-        size: [10, 10],
-        scale: keyframes(level, [0, [0, 1]], [1, [1, 1]]),
-      });
-    });
-    const x = prop("knob", "scale.x");
-    expect(
-      undecided(dial, x.mul(x).ge(x.mul(2).sub(1), 0)).reason,
-    ).toMatchObject({
-      limit: "resolution",
-      causes: [{ layer: "knob", property: "scale", param: "level" }],
-    });
-  });
-
-  test("a product of two ranges runs out of regions and names both", () => {
-    const bell = scene({ size: [400, 200] }, (s) => {
-      const zoom = s.range("zoom", { min: 0, max: 1 });
-      const grow = s.range("grow", { min: 0, max: 1 });
-      s.group(
-        "bell",
-        { scale: keyframes(zoom, [0, [0, 0]], [1, [1, 1]]) },
-        (g) => {
-          g.rect("badge", {
-            size: [10, 10],
-            scale: keyframes(grow, [0, [0, 0]], [1, [1, 1]]),
-          });
-        },
-      );
-      return { zoom, grow };
-    });
-    const { zoom, grow } = bell.refs;
-    const found = undecided(
-      bell,
-      scaleX("bell/badge").ge(clock(zoom).mul(clock(grow)), 0),
-    );
-    expect(found.reason).toMatchObject({ limit: "regions", regions: 20000 });
-    expect(found.reason.causes).toEqual(
-      expect.arrayContaining([
-        {
-          kind: "property",
-          layer: "bell/badge",
-          property: "scale",
-          param: "grow",
-        },
-        { kind: "property", layer: "bell", property: "scale", param: "zoom" },
-      ]),
-    );
-  });
 });
 
 describe("dependencies", () => {
@@ -837,10 +678,8 @@ describe("reports", () => {
     expect(report.outcomes[0]!.check).toBe(warn);
     expect(summarize(report.outcomes)).toEqual({
       ok: true,
-      proved: false,
       pass: 1,
       fail: 1,
-      unknown: 0,
     });
     expect(prove(target, [warn, check("strict", apart("a", "b"))]).ok).toBe(
       false,
@@ -938,32 +777,6 @@ describe("performance", () => {
       expect(outcome.check.source?.file).toEndWith("test/prove.test.ts");
       expect(outcome.check.source?.line).toBeGreaterThan(0);
     }
-  });
-
-  test("a check stopped at any point of its proof is unknown, never proved", () => {
-    const target = crossing(200);
-    let polls = 0;
-    const holds = check("apart", apart("a", "b"));
-    expect(
-      prove(target, [holds], { stop: () => (polls++, false) }).proved,
-    ).toBe(true);
-    const total = polls;
-    for (let limit = 0; limit < total; limit++) {
-      polls = 0;
-      expect(
-        prove(target, [holds], { stop: () => polls++ >= limit }).outcomes[0],
-      ).toMatchObject({ status: "unknown", reason: { limit: "stopped" } });
-    }
-  });
-
-  test("a stopped check is unknown instead of running on", () => {
-    const report = prove(big, bigChecks, { stop: () => true });
-    expect(report).toMatchObject({ ok: false, proved: false, pass: 0 });
-    for (const outcome of report.outcomes)
-      expect(outcome).toMatchObject({
-        status: "unknown",
-        reason: { limit: "stopped", regions: 0 },
-      });
   });
 });
 

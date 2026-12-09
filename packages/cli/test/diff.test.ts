@@ -99,30 +99,6 @@ const passOutcome = (
   status: "pass",
 });
 
-const unknownOutcome = (
-  label: string,
-  message: string,
-  severity: "error" | "warning" = "error",
-): Outcome => ({
-  label,
-  kind: "apart",
-  severity,
-  layers: ["a", "b"],
-  check: dummyCheck(label, severity),
-  status: "unknown",
-  message,
-  reason: {
-    limit: "overlap",
-    obligation: "apart(a, b)",
-    regions: 16,
-    undecided: 4,
-    replayed: 32,
-    causes: [
-      { kind: "property", layer: "a", property: "offset", param: "upload" },
-    ],
-  },
-});
-
 const stubSceneSource = `import { scene } from "motionir"; export const s = scene({ size: [100, 100], duration: 1 }, () => {});`;
 
 const makeFakeLayer = (config: {
@@ -317,7 +293,6 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       during: [{ from: 0.8, to: 1.2 }],
       precision: 0.001,
     }),
-    passOutcome("spring settles cleanly"),
     failOutcome("counterexample shifts", {
       trace: { time: 0.5, params: {}, events: [] },
       during: [{ from: 0.4, to: 0.6 }],
@@ -338,10 +313,6 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       precision: 0.001,
     }),
     passOutcome("old bug fixed"),
-    unknownOutcome(
-      "spring settles cleanly",
-      "8 regions undecided past 2 overlapping transitions",
-    ),
     failOutcome("counterexample shifts", {
       trace: { time: 0.9, params: {}, events: [] },
       during: [{ from: 0.8, to: 1.1 }],
@@ -388,8 +359,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       const error = yield* Effect.flip(run(["diff", "main", "HEAD", "--json"]));
       expect(error).toMatchObject({
         _tag: "ChecksFailed",
-        failed: 2,
-        unknown: 1,
+        failed: 1,
       });
 
       const report = yield* printed(DiffOutput);
@@ -400,12 +370,11 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         files: 1,
         newlyFailing: 1,
         newlyPassing: 1,
-        newlyUnknown: 1,
         added: 1,
         removed: 1,
         changedCounterexample: 1,
         unchanged: 1,
-        newErrorFailures: 2,
+        newErrorFailures: 1,
         errors: 0,
       });
 
@@ -426,13 +395,10 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         change: "newlyPassing",
         summary: "old bug fixed: now passes (was failing)",
       });
-      expect(byLabel["spring settles cleanly"]).toMatchObject({
-        change: "newlyUnknown",
-      });
       expect(byLabel["counterexample shifts"]).toMatchObject({
         change: "changedCounterexample",
-        headIndex: 4,
-        frameCommand: "motionir frame examples/toasts.ts --check 4",
+        headIndex: 3,
+        frameCommand: "motionir frame examples/toasts.ts --check 3",
       });
       expect(byLabel["stays green"]).toMatchObject({ change: "unchanged" });
       expect(byLabel["brand new check"]).toMatchObject({
@@ -456,7 +422,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
 
       const md = formatDiffMarkdown(report);
       expect(md).toStartWith("<!-- motionir-diff -->");
-      expect(md).toContain("**2 new error-severity failures**");
+      expect(md).toContain("**1 new error-severity failure**");
       expect(md).toContain(
         "Inspect: `motionir frame examples/toasts.ts --check 1`",
       );
@@ -468,7 +434,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       const error = yield* Effect.flip(
         run(["diff", "main", "HEAD", "--markdown"]),
       );
-      expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 2 });
+      expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 1 });
       const output = String((yield* TestConsole.logLines)[0]);
       expect(output).toStartWith("<!-- motionir-diff -->");
       expect(output).toContain(
@@ -548,32 +514,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
     }).pipe(Effect.provide(layer), Effect.runPromise);
   });
 
-  test("treats pass -> unknown and removed failing error checks as regressions, but not warnings or removed passing checks", () => {
-    const passToUnknown = makeFakeLayer({
-      refs: ["main", "HEAD"],
-      changed: ["examples/toasts.ts"],
-      files: {
-        main: { "examples/toasts.ts": stubSceneSource },
-        HEAD: { "examples/toasts.ts": stubSceneSource },
-      },
-      revisions: {
-        "/base/examples/toasts.ts": {
-          scene: baseScene,
-          outcomes: [
-            passOutcome("must stay proved"),
-            passOutcome("warn only", "warning"),
-          ],
-        },
-        "/head/examples/toasts.ts": {
-          scene: headScene,
-          outcomes: [
-            unknownOutcome("must stay proved", "budget exceeded"),
-            unknownOutcome("warn only", "budget exceeded", "warning"),
-          ],
-        },
-      },
-    });
-
+  test("treats removed failing error checks as regressions, but not warnings or removed passing checks", () => {
     const removedFailing = makeFakeLayer({
       refs: ["main", "HEAD"],
       changed: ["examples/toasts.ts"],
@@ -611,7 +552,6 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         "/base/examples/toasts.ts": {
           scene: baseScene,
           outcomes: [
-            passOutcome("soft unknown", "warning"),
             failOutcome(
               "soft removed",
               {
@@ -626,24 +566,12 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         },
         "/head/examples/toasts.ts": {
           scene: headScene,
-          outcomes: [unknownOutcome("soft unknown", "budget", "warning")],
+          outcomes: [],
         },
       },
     });
 
     return Effect.gen(function* () {
-      const unk = yield* Effect.gen(function* () {
-        const error = yield* Effect.flip(
-          run(["diff", "main", "HEAD", "--json"]),
-        );
-        const report = yield* printed(DiffOutput);
-        return { error, report };
-      }).pipe(Effect.provide(passToUnknown));
-      expect(unk.error).toMatchObject({ _tag: "ChecksFailed", failed: 1 });
-      expect(unk.report.ok).toBe(false);
-      expect(unk.report.summary.newlyUnknown).toBe(2);
-      expect(unk.report.summary.newErrorFailures).toBe(1);
-
       const rem = yield* Effect.gen(function* () {
         const error = yield* Effect.flip(
           run(["diff", "main", "HEAD", "--json"]),
@@ -770,7 +698,6 @@ export const checks = [
           files: 1,
           newlyFailing: 1,
           newlyPassing: 0,
-          newlyUnknown: 0,
           added: 1,
           removed: 0,
           changedCounterexample: 0,
@@ -809,7 +736,7 @@ export const checks = [
       }),
     ).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
 
-  test("handles renames, removed failing checks, pass->unknown regressions, relative imports, non-scene files, broken scenes, and --working-tree", () =>
+  test("handles renames, removed failing checks, relative imports, non-scene files, broken scenes, and --working-tree", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

@@ -7,8 +7,10 @@ import type {
 } from "../../packages/motionir/src/ir.ts";
 import { motionOf } from "../../packages/motionir/src/motion.ts";
 import { lower } from "../../packages/motionir/src/rules.ts";
-import { holdsAt, solve } from "../../packages/motionir/src/solve.ts";
-import { traceView } from "../../packages/motionir/src/view.ts";
+import {
+  failingIntervals,
+  holdsAt,
+} from "../../packages/motionir/src/solve.ts";
 
 export type Scenario = Base;
 
@@ -115,16 +117,14 @@ export function scenarios(
 
 export type Enumerated =
   | { readonly status: "pass" }
-  | { readonly status: "fail"; readonly trace: Trace }
-  | { readonly status: "unknown" };
+  | { readonly status: "fail"; readonly trace: Trace };
 
 export function enumerate(ir: SceneIR, pred: Predicate): Enumerated {
-  let unknown = false;
   for (const obligation of lower(ir, pred)) {
     const { holds } = obligation;
     for (const scenario of scenarios(ir, new Set(reads(ir, holds).params))) {
       const timeline = motionOf(ir).timeline(scenario);
-      const solved = solve(traceView(timeline), holds, 0, timeline.until);
+      const solved = failingIntervals(timeline, holds, 0, timeline.until);
       for (const span of solved.fails) {
         const time = (span.from + span.to) / 2;
         if (!holdsAt(timeline.frame(time), holds))
@@ -133,8 +133,7 @@ export function enumerate(ir: SceneIR, pred: Predicate): Enumerated {
             trace: { time, params: scenario.params, events: scenario.events },
           };
       }
-      if (!solved.complete) unknown = true;
     }
   }
-  return unknown ? { status: "unknown" } : { status: "pass" };
+  return { status: "pass" };
 }

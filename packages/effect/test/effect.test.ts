@@ -27,23 +27,15 @@ const effect = <A, E>(
 
 describe("Prover", () => {
   effect(
-    "times each check and stops it at its deadline, both on the Clock",
+    "times each check",
     Effect.gen(function* () {
       const prover = yield* Prover;
       const proved = yield* Stream.runCollect(
-        prover.outcomes(launch, launchChecks, "1 second"),
+        prover.outcomes(launch, launchChecks),
       );
       expect(proved.map(({ outcome, ms }) => [outcome.status, ms])).toEqual(
         launchChecks.map(() => ["pass", 0]),
       );
-      const stopped = yield* Stream.runCollect(
-        prover.outcomes(launch, launchChecks, 0),
-      );
-      for (const { outcome } of stopped)
-        expect(outcome).toMatchObject({
-          status: "unknown",
-          reason: { limit: "stopped", regions: 0 },
-        });
     }),
   );
 });

@@ -26,7 +26,7 @@ const example = Effect.fn("example")(function* (name: string) {
     Option.none(),
   );
   const timed = yield* Stream.runCollect(
-    (yield* Prover).outcomes(loaded.scene, loaded.checks, "10 seconds"),
+    (yield* Prover).outcomes(loaded.scene, loaded.checks),
   );
   return Schema.encodeSync(Loaded)(
     loadedOf(

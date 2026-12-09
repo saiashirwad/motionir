@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
-import type { Property, PropertyMap } from "motionir";
+import type { Property } from "motionir";
 import { at } from "motionir/query";
 import { PaintSchema } from "@motionir/effect/schema";
 import { arbitrary, random } from "./support/arbitrary.ts";
-import { lin, motionOf } from "./support/internal.ts";
+import { motionOf } from "./support/internal.ts";
 import {
   clockTime,
   horizon,
@@ -325,128 +325,5 @@ describe("tracks reproduce the reference evaluator", () => {
     expect(fired.track("a", "opacity").at(1.25)).toBeCloseTo(0.5, 9);
     expect(refired.track("a", "opacity").at(0.65)).toBeCloseTo(0.7, 9);
     expect(refired.track("a", "opacity").at(0.85)).toBeCloseTo(0.9, 9);
-  });
-});
-
-describe("track enclosures", () => {
-  test("over(cell) encloses dense samples of the track", () => {
-    const misses: string[] = [];
-    for (const seed of seeds.slice(0, 80)) {
-      const { ir, bases } = arbitrary(seed);
-      const r = random(seed * 31337);
-      for (const base of bases.slice(0, 2)) {
-        const timeline = motionOf(ir).timeline(base);
-        const until = Math.max(timeline.until, 0.5);
-        for (const id of Object.keys(ir.layers)) {
-          for (const property of properties) {
-            if (property === "visible" || property === "content") continue;
-            const track = timeline.track(id, property);
-            for (let n = 0; n < 3; n++) {
-              const from = r.between(0, until);
-              const to = r.chance(0.5)
-                ? Math.min(until, from + r.between(0, 0.05))
-                : r.between(from, until);
-              if (!(to > from)) continue;
-              const cell = lin.cell(from, to);
-              const enclosure = track.over(cell) as
-                | lin.Lin
-                | ReadonlyArray<lin.Lin>;
-              const forms = Array.isArray(enclosure)
-                ? enclosure
-                : [enclosure as lin.Lin];
-              const ranges = forms.map((form) => lin.range(cell, form));
-              for (let s = 1; s < 200; s++) {
-                const t = from + ((to - from) * s) / 200;
-                const sample = track.at(t) as PropertyMap[typeof property];
-                const vectors = isPaint(sample)
-                  ? sample.kind === "solid"
-                    ? [sample.color]
-                    : sample.stops.map(([, c]) => c)
-                  : [parts(sample)];
-                for (const v of vectors) {
-                  v.forEach((x, i) => {
-                    const [lo, hi] = ranges[i]!;
-                    const slack = 1e-9 * Math.max(1, Math.abs(x));
-                    if (!(x >= lo - slack && x <= hi + slack))
-                      misses.push(
-                        `seed ${seed} ${id}.${property}[${i}] t=${t} value ${x} outside [${lo}, ${hi}]`,
-                      );
-                  });
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    expect(misses.slice(0, 10)).toEqual([]);
-  });
-
-  test("eased siblings share symbols, so their difference is tight", () => {
-    const ir = {
-      size: [100, 100] as const,
-      duration: 2,
-      root: "root",
-      layers: {
-        root: { kind: "group", children: ["a", "b"] } as const,
-        a: { kind: "rect" } as const,
-        b: { kind: "rect" } as const,
-      },
-      bindings: {
-        root: {
-          offset: {
-            kind: "keyframes",
-            clock: "time",
-            keyframes: [
-              {
-                at: 0,
-                value: [0, 0],
-                ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
-              },
-              { at: 2, value: [200, 50], ease: { kind: "linear" } },
-            ],
-          },
-        },
-        a: {
-          offset: {
-            kind: "keyframes",
-            clock: "time",
-            keyframes: [
-              {
-                at: 0,
-                value: [0, 0],
-                ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
-              },
-              { at: 2, value: [200, 50], ease: { kind: "linear" } },
-            ],
-          },
-        },
-        b: {
-          offset: {
-            kind: "keyframes",
-            clock: "time",
-            keyframes: [
-              {
-                at: 0,
-                value: [10, 0],
-                ease: { kind: "cubic", x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 },
-              },
-              { at: 2, value: [210, 50], ease: { kind: "linear" } },
-            ],
-          },
-        },
-      },
-      clocks: {},
-      params: {},
-    } as const;
-    const timeline = motionOf(ir as never).timeline({ params: {}, events: [] });
-    const cell = lin.cell(0.2, 1.4);
-    const [ax] = timeline.track("a", "offset").over(cell);
-    const [bx] = timeline.track("b", "offset").over(cell);
-    const [lo, hi] = lin.range(cell, lin.sub(bx, ax));
-    expect(lo).toBeCloseTo(10, 9);
-    expect(hi).toBeCloseTo(10, 9);
-    const [alone] = lin.range(cell, ax);
-    expect(lin.range(cell, ax)[1] - alone).toBeGreaterThan(50);
   });
 });

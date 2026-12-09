@@ -1,26 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import {
-  easing,
-  keyframes,
-  scene,
-  time,
-  type Scene,
-  type Trace,
-} from "motionir";
+import { keyframes, scene, time, type Scene, type Trace } from "motionir";
 import type { Check } from "motionir/prove";
 import { checkout, checkoutChecks } from "./fixtures/checkout.ts";
 import { deploy, deployChecks } from "./fixtures/deploy.ts";
 import { launch, launchChecks } from "./fixtures/launch.ts";
-import { arbitrary, nodeExpr, random } from "./support/arbitrary.ts";
 import {
   expr as E,
+  failingIntervals,
   holdsAt,
   legibleAt,
   motionOf,
+  numAt,
   scenarios,
-  solve,
-  traceView,
-  verdictAt,
   type Timeline,
 } from "./support/internal.ts";
 
@@ -49,7 +40,7 @@ const timelineOf = (
   base: Omit<Trace, "time"> = still,
 ): Timeline => motionOf(target.ir).timeline(base);
 
-describe("interval solver", () => {
+describe("failingIntervals", () => {
   test("finds a 1 ms overlap between two fast rects and its witness replays", () => {
     const fast = scene({ size: [400, 200], duration: 1 }, (s) => {
       s.rect("a", { size: [10, 10], offset: [0, 0] });
@@ -60,8 +51,7 @@ describe("interval solver", () => {
     });
     const timeline = timelineOf(fast);
     const holds = apart("a", "b");
-    const solved = solve(traceView(timeline), holds, 0, 1);
-    expect(solved.complete).toBe(true);
+    const solved = failingIntervals(timeline, holds, 0, 1);
     expect(solved.fails.length).toBe(1);
     const [found] = solved.fails;
     expect(Math.abs(found!.from - 0.4995)).toBeLessThan(1e-6);
@@ -83,141 +73,39 @@ describe("interval solver", () => {
     });
     const timeline = timelineOf(blink);
     const holds = apart("a", "b");
-    const solved = solve(traceView(timeline), holds, 0.5, 1.5);
-    expect(solved.complete).toBe(true);
+    const solved = failingIntervals(timeline, holds, 0.5, 1.5);
     expect(solved.fails).toEqual([{ from: 1, to: 1 }]);
     expect(holdsAt(timeline.frame(1), holds)).toBe(false);
     expect(holdsAt(timeline.frame(1 - 1e-9), holds)).toBe(true);
     expect(holdsAt(timeline.frame(1 + 1e-9), holds)).toBe(true);
   });
 
-  test("siblings touching inside an eased, scaling group pass within a small budget", () => {
-    const touching = scene({ size: [400, 400], duration: 2 }, (s) => {
-      s.group(
-        "g",
-        {
-          offset: keyframes(
-            time,
-            [0, [100, 100], easing.inOut],
-            [2, [300, 250]],
-          ),
-          scale: keyframes(time, [0, [0.5, 0.5], easing.out], [2, [2.5, 1.5]]),
-        },
-        (g) => {
-          g.rect("a", { size: [20, 10], offset: [-10, 0] });
-          g.rect("b", { size: [20, 10], offset: [10, 0] });
-        },
-      );
+  test("NaN comparisons are false at a point and fail under any negation", () => {
+    const empty = scene({ size: [100, 100], duration: 1 }, (s) => {
+      s.group("g", (g) => {
+        g.rect("r", { size: [10, 10], visible: false });
+      });
+      s.rect("x", {
+        size: [10, 10],
+        offset: keyframes(time, [0, [0, 0]], [1, [50, 0]]),
+      });
     });
-    const solved = solve(
-      traceView(timelineOf(touching)),
-      apart("g/a", "g/b"),
-      0,
-      2,
-      { budget: 200 },
-    );
-    expect(solved.fails).toEqual([]);
-    expect(solved.complete).toBe(true);
-  });
-
-  test("a frame and its contents touching inside a rotating, eased group pass within a small budget", () => {
-    const turning = scene({ size: [400, 400], duration: 2 }, (s) => {
-      s.group(
-        "g",
-        {
-          offset: keyframes(
-            time,
-            [0, [100, 100], easing.inOut],
-            [2, [300, 250]],
-          ),
-          rotate: keyframes(time, [0, 0, easing.inOut], [2, 90]),
-        },
-        (g) => {
-          g.rect("frame", { size: [40, 20] });
-          g.rect("inner", { size: [40, 20] });
-        },
-      );
-    });
-    const [inner, frame] = ["g/inner", "g/frame"];
-    const inside = E.and(
-      E.ge(E.left(inner), E.left(frame)),
-      E.le(E.right(inner), E.right(frame)),
-      E.ge(E.top(inner), E.top(frame)),
-      E.le(E.bottom(inner), E.bottom(frame)),
-    );
-    const solved = solve(traceView(timelineOf(turning)), inside, 0, 2, {
-      budget: 200,
-    });
-    expect(solved.fails).toEqual([]);
-    expect(solved.complete).toBe(true);
-  });
-});
-
-describe("solver soundness on random scenes", () => {
-  test("every failing interval replays and nothing outside it fails by more than slack", () => {
-    const problems: string[] = [];
-    let failing = 0;
-    let incomplete = 0;
-    let unknown = 0;
-    let runs = 0;
-    for (let seed = 1; seed <= 100; seed++) {
-      const { ir, bases } = arbitrary(seed);
-      for (const [b, base] of bases.slice(0, 2).entries()) {
-        const timeline = motionOf(ir).timeline(base);
-        const until = Math.min(timeline.until, 3);
-        for (let n = 0; n < 2; n++) {
-          const stream = seed * 1009 + b * 31 + n;
-          const holds = nodeExpr(random(stream), ir, 1e-6);
-          const loose = nodeExpr(random(stream), ir, 2e-6);
-          const solved = solve(traceView(timeline), holds, 0, until, {
-            budget: 4000,
-          });
-          runs++;
-          if (!solved.complete) incomplete++;
-          if (solved.cells < 4000 && solved.unknown.length > 0) unknown++;
-          if (solved.fails.length > 0) failing++;
-          const r = random(stream * 7);
-          for (const span of solved.fails) {
-            const times =
-              span.from === span.to
-                ? [span.from]
-                : Array.from(
-                    { length: 6 },
-                    () =>
-                      span.from +
-                      (span.to - span.from) * r.between(0.001, 0.999),
-                  );
-            for (const t of times)
-              if (holdsAt(timeline.frame(t), holds))
-                problems.push(
-                  `seed ${seed}/${b}/${n}: fail interval ${JSON.stringify(span)} holds at ${t}`,
-                );
-          }
-          const excluded = [
-            ...solved.fails.map((span) => ({
-              from: span.from - solved.precision,
-              to: span.to + solved.precision,
-            })),
-            ...solved.unknown,
-          ];
-          const count = Math.ceil(until * 4000);
-          for (let i = 0; i <= count; i++) {
-            const t = Math.min(until, (until * i) / count);
-            if (excluded.some((span) => t >= span.from && t <= span.to))
-              continue;
-            if (!verdictAt(timeline.frame(t), loose).wt)
-              problems.push(
-                `seed ${seed}/${b}/${n}: violated at ${t} outside ${JSON.stringify(solved.fails)}`,
-              );
-          }
-        }
-      }
+    const timeline = timelineOf(empty);
+    const nan = E.sub(E.left("g"), E.left("g"));
+    expect(Number.isNaN(numAt(timeline.frame(0.5), nan))).toBe(true);
+    for (const holds of [
+      E.ge(nan, 0),
+      E.lt(nan, 0),
+      E.gt(nan, 0),
+      E.not(E.ge(nan, 0)),
+      E.not(E.lt(nan, 0)),
+    ]) {
+      expect(holdsAt(timeline.frame(0.5), holds)).toBe(false);
+      expect(
+        failingIntervals(timeline, holds, 0, 1).fails.length,
+      ).toBeGreaterThan(0);
     }
-    expect(problems.slice(0, 8)).toEqual([]);
-    expect(failing).toBeGreaterThan(runs / 10);
-    expect(incomplete).toBeLessThan(runs / 25);
-    expect(unknown).toBeLessThan(runs / 25);
-  }, 120000);
+  });
 });
 
 const legibleTargets = (checks: ReadonlyArray<Check>) =>
@@ -317,10 +205,10 @@ describe("speed", () => {
     const timeline = timelineOf(checkout);
     const holds = apart("phone/pay/spinner", "phone/pay/label");
     const until = timeline.until;
-    solve(traceView(timeline), holds, 0, until);
+    failingIntervals(timeline, holds, 0, until);
     const runs = 50;
     const start = performance.now();
-    for (let i = 0; i < runs; i++) solve(traceView(timeline), holds, 0, until);
+    for (let i = 0; i < runs; i++) failingIntervals(timeline, holds, 0, until);
     const each = (performance.now() - start) / runs;
     console.log(`apart(spinner, label) on checkout: ${each.toFixed(3)} ms`);
     expect(each).toBeLessThan(1);

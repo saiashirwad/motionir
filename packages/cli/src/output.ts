@@ -1,6 +1,5 @@
 import { Console, Effect, FileSystem, Path, Schema } from "effect";
 import type { Trace } from "motionir";
-import { showCause } from "motionir/prove";
 import {
   EmitReportSchema,
   LocationSchema,
@@ -22,7 +21,6 @@ const subject = { file: Schema.String, scene: Schema.String };
 export const ProveOutput = Schema.Struct({
   ok: Schema.Boolean,
   ...subject,
-  proved: Schema.Boolean,
   ms: Schema.Finite,
   outcomes: Schema.Array(Proved),
 });
@@ -47,7 +45,6 @@ export const EmitOutput = Schema.Struct({
 export const DiffChange = Schema.Literals([
   "newlyFailing",
   "newlyPassing",
-  "newlyUnknown",
   "added",
   "removed",
   "changedCounterexample",
@@ -81,7 +78,6 @@ export const DiffSummary = Schema.Struct({
   files: Schema.Int,
   newlyFailing: Schema.Int,
   newlyPassing: Schema.Int,
-  newlyUnknown: Schema.Int,
   added: Schema.Int,
   removed: Schema.Int,
   changedCounterexample: Schema.Int,
@@ -160,7 +156,7 @@ export const describe = (
   { index, outcome, ms, sources }: Proved,
 ) =>
   [
-    `${{ pass: "✓", fail: "✗", unknown: "?" }[outcome.status]} ${index} ${outcome.label}  (${[
+    `${outcome.status === "pass" ? "✓" : "✗"} ${index} ${outcome.label}  (${[
       outcome.kind,
       ...(outcome.severity === "warning" ? ["warning"] : []),
       `${short(ms)} ms`,
@@ -172,20 +168,13 @@ export const describe = (
             ? [`at     ${at(outcome.check.source)}`]
             : []),
           `why    ${outcome.message}`,
-          ...(outcome.status === "unknown"
-            ? outcome.reason.causes.map((cause) => `cause  ${showCause(cause)}`)
-            : []),
           ...Object.entries(sources).map(
             ([id, source]) => `layer  ${id} at ${at(source)}`,
           ),
-          ...(outcome.status === "fail"
-            ? [
-                `when   ${flagsOf(outcome.counterexample.trace)}`,
-                `fails  ${outcome.counterexample.during
-                  .map(({ from, to }) => `${short(from)}s to ${short(to)}s`)
-                  .join(", ")}`,
-                `see    motionir frame ${file} --check ${index}`,
-              ]
-            : []),
+          `when   ${flagsOf(outcome.counterexample.trace)}`,
+          `fails  ${outcome.counterexample.during
+            .map(({ from, to }) => `${short(from)}s to ${short(to)}s`)
+            .join(", ")}`,
+          `see    motionir frame ${file} --check ${index}`,
         ].map((line) => `    ${line}`)),
   ].join("\n");

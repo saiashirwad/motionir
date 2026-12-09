@@ -7,7 +7,6 @@ import {
 import {
   Clock,
   Console,
-  Duration,
   Effect,
   FileSystem,
   Option,
@@ -20,7 +19,7 @@ import type { SceneIR } from "motionir";
 import type { Counterexample, Outcome } from "motionir/prove";
 import { ChecksFailed, FileError, GitError, InputError } from "./errors.ts";
 import { Git, type ChangedFile } from "./Git.ts";
-import { budget, json, scene } from "./input.ts";
+import { json, scene } from "./input.ts";
 import {
   DiffOutput,
   print,
@@ -147,7 +146,7 @@ const sameCounterexample = (a: Counterexample, b: Counterexample): boolean => {
 };
 
 const statusWord = (status: Outcome["status"]): string =>
-  status === "pass" ? "passing" : status === "fail" ? "failing" : "unknown";
+  status === "pass" ? "passing" : "failing";
 
 const frameCommandOf = (
   file: string,
@@ -191,9 +190,7 @@ export function diffOutcomes(input: {
       const summary =
         after.status === "fail"
           ? describeFailure(after, { verb: "fails", ir: input.headIr })
-          : after.status === "pass"
-            ? `${after.label}: added (passing)`
-            : `${after.label}: added (unknown): ${after.message}`;
+          : `${after.label}: added (passing)`;
       checks.push({
         label: after.label,
         change: "added",
@@ -218,9 +215,6 @@ export function diffOutcomes(input: {
     } else if (before.status !== "pass" && after.status === "pass") {
       change = "newlyPassing";
       summary = `${after.label}: now passes (was ${statusWord(before.status)})`;
-    } else if (before.status !== "unknown" && after.status === "unknown") {
-      change = "newlyUnknown";
-      summary = `${after.label}: now unknown (was ${statusWord(before.status)}): ${after.message}`;
     } else if (before.status === "fail" && after.status === "fail") {
       if (
         before.message !== after.message ||
@@ -280,13 +274,6 @@ export const isNewErrorFailure = (check: CheckDiff): boolean => {
   ) {
     return true;
   }
-  if (
-    check.after?.status === "unknown" &&
-    ((check.change === "newlyUnknown" && check.before?.status === "pass") ||
-      check.change === "added")
-  ) {
-    return true;
-  }
   if (check.change === "removed" && check.before?.status === "fail") {
     return true;
   }
@@ -301,7 +288,6 @@ export function summarizeDiff(files: ReadonlyArray<FileDiff>): DiffSummary {
     files: files.length,
     newlyFailing: count("newlyFailing"),
     newlyPassing: count("newlyPassing"),
-    newlyUnknown: count("newlyUnknown"),
     added: count("added"),
     removed: count("removed"),
     changedCounterexample: count("changedCounterexample"),
@@ -315,13 +301,11 @@ const displayOrder = (check: CheckDiff): number => {
   if (check.change === "newlyFailing") return 0;
   if (check.change === "added" && check.after?.status === "fail") return 1;
   if (check.change === "removed" && check.before?.status === "fail") return 2;
-  if (check.change === "newlyUnknown") return 3;
-  if (check.change === "added" && check.after?.status === "unknown") return 4;
-  if (check.change === "changedCounterexample") return 5;
-  if (check.change === "newlyPassing") return 6;
-  if (check.change === "added") return 7;
-  if (check.change === "removed") return 8;
-  return 9;
+  if (check.change === "changedCounterexample") return 3;
+  if (check.change === "newlyPassing") return 4;
+  if (check.change === "added") return 5;
+  if (check.change === "removed") return 6;
+  return 7;
 };
 
 const glyphOf = (check: CheckDiff): string => {
@@ -330,18 +314,12 @@ const glyphOf = (check: CheckDiff): string => {
       return "✗";
     case "newlyPassing":
       return "✓";
-    case "newlyUnknown":
-      return "?";
     case "changedCounterexample":
       return "~";
     case "removed":
       return "-";
     case "added":
-      return check.after?.status === "fail"
-        ? "✗"
-        : check.after?.status === "unknown"
-          ? "?"
-          : "+";
+      return check.after?.status === "fail" ? "✗" : "+";
     case "unchanged":
       return "·";
   }
@@ -402,7 +380,7 @@ export function formatDiffHuman(report: DiffOutput): string {
   const errPart =
     s.errors > 0 ? `, ${s.errors} load error${s.errors === 1 ? "" : "s"}` : "";
   blocks.push(
-    `diff ${report.base}..${report.head}: ${s.files} file${s.files === 1 ? "" : "s"}, ${s.newlyFailing} newly failing, ${s.newlyPassing} newly passing, ${s.newlyUnknown} newly unknown, ${s.added} added, ${s.removed} removed, ${s.changedCounterexample} changed, ${s.unchanged} unchanged${errPart} in ${report.ms} ms`,
+    `diff ${report.base}..${report.head}: ${s.files} file${s.files === 1 ? "" : "s"}, ${s.newlyFailing} newly failing, ${s.newlyPassing} newly passing, ${s.added} added, ${s.removed} removed, ${s.changedCounterexample} changed, ${s.unchanged} unchanged${errPart} in ${report.ms} ms`,
   );
   return blocks.join("\n\n");
 }
@@ -413,18 +391,12 @@ const markdownIcon = (check: CheckDiff): string => {
       return "✗";
     case "newlyPassing":
       return "✓";
-    case "newlyUnknown":
-      return "?";
     case "changedCounterexample":
       return "~";
     case "removed":
       return "-";
     case "added":
-      return check.after?.status === "fail"
-        ? "✗"
-        : check.after?.status === "unknown"
-          ? "?"
-          : "+";
+      return check.after?.status === "fail" ? "✗" : "+";
     case "unchanged":
       return "·";
   }
@@ -465,9 +437,9 @@ export function formatDiffMarkdown(report: DiffOutput): string {
   }
   lines.push(
     "",
-    "| Newly failing | Newly passing | Newly unknown | Added | Removed | Changed counterexamples | Unchanged | Load errors |",
-    "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    `| ${s.newlyFailing} | ${s.newlyPassing} | ${s.newlyUnknown} | ${s.added} | ${s.removed} | ${s.changedCounterexample} | ${s.unchanged} | ${s.errors} |`,
+    "| Newly failing | Newly passing | Added | Removed | Changed counterexamples | Unchanged | Load errors |",
+    "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    `| ${s.newlyFailing} | ${s.newlyPassing} | ${s.added} | ${s.removed} | ${s.changedCounterexample} | ${s.unchanged} | ${s.errors} |`,
   );
 
   for (const file of report.files) {
@@ -727,7 +699,6 @@ export const diff = Command.make(
       ),
       Flag.withDefault(false),
     ),
-    budget,
   },
   Effect.fn(
     function* (input) {
@@ -903,7 +874,6 @@ export const diff = Command.make(
           );
 
           const results: FileDiff[] = [];
-          const perCheckBudget = Duration.seconds(input.budget);
 
           for (const entry of candidates) {
             const basePath =
@@ -1043,7 +1013,7 @@ export const diff = Command.make(
               Option.match(loaded, {
                 onNone: () => Effect.succeed<ReadonlyArray<Outcome>>([]),
                 onSome: (each) =>
-                  prover.outcomes(each.scene, each.checks, perCheckBudget).pipe(
+                  prover.outcomes(each.scene, each.checks).pipe(
                     Stream.map(({ outcome }) => outcome),
                     Stream.runCollect,
                   ),
@@ -1109,7 +1079,6 @@ export const diff = Command.make(
       if (!report.ok) {
         return yield* new ChecksFailed({
           failed: summary.newErrorFailures + summary.errors,
-          unknown: summary.newlyUnknown,
         });
       }
     },
@@ -1120,7 +1089,7 @@ export const diff = Command.make(
     "Diff proved behaviour between two git revisions",
   ),
   Command.withDescription(
-    "Prove changed scene files between two git revisions (or a revision and the local working tree) and report newly failing, newly passing, newly unknown, added, removed, renamed, changed counterexamples, and scene load errors. Exits 1 when error-severity regressions or broken scenes appear.",
+    "Prove changed scene files between two git revisions (or a revision and the local working tree) and report newly failing, newly passing, added, removed, renamed, changed counterexamples, and scene load errors. Exits 1 when error-severity regressions or broken scenes appear.",
   ),
   Command.withExamples([
     {

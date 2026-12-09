@@ -1,17 +1,8 @@
 import { Prover, SceneLoader, type LoadedScene } from "@motionir/effect";
-import { Console, Duration, Effect, Option, Path, Stream } from "effect";
+import { Console, Effect, Option, Path, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { InputError } from "./errors.ts";
-import {
-  budget,
-  event,
-  file,
-  json,
-  out,
-  param,
-  scene,
-  stateOf,
-} from "./input.ts";
+import { event, file, json, out, param, scene, stateOf } from "./input.ts";
 import { FrameOutput, print, reporting, save } from "./output.ts";
 import { Renderer } from "./Renderer.ts";
 import {
@@ -93,7 +84,6 @@ export const frame = Command.make(
       Flag.withDescription("Outline this layer's bounds; repeatable"),
       Flag.atLeast(0),
     ),
-    budget,
     out,
     scale: Flag.withDefault(scale, 2),
     columns,
@@ -119,7 +109,6 @@ export const frame = Command.make(
             prover.outcomes(
               loaded.scene,
               loaded.checks.slice(index - 1, index),
-              Duration.seconds(input.budget),
             ),
           );
           const outcome = timed?.outcome;
@@ -175,7 +164,6 @@ export const sheet = Command.make(
       Flag.withDescription("How many moments of the untouched scene to show"),
       Flag.withDefault(4),
     ),
-    budget,
     out,
     scale: Flag.withDefault(scale, 1),
     columns,
@@ -186,11 +174,7 @@ export const sheet = Command.make(
       const prover = yield* Prover;
       const loaded = yield* loader.load(input.file, input.scene);
       const timed = yield* Stream.runCollect(
-        prover.outcomes(
-          loaded.scene,
-          loaded.checks,
-          Duration.seconds(input.budget),
-        ),
+        prover.outcomes(loaded.scene, loaded.checks),
       );
       yield* shoot(
         loaded,

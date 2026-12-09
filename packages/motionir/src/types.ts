@@ -342,24 +342,6 @@ export interface Counterexample {
   readonly precision: number;
 }
 
-export type Cause =
-  | { readonly kind: "param"; readonly param: string }
-  | {
-      readonly kind: "property";
-      readonly layer: string;
-      readonly property: Property;
-      readonly param?: string;
-    };
-
-export interface Reason {
-  readonly limit: "stopped" | "regions" | "cells" | "overlap" | "resolution";
-  readonly obligation: string;
-  readonly regions: number;
-  readonly undecided: number;
-  readonly replayed: number;
-  readonly causes: ReadonlyArray<Cause>;
-}
-
 export interface Head {
   readonly label: string;
   readonly kind: RuleKind | "predicate";
@@ -377,19 +359,12 @@ export type Outcome = Head &
         readonly data?: unknown;
         readonly counterexample: Counterexample;
       }
-    | {
-        readonly status: "unknown";
-        readonly message: string;
-        readonly reason: Reason;
-      }
   );
 
 export interface Summary {
   readonly ok: boolean;
-  readonly proved: boolean;
   readonly pass: number;
   readonly fail: number;
-  readonly unknown: number;
 }
 
 export interface Report extends Summary {

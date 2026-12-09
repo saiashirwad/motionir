@@ -38,14 +38,7 @@ import type {
   Trace,
   Vec,
 } from "motionir";
-import type {
-  Cause,
-  Check,
-  Counterexample,
-  Interval,
-  Outcome,
-  Reason,
-} from "motionir/prove";
+import type { Check, Counterexample, Interval, Outcome } from "motionir/prove";
 import type { EmitReport } from "motionir/target";
 
 const Vec: Schema.Codec<Vec> = Schema.Tuple([Schema.Finite, Schema.Finite]);
@@ -544,31 +537,6 @@ const head = {
   check: CheckSchema,
 };
 
-const Cause: Schema.Codec<Cause> = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("param"), param: Schema.String }),
-  Schema.Struct({
-    kind: Schema.Literal("property"),
-    layer: Schema.String,
-    property: Schema.Literals(properties),
-    param: Schema.optionalKey(Schema.String),
-  }),
-]);
-
-const Reason: Schema.Codec<Reason> = Schema.Struct({
-  limit: Schema.Literals([
-    "stopped",
-    "regions",
-    "cells",
-    "overlap",
-    "resolution",
-  ]),
-  obligation: Schema.String,
-  regions: Schema.Int,
-  undecided: Schema.Int,
-  replayed: Schema.Int,
-  causes: Schema.Array(Cause),
-});
-
 const OutcomeUnion = Schema.Union([
   Schema.Struct({ ...head, status: Schema.Literal("pass") }),
   Schema.Struct({
@@ -577,12 +545,6 @@ const OutcomeUnion = Schema.Union([
     message: Schema.String,
     data: Schema.optionalKey(Schema.Unknown),
     counterexample: CounterexampleSchema,
-  }),
-  Schema.Struct({
-    ...head,
-    status: Schema.Literal("unknown"),
-    message: Schema.String,
-    reason: Reason,
   }),
 ]);
 

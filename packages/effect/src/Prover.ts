@@ -6,30 +6,16 @@ import type { Timed } from "./schema.ts";
 export class Prover extends Context.Service<
   Prover,
   {
-    outcomes(
-      scene: Scene,
-      checks: ReadonlyArray<Check>,
-      budget: Duration.Input,
-    ): Stream.Stream<Timed>;
+    outcomes(scene: Scene, checks: ReadonlyArray<Check>): Stream.Stream<Timed>;
   }
 >()("@motionir/effect/Prover") {
   static readonly layer = Layer.succeed(
     Prover,
     Prover.of({
-      outcomes: (scene, checks, budget) =>
+      outcomes: (scene, checks) =>
         Stream.fromIterable(checks).pipe(
           Stream.mapEffect((check) =>
-            Clock.clockWith((clock) => {
-              const deadline =
-                clock.currentTimeMillisUnsafe() + Duration.toMillis(budget);
-              return Effect.timed(
-                Effect.sync(() =>
-                  proveCheck(scene, check, {
-                    stop: () => clock.currentTimeMillisUnsafe() >= deadline,
-                  }),
-                ),
-              );
-            }),
+            Effect.timed(Effect.sync(() => proveCheck(scene, check))),
           ),
           Stream.map(([elapsed, outcome]) => ({
             outcome,
