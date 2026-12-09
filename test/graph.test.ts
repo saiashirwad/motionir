@@ -108,6 +108,7 @@ const packageSrc = packages.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const coreSrc = core.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const packageTests = packages.flatMap((pkg) => sources(join(pkg.dir, "test")));
 const playerDemo = sources(join(root, "packages", "player", "demo"));
+const bench = sources(join(root, "bench"));
 const examples = sources(join(root, "examples"));
 const scripts = sources(join(root, "scripts"));
 const workbench = sources(join(root, "workbench"));
@@ -318,6 +319,8 @@ test("test support helpers may reach into packages/motionir/src directly", () =>
 test("source files contain no comments", () => {
   const files = [
     ...packageSrc,
+    ...playerDemo,
+    ...bench,
     ...examples,
     ...workbench,
     ...scripts,
@@ -327,7 +330,9 @@ test("source files contain no comments", () => {
     read(path)
       .split("\n")
       .flatMap((line, index) =>
-        /^\s*(\/\/|\/\*)/.test(line) ? [`${rel(path)}:${index + 1}`] : [],
+        /^\s*(\/\/|\/\*)/.test(line)
+          ? [`${rel(path)}:${index + 1}: remove comment (AGENTS.md)`]
+          : [],
       ),
   );
   expect(offenders).toEqual([]);
