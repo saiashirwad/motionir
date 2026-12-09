@@ -196,7 +196,7 @@ export const submitButton = scene({ size: [360, 220], duration: 4 }, (s) => {
                 ...labelStyle,
                 content: action.match({
                   pay: "Pay $48.00",
-                  subscribe: "Subscribe",
+                  subscribe: "Subscribe to annual team plan",
                   send: "Send invite",
                 }),
               });
