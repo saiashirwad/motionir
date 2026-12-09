@@ -135,19 +135,6 @@ export function mixPaint(a: Paint, b: Paint, u: number): Paint {
   return u < 0.5 ? a : b;
 }
 
-export function isPaint(value: unknown): value is Paint {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    "kind" in value &&
-    ((value as Paint).kind === "solid" ||
-      (value as Paint).kind === "linear" ||
-      (value as Paint).kind === "radial" ||
-      (value as Paint).kind === "conic")
-  );
-}
-
 export function paintColors(paint: Paint): ReadonlyArray<Color> {
   return paint.kind === "solid"
     ? [paint.color]

@@ -31,14 +31,17 @@ import {
   type GroupMembers,
   type GroupProps,
   type LayerRef,
+  type PaintInput,
   type PathBuilder,
   type PathInput,
+  type Prop,
   type RangeRef,
   type Scene,
   type SceneOptions,
   type Scope,
   type SpanOptions,
   type StaggerOptions,
+  type StrokeProps,
   type UnwrapValue,
   type Value,
 } from "./types.ts";
@@ -57,8 +60,19 @@ export function cubic(x1: number, y1: number, x2: number, y2: number): Ease {
   return { kind: "cubic", x1, y1, x2, y2 };
 }
 
+const hexPattern =
+  /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
 export function hex(color: string): Color {
-  const digits = color.replace("#", "");
+  if (!hexPattern.test(color)) {
+    throw new SceneError([
+      {
+        path: "color",
+        message: `invalid hex color ${JSON.stringify(color)}; expected #RGB, #RGBA, #RRGGBB or #RRGGBBAA`,
+      },
+    ]);
+  }
+  const digits = color.slice(1);
   const full =
     digits.length <= 4 ? [...digits].map((d) => d + d).join("") : digits;
   const channel = (i: number) =>
@@ -232,30 +246,51 @@ export function keyframes<
   };
 }
 
-const isBinding = (value: unknown): value is Binding<unknown> =>
-  typeof value === "object" &&
-  value !== null &&
-  !Array.isArray(value) &&
-  "kind" in value &&
-  ((value as { readonly kind: unknown }).kind === "const" ||
-    (value as { readonly kind: unknown }).kind === "keyframes" ||
-    (value as { readonly kind: unknown }).kind === "match");
+type BuilderScalar = number | string | boolean | Vec | Color | Paint;
 
-const toBinding = <T>(value: Value<T>): Binding<T> =>
-  isBinding(value)
-    ? (value as Binding<T>)
-    : { kind: "const", value: value as T };
+const isTuple = (
+  value: BuilderScalar | Binding<BuilderScalar>,
+): value is Vec | Color => Array.isArray(value);
 
-function toPaint(value: unknown): unknown {
-  if (typeof value === "string") return { kind: "solid", color: hex(value) };
-  if (Array.isArray(value)) return { kind: "solid", color: value };
-  return value;
-}
+const isBindingValue = <T extends BuilderScalar>(
+  value: Value<T>,
+): value is Binding<T> => {
+  const item: BuilderScalar | Binding<T> = value;
+  if (
+    typeof item === "number" ||
+    typeof item === "string" ||
+    typeof item === "boolean" ||
+    isTuple(item)
+  ) {
+    return false;
+  }
+  switch (item.kind) {
+    case "const":
+    case "keyframes":
+    case "match":
+      return true;
+    case "solid":
+    case "linear":
+    case "radial":
+    case "conic":
+      return false;
+  }
+};
 
-function mapBinding(
-  binding: Binding<unknown>,
-  map: (value: unknown) => unknown,
-): Binding<unknown> {
+const toBinding = <T extends BuilderScalar>(value: Value<T>): Binding<T> =>
+  isBindingValue(value) ? value : { kind: "const", value };
+
+const toPaint = (value: PaintInput): Paint =>
+  typeof value === "string"
+    ? { kind: "solid", color: hex(value) }
+    : isTuple(value)
+      ? { kind: "solid", color: value }
+      : value;
+
+function mapBinding<A, B>(
+  binding: Binding<A>,
+  map: (value: A) => B,
+): Binding<B> {
   switch (binding.kind) {
     case "const":
       return { kind: "const", value: map(binding.value) };
@@ -290,7 +325,7 @@ function mapBinding(
 interface State {
   readonly layers: Record<string, Layer>;
   readonly children: Map<string, string[]>;
-  readonly bindings: Record<string, Record<string, Binding<unknown>>>;
+  readonly bindings: Record<string, Bindings>;
   readonly clocks: Record<string, Clock>;
   readonly params: Record<string, Param>;
   readonly sources: Record<string, Location>;
@@ -298,17 +333,6 @@ interface State {
   readonly fonts: ReadonlyArray<Face>;
 }
 
-const structural = new Set([
-  "points",
-  "closed",
-  "segments",
-  "shape",
-  "fontSize",
-  "weight",
-  "anchor",
-  "src",
-  "stroke",
-]);
 const reservedKeys = ["ref", "id", "kind"] as const;
 
 function claim(
@@ -325,27 +349,47 @@ function claim(
   state.sources[id] = source;
 }
 
-function propBindings(props: object): Record<string, Binding<unknown>> {
-  const out: Record<string, Binding<unknown>> = {};
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || structural.has(key)) continue;
-    const binding = toBinding(value);
-    out[key] = key === "fill" ? mapBinding(binding, toPaint) : binding;
-  }
-  const stroke = (
-    props as {
-      readonly stroke?: {
-        readonly width?: Value<number>;
-        readonly color?: Value<ColorInput>;
-      };
-    }
-  ).stroke;
-  if (stroke?.width !== undefined) out.strokeWidth = toBinding(stroke.width);
-  if (stroke?.color !== undefined)
-    out.strokeColor = mapBinding(toBinding(stroke.color), (v) =>
-      typeof v === "string" ? hex(v) : v,
-    );
-  return out;
+interface BindableProps {
+  readonly offset?: Prop<"offset">;
+  readonly rotate?: Prop<"rotate">;
+  readonly scale?: Prop<"scale">;
+  readonly opacity?: Prop<"opacity">;
+  readonly visible?: Prop<"visible">;
+  readonly size?: Prop<"size">;
+  readonly radius?: Prop<"radius">;
+  readonly fill?: Prop<"fill">;
+  readonly content?: Prop<"content">;
+  readonly stroke?: StrokeProps;
+}
+
+function propBindings(props: BindableProps): Bindings {
+  return {
+    ...(props.offset === undefined ? {} : { offset: toBinding(props.offset) }),
+    ...(props.rotate === undefined ? {} : { rotate: toBinding(props.rotate) }),
+    ...(props.scale === undefined ? {} : { scale: toBinding(props.scale) }),
+    ...(props.opacity === undefined
+      ? {}
+      : { opacity: toBinding(props.opacity) }),
+    ...(props.visible === undefined
+      ? {}
+      : { visible: toBinding(props.visible) }),
+    ...(props.size === undefined ? {} : { size: toBinding(props.size) }),
+    ...(props.radius === undefined ? {} : { radius: toBinding(props.radius) }),
+    ...(props.fill === undefined
+      ? {}
+      : { fill: mapBinding(toBinding(props.fill), toPaint) }),
+    ...(props.content === undefined
+      ? {}
+      : { content: toBinding(props.content) }),
+    ...(props.stroke?.width === undefined
+      ? {}
+      : { strokeWidth: toBinding(props.stroke.width) }),
+    ...(props.stroke?.color === undefined
+      ? {}
+      : {
+          strokeColor: mapBinding(toBinding(props.stroke.color), toColorValue),
+        }),
+  };
 }
 
 function resolveStart(
@@ -419,30 +463,37 @@ function choiceRef<V extends string>(
   id: string,
   values: ReadonlyArray<V>,
 ): ChoiceRef<V> {
+  function match<const C extends { readonly [K in V]: Value<unknown> }>(
+    cases: C,
+  ): Binding<UnwrapValue<C[V]>>;
+  function match<
+    const C extends { readonly [K in V]?: Value<unknown> },
+    const D,
+  >(
+    cases: C,
+    options: { readonly default: Value<D> },
+  ): Binding<UnwrapValue<C[keyof C]> | D>;
+  function match(
+    cases: Readonly<Record<string, Value<BuilderScalar> | undefined>>,
+    options?: { readonly default?: Value<BuilderScalar> },
+  ): Binding<BuilderScalar> {
+    const entries = Object.entries(cases).flatMap(([value, each]) =>
+      each === undefined ? [] : ([[value, toBinding(each)]] as const),
+    );
+    const base = {
+      kind: "match",
+      param: id,
+      cases: Object.fromEntries(entries),
+    } as const;
+    return options?.default === undefined
+      ? base
+      : { ...base, default: toBinding(options.default) };
+  }
   return {
     ref: "choice",
     id,
     values,
-    match<
-      const C extends { readonly [K in V]?: Value<unknown> },
-      const D = never,
-    >(
-      cases: C,
-      options?: { readonly default?: Value<D> },
-    ): Binding<UnwrapValue<C[keyof C]> | D> {
-      type Out = UnwrapValue<C[keyof C]> | D;
-      const entries = Object.entries(cases).map(
-        ([value, each]) => [value, toBinding(each as Value<Out>)] as const,
-      );
-      const base = {
-        kind: "match",
-        param: id,
-        cases: Object.fromEntries(entries),
-      } as const;
-      return options?.default === undefined
-        ? base
-        : { ...base, default: toBinding(options.default as Value<Out>) };
-    },
+    match,
     is(...picked: ReadonlyArray<V>): Binding<boolean> {
       return {
         kind: "match",
@@ -504,7 +555,7 @@ function makeScope(
   const declareLayer = <K extends Layer["kind"]>(
     id: string,
     layer: Extract<Layer, { kind: K }>,
-    props: object,
+    props: BindableProps,
     source: Location,
   ): LayerRef<K> => {
     const layerId = full(id);
@@ -614,6 +665,15 @@ function makeScope(
       const source = caller();
       const { fontSize = 16, weight = 400, anchor = "middle" } = props;
       const stack = stackOf(state.fonts, weight);
+      if (stack.length === 0) {
+        throw new SceneError([
+          {
+            path: `layers.${full(id)}`,
+            message:
+              "text layer requires at least one font in scene options.fonts",
+          },
+        ]);
+      }
       const font = stack.map((face) => face.family).join(", ");
       const strings = stringsOf(state.params, toBinding(props.content));
       const issues = strings.flatMap((text) =>

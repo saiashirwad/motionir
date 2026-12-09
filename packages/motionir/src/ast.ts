@@ -237,86 +237,80 @@ const boolKinds = new Set([
 export const isBool = (expr: Num | Predicate): expr is Bool =>
   boolKinds.has(expr.kind);
 
-const numProto: NumOps = {
+class NumNode implements NumOps {
   add(this: Num, b: NumLike): Num {
     return add(this, b);
-  },
+  }
   sub(this: Num, b: NumLike): Num {
     return sub(this, b);
-  },
+  }
   mul(this: Num, b: NumLike): Num {
     return mul(this, b);
-  },
+  }
   min(this: Num, b: NumLike): Num {
     return min(this, b);
-  },
+  }
   max(this: Num, b: NumLike): Num {
     return max(this, b);
-  },
+  }
   neg(this: Num): Num {
     return neg(this);
-  },
+  }
   abs(this: Num): Num {
     return abs(this);
-  },
+  }
   sq(this: Num): Num {
     return sq(this);
-  },
+  }
   delay(this: Num, by: number): Num {
     return delay(by, this);
-  },
+  }
   ge(this: Num, b: NumLike, tolerance = slack): Bool {
     return ge(this, b, tolerance);
-  },
+  }
   le(this: Num, b: NumLike, tolerance = slack): Bool {
     return le(this, b, tolerance);
-  },
+  }
   gt(this: Num, b: NumLike, tolerance = slack): Bool {
     return gt(this, b, tolerance);
-  },
+  }
   lt(this: Num, b: NumLike, tolerance = slack): Bool {
     return lt(this, b, tolerance);
-  },
+  }
   between(this: Num, low: NumLike, high: NumLike, tolerance = slack): Bool {
     return between(this, low, high, tolerance);
-  },
-};
+  }
+}
 
-const predProto = {
+class PredNode {
   and(this: Predicate, ...others: ReadonlyArray<Predicate>): Predicate {
     return and(this, ...others);
-  },
+  }
   or(this: Predicate, ...others: ReadonlyArray<Predicate>): Predicate {
     return or(this, ...others);
-  },
+  }
   not(this: Predicate): Predicate {
     return not(this);
-  },
+  }
   implies(this: Predicate, other: Predicate): Predicate {
     return implies(this, other);
-  },
+  }
   iff(this: Predicate, other: Predicate): Predicate {
     return iff(this, other);
-  },
-};
+  }
+}
 
 export const mkNum = <T extends NumData>(data: T): Num =>
-  Object.assign(Object.create(numProto), data);
+  Object.assign(Object.create(NumNode.prototype), data);
 export const mkBool = <T extends BoolData>(data: T): Bool =>
-  Object.assign(Object.create(predProto), data);
+  Object.assign(Object.create(PredNode.prototype), data);
 export const mkRule = <T extends RuleData>(data: T): Rule =>
-  Object.assign(Object.create(predProto), data);
+  Object.assign(Object.create(PredNode.prototype), data);
 
-const withProto = (value: unknown, proto: object): boolean =>
-  typeof value === "object" &&
-  value !== null &&
-  Object.getPrototypeOf(value) === proto;
-
-export const isNum = (value: unknown): value is Num =>
-  withProto(value, numProto);
+export const isNum = (value: unknown): value is Num => value instanceof NumNode;
 
 export const isPredicate = (value: unknown): value is Predicate =>
-  withProto(value, predProto);
+  value instanceof PredNode;
 
 export const num = (x: NumLike): Num =>
   typeof x === "number" ? mkNum({ kind: "lit", value: x }) : x;
