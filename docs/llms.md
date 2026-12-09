@@ -35,7 +35,7 @@ Rules (return `Rule`, composable with `.and(...)`, `.or(...)`, `.not()`, `.impli
 - `apart`: `apart(...layers)` — no two visible layers in the list overlap (needs >= 2 layers).
 - `within`: `within(layer, property, [min, max])` — continuous property (except `fill`) stays within bounds (`[[minX, minY], [maxX, maxY]]` for `Vec`).
 - `legible`: `legible({ minContrast?: 4.5, layers?, background? })` — WCAG contrast of text layer(s) over `background` (or backdrop beneath).
-- `readableSize`: `readableSize({ min?: 12 })` — every visible text layer's scaled font size is at least `min` px.
+- `readableSize`: `readableSize({ min?: 12, layers? })` — every visible text layer's (or `layers`'s) scaled font size is at least `min` px.
 - `speedLimit`: `speedLimit(layer, { max, over?: 1/60 })` — layer center speed in px/s over window `over` stays `<= max`.
 
 Boolean expressions (return `Bool`, same `.and`/`.or`/`.not`/`.implies`/`.iff` methods):

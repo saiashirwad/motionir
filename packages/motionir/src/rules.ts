@@ -154,7 +154,7 @@ export function layersIn(pred: Predicate): ReadonlyArray<string> {
     case "legible":
       return pred.layers ?? [];
     case "readableSize":
-      return [];
+      return pred.layers ?? [];
     case "ruleAnd":
     case "ruleOr":
       return [...new Set(pred.of.flatMap(layersIn))];
@@ -503,7 +503,7 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
         explain: (f) => legibility(f, text, pred.background, pred.minContrast),
       }));
     case "readableSize":
-      return textsOf(ir).map((text) => {
+      return (pred.layers ?? textsOf(ir)).map((text) => {
         const layer = own(ir.layers, text);
         const fontSize = layer?.kind === "text" ? layer.fontSize : 0;
         return {

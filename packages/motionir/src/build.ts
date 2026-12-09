@@ -599,12 +599,12 @@ function makeScope(
   const declareLayer = <K extends Layer["kind"]>(
     id: string,
     layer: Extract<Layer, { kind: K }>,
-    props: BindableProps,
+    props: BindableProps & { readonly bleed?: true },
     source: Location,
   ): LayerRef<K> => {
     const layerId = full(id);
     claim(state, "layers", layerId, source);
-    state.layers[layerId] = layer;
+    state.layers[layerId] = props.bleed ? { ...layer, bleed: true } : layer;
     state.children.get(container)!.push(layerId);
     state.parents.set(layerId, container);
     if (layer.kind === "group") state.children.set(layerId, []);
@@ -672,6 +672,8 @@ function makeScope(
         metrics: Object.fromEntries(
           strings.map((text) => [text, boxOf(stack, fontSize, anchor, text)]),
         ),
+        ...(props.allowOverlap ? { allowOverlap: true } : {}),
+        ...(props.decorative ? { decorative: true } : {}),
       },
       props,
       source,
@@ -785,6 +787,7 @@ function makeScope(
         ...(props.scale !== undefined ? { scale: props.scale } : {}),
         ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
         ...(props.visible !== undefined ? { visible: props.visible } : {}),
+        ...(props.bleed ? { bleed: true } : {}),
       },
       source,
     );
@@ -828,6 +831,8 @@ function makeScope(
         metrics: Object.fromEntries(
           strings.map((text) => [text, boxOf(stack, fontSize, "middle", text)]),
         ),
+        ...(props.allowOverlap ? { allowOverlap: true } : {}),
+        ...(props.decorative ? { decorative: true } : {}),
       },
       {
         content: props.label,
@@ -943,6 +948,7 @@ function makeScope(
         ...(props.scale !== undefined ? { scale: props.scale } : {}),
         ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
         ...(props.visible !== undefined ? { visible: props.visible } : {}),
+        ...(props.bleed ? { bleed: true } : {}),
       },
       source,
     );
@@ -1052,6 +1058,8 @@ function makeScope(
               boxOf(stack, fontSize, "middle", text),
             ]),
           ),
+          ...(labelSpec.allowOverlap ? { allowOverlap: true } : {}),
+          ...(labelSpec.decorative ? { decorative: true } : {}),
         },
         {
           content: labelSpec.content,
@@ -1116,6 +1124,7 @@ function makeScope(
         ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
         ...(props.visible !== undefined ? { visible: props.visible } : {}),
         ...(props.clip !== undefined ? { clip: props.clip } : {}),
+        ...(props.bleed ? { bleed: true } : {}),
       },
       source,
     );
@@ -1339,13 +1348,12 @@ export function scene<R>(
       if (layer.kind === "group")
         return [
           id,
-          layer.clip !== undefined
-            ? {
-                kind: "group",
-                children: state.children.get(id) ?? [],
-                clip: layer.clip,
-              }
-            : { kind: "group", children: state.children.get(id) ?? [] },
+          {
+            kind: "group",
+            children: state.children.get(id) ?? [],
+            ...(layer.clip !== undefined ? { clip: layer.clip } : {}),
+            ...(layer.bleed ? { bleed: true } : {}),
+          },
         ];
       return [id, layer];
     }),

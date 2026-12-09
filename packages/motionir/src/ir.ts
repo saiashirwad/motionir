@@ -127,13 +127,23 @@ export type Layer =
       readonly kind: "group";
       readonly children: ReadonlyArray<string>;
       readonly clip?: ClipShape;
+      readonly bleed?: true;
     }
-  | { readonly kind: "rect"; readonly stroke?: StrokeStyle }
-  | { readonly kind: "ellipse"; readonly stroke?: StrokeStyle }
+  | {
+      readonly kind: "rect";
+      readonly stroke?: StrokeStyle;
+      readonly bleed?: true;
+    }
+  | {
+      readonly kind: "ellipse";
+      readonly stroke?: StrokeStyle;
+      readonly bleed?: true;
+    }
   | {
       readonly kind: "path";
       readonly segments: ReadonlyArray<PathSeg>;
       readonly stroke?: StrokeStyle;
+      readonly bleed?: true;
     }
   | {
       readonly kind: "text";
@@ -143,8 +153,11 @@ export type Layer =
       readonly anchor: Anchor;
       readonly baseline: number;
       readonly metrics: Readonly<Record<string, Box>>;
+      readonly allowOverlap?: true;
+      readonly decorative?: true;
+      readonly bleed?: true;
     }
-  | { readonly kind: "image"; readonly src: string };
+  | { readonly kind: "image"; readonly src: string; readonly bleed?: true };
 
 export type LayerKind = Layer["kind"];
 

@@ -156,7 +156,11 @@ export type RuleData =
       readonly background?: string;
       readonly minContrast: number;
     }
-  | { readonly kind: "readableSize"; readonly min: number }
+  | {
+      readonly kind: "readableSize";
+      readonly min: number;
+      readonly layers?: ReadonlyArray<string>;
+    }
   | {
       readonly kind: "speedLimit";
       readonly layer: string;
@@ -557,8 +561,16 @@ export function legible(
   return mkRule({ ...base, ...layers, ...background });
 }
 
-export function readableSize(options: { readonly min?: number } = {}): Rule {
-  return mkRule({ kind: "readableSize", min: options.min ?? 12 });
+export function readableSize(
+  options: {
+    readonly min?: number;
+    readonly layers?: ReadonlyArray<LayerLike>;
+  } = {},
+): Rule {
+  const base = { kind: "readableSize", min: options.min ?? 12 } as const;
+  const layers =
+    options.layers === undefined ? {} : { layers: options.layers.map(idOf) };
+  return mkRule({ ...base, ...layers });
 }
 
 export function speedLimit(
@@ -712,7 +724,7 @@ export function show(expr: Num | Predicate): string {
     case "legible":
       return call("legible", ...(expr.layers ?? []));
     case "readableSize":
-      return call("readableSize", expr.min);
+      return call("readableSize", expr.min, ...(expr.layers ?? []));
     case "speedLimit":
       return call("speedLimit", expr.layer, expr.max);
   }

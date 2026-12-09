@@ -112,6 +112,7 @@ export interface TransformProps {
   readonly scale?: Prop<"scale">;
   readonly opacity?: Prop<"opacity">;
   readonly visible?: Prop<"visible">;
+  readonly bleed?: true;
 }
 
 export interface ShapeProps extends TransformProps {
@@ -156,6 +157,8 @@ export interface TextProps extends TransformProps {
   readonly fontSize?: number;
   readonly weight?: number;
   readonly anchor?: Anchor;
+  readonly allowOverlap?: true;
+  readonly decorative?: true;
 }
 
 export interface TextStyle {
@@ -190,6 +193,8 @@ export interface BoxProps extends TransformProps {
   readonly labelFill?: Prop<"fill">;
   readonly fontSize?: number;
   readonly weight?: number;
+  readonly allowOverlap?: true;
+  readonly decorative?: true;
 }
 
 export type BoxRef = LayerRef<"group"> & {
@@ -231,6 +236,8 @@ export interface ConnectLabelProps {
   readonly fontSize?: number;
   readonly weight?: number;
   readonly offset?: Vec;
+  readonly allowOverlap?: true;
+  readonly decorative?: true;
 }
 
 export interface ConnectDrawOptions {
@@ -264,6 +271,7 @@ export interface CameraProps {
   readonly opacity?: Prop<"opacity">;
   readonly visible?: Prop<"visible">;
   readonly clip?: ClipProps;
+  readonly bleed?: true;
 }
 
 export interface ImageProps extends TransformProps {

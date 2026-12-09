@@ -138,24 +138,30 @@ const StrokeStyleSchema: Schema.Codec<StrokeStyle> = Schema.Struct({
   dash: Schema.optionalKey(Schema.Array(Schema.Finite)),
 });
 
+const FlagTrue = Schema.optionalKey(Schema.Literal(true));
+
 const Layer: Schema.Codec<Layer> = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("group"),
     children: Schema.Array(Schema.String),
     clip: Schema.optionalKey(ClipShape),
+    bleed: FlagTrue,
   }),
   Schema.Struct({
     kind: Schema.Literal("rect"),
     stroke: Schema.optionalKey(StrokeStyleSchema),
+    bleed: FlagTrue,
   }),
   Schema.Struct({
     kind: Schema.Literal("ellipse"),
     stroke: Schema.optionalKey(StrokeStyleSchema),
+    bleed: FlagTrue,
   }),
   Schema.Struct({
     kind: Schema.Literal("path"),
     segments: Schema.Array(PathSeg),
     stroke: Schema.optionalKey(StrokeStyleSchema),
+    bleed: FlagTrue,
   }),
   Schema.Struct({
     kind: Schema.Literal("text"),
@@ -168,8 +174,15 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
       Schema.String,
       Schema.Struct({ min: Vec, max: Vec }),
     ),
+    allowOverlap: FlagTrue,
+    decorative: FlagTrue,
+    bleed: FlagTrue,
   }),
-  Schema.Struct({ kind: Schema.Literal("image"), src: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("image"),
+    src: Schema.String,
+    bleed: FlagTrue,
+  }),
 ]);
 
 const Bindings: Schema.Codec<Bindings> = Schema.Struct({
@@ -400,7 +413,11 @@ const RuleSchemaData: Schema.Codec<RuleData, PlainOf<RuleData>> = Schema.Union([
     background: Schema.optionalKey(Schema.String),
     minContrast: Schema.Finite,
   }),
-  Schema.Struct({ kind: Schema.Literal("readableSize"), min: Schema.Finite }),
+  Schema.Struct({
+    kind: Schema.Literal("readableSize"),
+    min: Schema.Finite,
+    layers: Schema.optionalKey(Layers),
+  }),
   Schema.Struct({
     kind: Schema.Literal("speedLimit"),
     layer: Schema.String,
