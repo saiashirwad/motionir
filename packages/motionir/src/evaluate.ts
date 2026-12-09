@@ -3,7 +3,6 @@ import type {
   Box,
   Color,
   Ease,
-  Event,
   Paint,
   PaintStop,
   Property,
@@ -238,81 +237,10 @@ export function rangeDriver(ir: SceneIR, id: string): string | undefined {
   for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
     if (own(ir.params, current)?.kind === "range") return current;
     const clock = own(ir.clocks, current);
-    if (clock === undefined || clock.kind === "since") return undefined;
-    current = clock.parent;
-  }
-  return undefined;
-}
-
-export function sinceDriver(ir: SceneIR, id: string): string | undefined {
-  let current = id;
-  for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
-    const clock = own(ir.clocks, current);
     if (clock === undefined) return undefined;
-    if (clock.kind === "since") return current;
     current = clock.parent;
   }
   return undefined;
-}
-
-export function clockParam(ir: SceneIR, id: string): string | undefined {
-  let current = id;
-  for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
-    if (own(ir.params, current)?.kind === "range") return current;
-    const clock = own(ir.clocks, current);
-    if (clock === undefined) return undefined;
-    if (clock.kind === "since") return clock.param;
-    current = clock.parent;
-  }
-  return undefined;
-}
-
-const memories = new WeakMap<SceneIR, Map<string, number>>();
-const cutTables = new WeakMap<SceneIR, Map<string, ReadonlyArray<number>>>();
-
-export function memory(ir: SceneIR, id: string): number {
-  let table = memories.get(ir);
-  if (table === undefined) {
-    table = new Map();
-    for (const [paramId, param] of Object.entries(ir.params))
-      if (param.kind === "choice") table.set(paramId, param.transition);
-    for (const clock of Object.values(ir.clocks))
-      if (clock.kind === "since")
-        table.set(
-          clock.param,
-          Math.max(table.get(clock.param) ?? 0, clock.duration),
-        );
-    memories.set(ir, table);
-  }
-  return table.get(id) ?? 0;
-}
-
-export function cutsOf(ir: SceneIR, id: string): ReadonlyArray<number> {
-  let table = cutTables.get(ir);
-  if (table === undefined) {
-    const raw = new Map<string, Set<number>>();
-    const add = (paramId: string, value: number) => {
-      if (!(value > 0)) return;
-      let set = raw.get(paramId);
-      if (set === undefined) {
-        set = new Set();
-        raw.set(paramId, set);
-      }
-      set.add(value);
-    };
-    for (const [paramId, param] of Object.entries(ir.params))
-      if (param.kind === "choice") add(paramId, param.transition);
-    for (const clock of Object.values(ir.clocks))
-      if (clock.kind === "since") add(clock.param, clock.duration);
-    table = new Map();
-    for (const [paramId, set] of raw)
-      table.set(
-        paramId,
-        [...set].sort((a, b) => a - b),
-      );
-    cutTables.set(ir, table);
-  }
-  return table.get(id) ?? [];
 }
 
 export const own = <V>(
@@ -321,11 +249,10 @@ export const own = <V>(
 ): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
 
 export function normalize(input: FrameInput): Trace {
-  if (typeof input === "number") return { time: input, params: {}, events: [] };
+  if (typeof input === "number") return { time: input, params: {} };
   return {
     time: input.time ?? 0,
     params: input.params ?? {},
-    events: input.events ?? [],
   };
 }
 
@@ -375,12 +302,6 @@ export const rgbLuminance = ([r, g, b]: Rgb): number =>
   0.7152 * srgbTransfer(g) +
   0.0722 * srgbTransfer(b);
 
-export function horizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
-  return events.reduce((latest, event) => {
-    const param = own(ir.params, event.param);
-    return Math.max(
-      latest,
-      event.at + (param?.kind === "choice" ? memory(ir, event.param) : 0),
-    );
-  }, ir.duration);
+export function horizon(ir: SceneIR): number {
+  return ir.duration;
 }

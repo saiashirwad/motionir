@@ -402,25 +402,6 @@ dd {
   outline-offset: 2px;
 }
 
-.events {
-  display: grid;
-  gap: 4px;
-}
-.events li.empty {
-  padding: 0;
-}
-li.event {
-  display: grid;
-  grid-template-columns: 52px 1fr;
-  font: 12px var(--mono);
-  padding: 2px 0;
-  align-items: center;
-}
-li.event span:first-child {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .footer {
   grid-column: 1 / -1;
   grid-row: 2;

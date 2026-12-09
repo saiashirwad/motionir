@@ -33,7 +33,7 @@ const apart = (a: string, b: string, slack = 1e-6): Bool =>
     ),
   );
 
-const still: Omit<Trace, "time"> = { params: {}, events: [] };
+const still: Omit<Trace, "time"> = { params: {} };
 
 const timelineOf = (
   target: Scene,

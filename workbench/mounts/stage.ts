@@ -2,7 +2,7 @@ import { Effect, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene, Trace as TraceValue, Vec } from "motionir";
 import { draw } from "motionir/canvas";
-import { Event, Params } from "../trace.ts";
+import { Params } from "../trace.ts";
 
 const surface = (node: HTMLCanvasElement, size: Vec) =>
   Effect.acquireRelease(
@@ -57,7 +57,6 @@ export const stage = (scene: Scene) =>
       args: {
         time: Schema.Finite,
         params: Params,
-        events: Schema.Array(Event),
       },
     },
     (node: HTMLCanvasElement, trace, changes) =>

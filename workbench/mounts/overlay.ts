@@ -1,14 +1,13 @@
 import { Effect, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene } from "motionir";
-import { Params, Event } from "../trace.ts";
+import { Params } from "../trace.ts";
 import { marksOf, type ProofItem, type Selection } from "../proofs.ts";
 import { palette } from "./palette.ts";
 
 export const OverlayArgs = Schema.Struct({
   time: Schema.Finite,
   params: Params,
-  events: Schema.Array(Event),
   selected: Schema.NullOr(Schema.Finite),
   hovered: Schema.NullOr(Schema.Finite),
   pointed: Schema.NullOr(Schema.String),
@@ -53,7 +52,6 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
           const trace = {
             time: latest.time,
             params: latest.params,
-            events: latest.events,
           };
           const selection: Selection = {
             selected: latest.selected,

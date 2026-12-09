@@ -130,8 +130,6 @@ const ir: SceneIR = {
       kind: "choice",
       values: ["en", "fr"],
       initial: "en",
-      transition: 0,
-      ease: { kind: "linear" },
     },
   },
 };
@@ -193,12 +191,6 @@ describe("draw", () => {
     const fr = recorder();
     draw(fr.context, fixture, { params: { lang: "fr" } });
     expect(textOf(fr.calls)).toEqual(["salut"]);
-    const switched = recorder();
-    draw(switched.context, fixture, {
-      time: 0.5,
-      events: [{ kind: "choose", at: 0.25, param: "lang", value: "fr" }],
-    });
-    expect(textOf(switched.calls)).toEqual(["salut"]);
   });
 
   test("text is drawn from its anchor on its baseline, without kerning or ligatures", () => {

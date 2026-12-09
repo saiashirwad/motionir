@@ -13,7 +13,6 @@ import {
   radial,
   scene,
   time,
-  type Event,
   type Scene,
 } from "motionir";
 import { chrome, compareTargets, type TargetMetric } from "./support/chrome.ts";
@@ -24,7 +23,6 @@ const channelThreshold = 16;
 interface TraceCase {
   readonly label: string;
   readonly params: Readonly<Record<string, string | number>>;
-  readonly events: ReadonlyArray<Event>;
   readonly times: ReadonlyArray<number>;
   readonly maxMae: number;
   readonly maxDiffFraction: number;
@@ -52,7 +50,6 @@ function casesOf(target: Scene): ReadonlyArray<TraceCase> {
     {
       label: "default",
       params: {},
-      events: [],
       times: [0, ir.duration * 0.5, ir.duration * 0.9],
       maxMae: 1.0,
       maxDiffFraction: 0.006,
@@ -60,64 +57,11 @@ function casesOf(target: Scene): ReadonlyArray<TraceCase> {
     {
       label: "alt",
       params: altParams,
-      events: [],
       times: [ir.duration * 0.5],
       maxMae: 1.0,
       maxDiffFraction: 0.006,
     },
   ];
-  const triggers = Object.entries(ir.clocks).filter(
-    (
-      entry,
-    ): entry is [
-      string,
-      Extract<Scene["ir"]["clocks"][string], { kind: "since" }>,
-    ] => entry[1].kind === "since",
-  );
-  if (triggers.length > 0) {
-    for (const [id, clock] of triggers) {
-      const param = ir.params[clock.param];
-      if (param?.kind !== "choice") continue;
-      const other =
-        param.initial !== clock.value
-          ? param.initial
-          : param.values.find((value) => value !== clock.value);
-      if (other === undefined) continue;
-      const [before, after] =
-        clock.edge === "enter" ? [other, clock.value] : [clock.value, other];
-      const fireAt = Math.min(1, ir.duration * 0.4);
-      out.push({
-        label: `trigger-${id}`,
-        params: before === param.initial ? {} : { [clock.param]: before },
-        events: [
-          { kind: "choose", at: fireAt, param: clock.param, value: after },
-        ],
-        times: [fireAt + clock.duration * 0.4],
-        maxMae: 1.0,
-        maxDiffFraction: 0.006,
-      });
-    }
-    return out;
-  }
-  const choice =
-    Object.entries(ir.params).find(
-      ([, param]) => param.kind === "choice" && param.transition > 0,
-    ) ?? Object.entries(ir.params).find(([, param]) => param.kind === "choice");
-  if (choice !== undefined && choice[1].kind === "choice") {
-    const [id, param] = choice;
-    const next = param.values.find((v) => v !== param.initial);
-    if (next !== undefined) {
-      const fireAt = Math.min(1, ir.duration * 0.4);
-      out.push({
-        label: `event-${id}`,
-        params: {},
-        events: [{ kind: "choose", at: fireAt, param: id, value: next }],
-        times: [fireAt + Math.max(param.transition * 0.4, 0.16)],
-        maxMae: 1.0,
-        maxDiffFraction: 0.006,
-      });
-    }
-  }
   return out;
 }
 
@@ -156,13 +100,11 @@ describe("target pixel fidelity against canvas", () => {
         for (const spec of casesOf(target)) {
           const svg = emitSvg(target, {
             params: spec.params,
-            events: spec.events,
             idPrefix: `${name}-${spec.label}`,
             fps,
           });
           const lottie = emitLottie(target, {
             params: spec.params,
-            events: spec.events,
             fps,
           });
           expect(svg.report.ok).toBe(true);
@@ -170,7 +112,7 @@ describe("target pixel fidelity against canvas", () => {
           for (const time of spec.times) {
             const compared = await compareTargets({
               ir: target.ir,
-              trace: { time, params: spec.params, events: spec.events },
+              trace: { time, params: spec.params },
               svg: svg.output,
               lottie: lottie.output,
               fps,
@@ -203,7 +145,7 @@ describe("target pixel fidelity against canvas", () => {
       const lottie = emitLottie(tiny, { fps }).output;
       const compared = await compareTargets({
         ir: tiny.ir,
-        trace: { time: 0, params: {}, events: [] },
+        trace: { time: 0, params: {} },
         svg,
         lottie,
         fps,
@@ -326,7 +268,7 @@ describe("target pixel fidelity against canvas", () => {
         expect(lottie.report.ok, `${item.name} lottie ok`).toBe(true);
         const compared = await compareTargets({
           ir: item.scene.ir,
-          trace: { time: item.time, params: {}, events: [] },
+          trace: { time: item.time, params: {} },
           svg: svg.output,
           lottie: lottie.output,
           fps,
@@ -388,7 +330,7 @@ describe("target pixel fidelity against canvas", () => {
       expect(gradLottie.report.ok).toBe(false);
       const gradCmp = await compareTargets({
         ir: gradTextScene.ir,
-        trace: { time: 0.5, params: {}, events: [] },
+        trace: { time: 0.5, params: {} },
         svg: gradSvg.output,
         lottie: gradLottie.output,
         fps,

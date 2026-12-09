@@ -46,11 +46,9 @@ const printed = <S extends Schema.Codec<any, any>>(schema: S) =>
 const toastScene = scene({ size: [360, 300], duration: 12 }, (s) => {
   const upload = s.choice("upload", ["hidden", "uploading", "done"], {
     initial: "hidden",
-    transition: 0.4,
   });
   const sync = s.choice("sync", ["hidden", "shown"], {
     initial: "hidden",
-    transition: 0.4,
   });
   const theme = s.choice("theme", ["dark", "light"], { initial: "dark" });
   const a = s.rect("a", { size: [120, 40], offset: [180, 100] });
@@ -183,65 +181,47 @@ const makeFakeLayer = (config: {
 };
 
 describe("describeFailure sentence rendering", () => {
-  test("renders event + settled param failure as plain sentence", () => {
+  test("renders param failure as plain sentence", () => {
     const outcome = failOutcome("toasts never overlap", {
       trace: {
         time: 6.25,
-        params: { sync: "shown", upload: "hidden" },
-        events: [{ kind: "choose", at: 6, param: "upload", value: "done" }],
+        params: { sync: "shown", upload: "done" },
       },
       during: [{ from: 6.08, to: 6.29 }],
       precision: 0.001,
     });
     expect(describeFailure(outcome, { ir: toastScene.ir })).toBe(
-      "toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when upload becomes done while sync is shown",
+      "toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when sync is shown and upload is done",
     );
   });
 
-  test("notes non-initial starting value on choice transitions and range sets", () => {
-    const choiceShift = failOutcome("toasts never overlap", {
-      trace: {
-        time: 2.1,
-        params: { upload: "uploading", sync: "shown" },
-        events: [{ kind: "choose", at: 2, param: "upload", value: "done" }],
-      },
-      during: [{ from: 2.05, to: 2.25 }],
-      precision: 0.001,
-    });
-    expect(describeFailure(choiceShift, { ir: toastScene.ir })).toBe(
-      "toasts never overlap: now fails for 200 ms (2.05s to 2.25s) when upload changes from uploading to done while sync is shown",
-    );
-
-    const rangeEvent = failOutcome("glow stays on stage", {
+  test("formats range params, multiple params, pure time windows, long durations, and point failures", () => {
+    const rangeParam = failOutcome("glow stays on stage", {
       trace: {
         time: 0.3,
-        params: { brightness: 100 },
-        events: [{ kind: "set", at: 0.2, param: "brightness", value: 10 }],
+        params: { brightness: 10 },
       },
       during: [{ from: 0.2, to: 0.35 }],
       precision: 0.001,
     });
-    expect(describeFailure(rangeEvent)).toBe(
-      "glow stays on stage: now fails for 150 ms (0.2s to 0.35s) when brightness is set to 10",
+    expect(describeFailure(rangeParam)).toBe(
+      "glow stays on stage: now fails for 150 ms (0.2s to 0.35s) when brightness is 10",
     );
-  });
 
-  test("handles settled params without events, pure time windows, long durations, and point failures", () => {
-    const settledOnly = failOutcome("label fits pill", {
+    const threeParams = failOutcome("label fits pill", {
       trace: {
         time: 1,
         params: { locale: "de", theme: "dark", layout: "compact" },
-        events: [],
       },
       during: [{ from: 0, to: 2 }],
       precision: 0.001,
     });
-    expect(describeFailure(settledOnly)).toBe(
+    expect(describeFailure(threeParams)).toBe(
       "label fits pill: now fails for 2s (0s to 2s) when locale is de, theme is dark and layout is compact",
     );
 
     const timeOnly = failOutcome("dot stays on stage", {
-      trace: { time: 0.5, params: {}, events: [] },
+      trace: { time: 0.5, params: {} },
       during: [{ from: 0.4, to: 0.65 }],
       precision: 0.001,
     });
@@ -250,7 +230,7 @@ describe("describeFailure sentence rendering", () => {
     );
 
     const instant = failOutcome("badge stays inside", {
-      trace: { time: 1.5, params: {}, events: [] },
+      trace: { time: 1.5, params: {} },
       during: [{ from: 1.5, to: 1.5 }],
       precision: 0.001,
     });
@@ -264,11 +244,9 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
   const baseScene = scene({ size: [360, 300], duration: 12 }, (s) => {
     const upload = s.choice("upload", ["hidden", "uploading", "done"], {
       initial: "hidden",
-      transition: 0.4,
     });
     const sync = s.choice("sync", ["hidden", "shown"], {
       initial: "hidden",
-      transition: 0.4,
     });
     s.rect("a", { size: [120, 40], offset: [180, 100] });
     return { upload, sync };
@@ -276,11 +254,9 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
   const headScene = scene({ size: [360, 300], duration: 12 }, (s) => {
     const upload = s.choice("upload", ["hidden", "uploading", "done"], {
       initial: "hidden",
-      transition: 0.4,
     });
     const sync = s.choice("sync", ["hidden", "shown"], {
       initial: "hidden",
-      transition: 0.4,
     });
     s.rect("a", { size: [120, 40], offset: [180, 100] });
     return { upload, sync };
@@ -289,12 +265,12 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
   const beforeOutcomes: ReadonlyArray<Outcome> = [
     passOutcome("toasts never overlap"),
     failOutcome("old bug fixed", {
-      trace: { time: 1, params: {}, events: [] },
+      trace: { time: 1, params: {} },
       during: [{ from: 0.8, to: 1.2 }],
       precision: 0.001,
     }),
     failOutcome("counterexample shifts", {
-      trace: { time: 0.5, params: {}, events: [] },
+      trace: { time: 0.5, params: {} },
       during: [{ from: 0.4, to: 0.6 }],
       precision: 0.001,
     }),
@@ -306,15 +282,14 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
     failOutcome("toasts never overlap", {
       trace: {
         time: 6.25,
-        params: { sync: "shown", upload: "hidden" },
-        events: [{ kind: "choose", at: 6, param: "upload", value: "done" }],
+        params: { sync: "shown", upload: "done" },
       },
       during: [{ from: 6.08, to: 6.29 }],
       precision: 0.001,
     }),
     passOutcome("old bug fixed"),
     failOutcome("counterexample shifts", {
-      trace: { time: 0.9, params: {}, events: [] },
+      trace: { time: 0.9, params: {} },
       during: [{ from: 0.8, to: 1.1 }],
       precision: 0.001,
     }),
@@ -388,7 +363,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         change: "newlyFailing",
         headIndex: 1,
         summary:
-          "toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when upload becomes done while sync is shown",
+          "toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when sync is shown and upload is done",
         frameCommand: "motionir frame examples/toasts.ts --check 1",
       });
       expect(byLabel["old bug fixed"]).toMatchObject({
@@ -412,7 +387,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
 
       const human = formatDiffHuman(report);
       expect(human).toContain(
-        "✗ toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when upload becomes done while sync is shown",
+        "✗ toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when sync is shown and upload is done",
       );
       expect(human).toContain(
         "see  motionir frame examples/toasts.ts --check 1",
@@ -438,7 +413,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       const output = String((yield* TestConsole.logLines)[0]);
       expect(output).toStartWith("<!-- motionir-diff -->");
       expect(output).toContain(
-        "toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when upload becomes done while sync is shown",
+        "toasts never overlap: now fails for 210 ms (6.08s to 6.29s) when sync is shown and upload is done",
       );
       expect(output).toContain("motionir frame examples/toasts.ts --check 1");
     }).pipe(Effect.provide(fullFixtureLayer()), Effect.runPromise));
@@ -457,7 +432,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
           outcomes: [
             passOutcome("soft warning", "warning"),
             failOutcome("fixed check", {
-              trace: { time: 0.5, params: {}, events: [] },
+              trace: { time: 0.5, params: {} },
               during: [{ from: 0.4, to: 0.6 }],
               precision: 0.001,
             }),
@@ -469,7 +444,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
             failOutcome(
               "soft warning",
               {
-                trace: { time: 0.5, params: {}, events: [] },
+                trace: { time: 0.5, params: {} },
                 during: [{ from: 0.4, to: 0.6 }],
                 precision: 0.001,
               },
@@ -527,7 +502,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
           scene: baseScene,
           outcomes: [
             failOutcome("deleted bug", {
-              trace: { time: 0.5, params: {}, events: [] },
+              trace: { time: 0.5, params: {} },
               during: [{ from: 0, to: 1 }],
               precision: 0.001,
             }),
@@ -555,7 +530,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
             failOutcome(
               "soft removed",
               {
-                trace: { time: 0.5, params: {}, events: [] },
+                trace: { time: 0.5, params: {} },
                 during: [{ from: 0, to: 1 }],
                 precision: 0.001,
               },
@@ -611,7 +586,7 @@ import { fits, onStage } from "motionir/expr";
 import { check } from "motionir/prove";
 
 export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
-  const mode = s.choice("mode", ["idle", "active"], { transition: 0.3 });
+  const mode = s.choice("mode", ["idle", "active"]);
   const box = s.rect("box", { size: [120, 40], offset: [100, 40], fill: "#1e293b" });
   const label = s.text("label", {
     content: mode.match({ idle: "Save", active: "Saved" }),
@@ -633,7 +608,7 @@ import { fits, legible, onStage } from "motionir/expr";
 import { check } from "motionir/prove";
 
 export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
-  const mode = s.choice("mode", ["idle", "active"], { transition: 0.3 });
+  const mode = s.choice("mode", ["idle", "active"]);
   const box = s.rect("box", { size: [120, 40], offset: [100, 40], fill: "#1e293b" });
   const label = s.text("label", {
     content: mode.match({ idle: "Save", active: "Save all workspace preferences now" }),

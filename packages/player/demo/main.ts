@@ -19,7 +19,6 @@ const scrubber = document.getElementById("scrubber") as HTMLInputElement;
 const timeReadout = document.getElementById("time-readout") as HTMLSpanElement;
 const controlsEl = document.getElementById("controls") as HTMLDivElement;
 const factsEl = document.getElementById("facts") as HTMLDListElement;
-const eventsEl = document.getElementById("events") as HTMLUListElement;
 
 const pauseSvg =
   '<svg class="solid" viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>';
@@ -32,7 +31,6 @@ let activePlayer: Player | undefined;
 let activePayload: SerializedScene | undefined;
 let activeDuration = 1;
 let lastPlaying: boolean | undefined;
-let lastEventCount = -1;
 
 const STAGE_PADDING = 48;
 const MAX_SCALE = 2;
@@ -61,30 +59,6 @@ const updatePlayButton = () => {
   lastPlaying = playing;
   playBtn.innerHTML = playing ? pauseSvg : playSvg;
   playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
-};
-
-const renderEvents = () => {
-  const events = activePlayer?.trace.events ?? [];
-  if (events.length === lastEventCount) return;
-  lastEventCount = events.length;
-  eventsEl.innerHTML = "";
-  if (events.length === 0) {
-    const empty = document.createElement("li");
-    empty.className = "empty";
-    empty.textContent = "None yet";
-    eventsEl.appendChild(empty);
-    return;
-  }
-  for (const event of events.toReversed()) {
-    const item = document.createElement("li");
-    item.className = "event";
-    const at = document.createElement("span");
-    at.textContent = `${Math.max(0, event.at).toFixed(2)}s`;
-    const detail = document.createElement("span");
-    detail.textContent = `${event.param} → ${event.value}`;
-    item.append(at, detail);
-    eventsEl.appendChild(item);
-  }
 };
 
 const renderFacts = (payload: SerializedScene) => {
@@ -116,7 +90,6 @@ const syncClockUi = () => {
       setRangeFill(scrubber);
     }
     updatePlayButton();
-    renderEvents();
   }
   requestAnimationFrame(syncClockUi);
 };
@@ -157,7 +130,6 @@ const buildControls = (payload: SerializedScene, player: Player) => {
       select.value = spec.initial;
       select.addEventListener("change", () => {
         player.set(id, select.value);
-        renderEvents();
       });
       const chevron = document.createElement("span");
       chevron.className = "select-chevron";
@@ -186,7 +158,6 @@ const buildControls = (payload: SerializedScene, player: Player) => {
         setRangeFill(input);
         readout.textContent = Number(value.toFixed(2)).toString();
         player.set(id, value);
-        renderEvents();
       });
       wrap.append(input, readout);
       row.appendChild(wrap);
@@ -199,7 +170,6 @@ const loadScene = async (name: string) => {
   activePlayer?.destroy();
   activePlayer = undefined;
   lastPlaying = undefined;
-  lastEventCount = -1;
   const response = await fetch(`/api/scene/${encodeURIComponent(name)}`);
   if (!response.ok) throw new Error(`failed to load scene ${name}`);
   const payload = (await response.json()) as SerializedScene;
@@ -218,7 +188,6 @@ const loadScene = async (name: string) => {
   });
   activePlayer = player;
   buildControls(payload, player);
-  renderEvents();
   await player.ready;
   updatePlayButton();
   document.documentElement.dataset.ready = name;
@@ -237,8 +206,6 @@ restartBtn.addEventListener("click", () => {
   if (activePlayer === undefined) return;
   activePlayer.restart();
   if (activePayload !== undefined) buildControls(activePayload, activePlayer);
-  lastEventCount = -1;
-  renderEvents();
   updatePlayButton();
 });
 

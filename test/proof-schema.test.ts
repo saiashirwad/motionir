@@ -46,8 +46,8 @@ const tracesOf = (scene: Scene): ReadonlyArray<Trace> => {
     ]),
   );
   return [0, duration / 3, duration / 2, duration].flatMap((time) => [
-    { time, params: {}, events: [] },
-    { time, params, events: [] },
+    { time, params: {} },
+    { time, params },
   ]);
 };
 

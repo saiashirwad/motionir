@@ -2,13 +2,12 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import type { Scene } from "motionir";
 import { createTimeline, type TimelineMode } from "../timeline.ts";
-import { Event, Params, Property } from "../trace.ts";
+import { Params, Property } from "../trace.ts";
 import { palette } from "./palette.ts";
 
 export const TimelineArgs = Schema.Struct({
   time: Schema.Finite,
   params: Params,
-  events: Schema.Array(Event),
   focused: Schema.Array(Schema.String),
   active: Schema.Boolean,
   restarts: Schema.Finite,
@@ -58,7 +57,6 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
           let latest = {
             time: args.time,
             params: args.params,
-            events: args.events,
           };
           let width = scroller.clientWidth;
           let height = scroller.clientHeight;
@@ -155,7 +153,6 @@ export const timeline = (scene: Scene, mode: TimelineMode) =>
               latest = {
                 time: next.time,
                 params: next.params,
-                events: next.events,
               };
               if (next.restarts !== restarts) {
                 restarts = next.restarts;

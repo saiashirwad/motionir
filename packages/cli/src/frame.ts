@@ -2,7 +2,7 @@ import { Prover, SceneLoader, type LoadedScene } from "@motionir/effect";
 import { Console, Effect, Option, Path, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { InputError } from "./errors.ts";
-import { event, file, json, out, param, scene, stateOf } from "./input.ts";
+import { file, json, out, param, scene, stateOf } from "./input.ts";
 import { FrameOutput, print, reporting, save } from "./output.ts";
 import { Renderer } from "./Renderer.ts";
 import {
@@ -73,7 +73,6 @@ export const frame = Command.make(
       Flag.atLeast(0),
     ),
     param,
-    event,
     check: Flag.Int("check").pipe(
       Flag.withDescription(
         "Draw the counterexample of this failing check, by its number in prove, with its layers outlined",
@@ -101,8 +100,12 @@ export const frame = Command.make(
         });
       const cells = yield* Option.match(input.check, {
         onNone: () =>
-          Effect.map(stateOf(ir, input), (state) =>
-            moments(state, input.at.length > 0 ? input.at : [0], input.mark),
+          Effect.map(stateOf(ir, input.param), (params) =>
+            moments(
+              { params },
+              input.at.length > 0 ? input.at : [0],
+              input.mark,
+            ),
           ),
         onSome: Effect.fn(function* (index) {
           const [timed] = yield* Stream.runCollect(
@@ -120,10 +123,11 @@ export const frame = Command.make(
                   : `check ${index} is ${outcome.status}: it has no counterexample to draw`,
             });
           const { trace } = outcome.counterexample;
-          return moments(trace, input.at.length > 0 ? input.at : [trace.time], [
-            ...outcome.layers,
-            ...input.mark,
-          ]);
+          return moments(
+            { params: trace.params },
+            input.at.length > 0 ? input.at : [trace.time],
+            [...outcome.layers, ...input.mark],
+          );
         }),
       });
       yield* shoot(loaded, cells, input, "frame");
@@ -133,13 +137,13 @@ export const frame = Command.make(
 ).pipe(
   Command.withShortDescription("Render moments of the scene to a PNG"),
   Command.withDescription(
-    "Render the scene to a PNG at one moment, or several moments side by side, with any params and events applied.",
+    "Render the scene to a PNG at one moment, or several moments side by side, with any params applied.",
   ),
   Command.withExamples([
     {
       command:
-        "motionir frame examples/lamp.ts --at 1.2 --param brightness=10 --event power=off@1",
-      description: "One frame, 0.2 s into switching off at low brightness",
+        "motionir frame examples/lamp.ts --at 1.2 --param brightness=10 --param power=off",
+      description: "One frame at 1.2 s with low brightness and power off",
     },
     {
       command:

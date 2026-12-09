@@ -4,7 +4,6 @@ import {
   createTransport,
   fontFileName,
   fontSpecsOf,
-  settleEnd,
   step,
   timeOf,
   traceOf,
@@ -13,7 +12,7 @@ import {
 } from "@motionir/player";
 import { serializeScene } from "@motionir/player/serialize";
 import { Effect, Schema } from "effect";
-import { keyframes, scene } from "motionir";
+import { scene } from "motionir";
 import { inter, notoSansJP } from "motionir/fonts";
 import { requestFlow } from "../../../examples/request-flow.ts";
 import {
@@ -28,19 +27,8 @@ const fontFileUrl = (_family: string, _weight: number, file: string) =>
 const sampleScene = scene(
   { size: [240, 120], duration: 2, fonts: [...inter, ...notoSansJP] },
   (s) => {
-    const mode = s.choice("mode", ["idle", "active"], { transition: 0.4 });
+    const mode = s.choice("mode", ["idle", "active"]);
     const level = s.range("level", { min: 0, max: 100, initial: 20 });
-    const pop = s.since("pop", mode, {
-      edge: "enter",
-      value: "active",
-      duration: 0.6,
-    });
-    s.rect("pulse", {
-      size: [20, 20],
-      offset: [20, 20],
-      opacity: keyframes(pop, [0, 0.2], [0.4, 0.4], [0.6, 1]),
-      fill: "#22c55e",
-    });
     s.rect("box", {
       size: [80, 40],
       offset: mode.match({ idle: [80, 60], active: [160, 60] }),
@@ -53,12 +41,12 @@ const sampleScene = scene(
       weight: 600,
       fill: "#ffffff",
     });
-    return { mode, level, pop };
+    return { mode, level };
   },
 );
 
 describe("shared transport semantics", () => {
-  test("stamps choices and ranges identically while playing vs paused", () => {
+  test("updates params and preserves playhead on choose and set while playing or paused", () => {
     let state = createTransport(10, {
       playing: true,
       params: { mode: "idle" },
@@ -66,35 +54,29 @@ describe("shared transport semantics", () => {
     expect(traceOf(state, 10.5)).toEqual({
       time: 0.5,
       params: { mode: "idle" },
-      events: [],
     });
 
     state = step(
       state,
-      { kind: "choose", param: "mode", value: "active", transition: 0.4 },
+      { kind: "choose", param: "mode", value: "active" },
       10.5,
     );
-    expect(state.events).toEqual([
-      { kind: "choose", at: 0.5, param: "mode", value: "active" },
-    ]);
+    expect(state.params).toEqual({ mode: "active" });
+    expect(state.at).toBe(0.5);
+    expect(state.since).toBe(10.5);
 
     state = step(state, { kind: "set", param: "level", value: 75 }, 11.0);
-    expect(state.events).toEqual([
-      { kind: "choose", at: 0.5, param: "mode", value: "active" },
-      { kind: "set", at: 1.0, param: "level", value: 75 },
-    ]);
+    expect(state.params).toEqual({ mode: "active", level: 75 });
+    expect(state.at).toBe(1.0);
+    expect(state.since).toBe(11.0);
 
     state = step(state, { kind: "scrub", time: 0.75 }, 12.0);
     expect(state.playing).toBe(false);
     expect(timeOf(state, 99)).toBe(0.75);
 
-    state = step(
-      state,
-      { kind: "choose", param: "mode", value: "idle", transition: 0.5 },
-      13.0,
-    );
-    expect(state.params).toEqual({ mode: "idle" });
-    expect(state.events).toEqual([]);
+    state = step(state, { kind: "choose", param: "mode", value: "idle" }, 13.0);
+    expect(state.params).toEqual({ mode: "idle", level: 75 });
+    expect(timeOf(state, 99)).toBe(0.75);
 
     state = step(state, { kind: "restart", params: { mode: "idle" } }, 15.0);
     expect(state).toEqual({
@@ -102,29 +84,26 @@ describe("shared transport semantics", () => {
       at: 0,
       since: 15,
       params: { mode: "idle" },
-      events: [],
     });
   });
 
-  test("settleEnd and wrapLoop wait for in-flight transitions and fold settled params", () => {
+  test("wrapLoop wraps elapsed time past ir.duration while preserving params", () => {
     const ir = sampleScene.ir;
     const base = createTransport(0, { playing: true });
     const chosen = step(
       base,
-      { kind: "choose", param: "mode", value: "active", transition: 0.4 },
+      { kind: "choose", param: "mode", value: "active" },
       1.8,
     );
-    expect(settleEnd(ir, chosen.events)).toBeCloseTo(2.4, 6);
 
-    const midTrigger = wrapLoop(chosen, ir, 2.1);
-    expect(midTrigger).toBe(chosen);
+    const beforeEnd = wrapLoop(chosen, ir, 1.9);
+    expect(beforeEnd).toBe(chosen);
 
     const wrapped = wrapLoop(chosen, ir, 2.5);
     expect(wrapped.playing).toBe(true);
     expect(wrapped.at).toBeCloseTo(0.5, 6);
     expect(wrapped.since).toBe(2.5);
     expect(wrapped.params).toEqual({ mode: "active" });
-    expect(wrapped.events).toEqual([]);
   });
 });
 
@@ -213,11 +192,7 @@ describe("Chrome-backed player pixel fidelity", () => {
       expect(result.errors[5]).toContain("seek");
       expect(result.trace).toEqual({
         time: 0.7,
-        params: {},
-        events: [
-          { kind: "choose", at: 0.5, param: "mode", value: "active" },
-          { kind: "set", at: 0.7, param: "level", value: 80 },
-        ],
+        params: { mode: "active", level: 80 },
       });
     },
   );
@@ -279,14 +254,13 @@ describe("Chrome-backed player pixel fidelity", () => {
       });
       expect(result.trace.time).toBeCloseTo(0.6, 5);
       expect(result.trace.params).toEqual({ theme: "light" });
-      expect(result.trace.events).toEqual([]);
       expect(result.mae).toBe(0);
       expect(result.max).toBe(0);
     },
   );
 
   test.skipIf(chrome === undefined)(
-    "set() while paused at t=0 and mid-transition immediately renders the chosen state",
+    "set() while paused at t=0 and mid-playback immediately renders the chosen variant",
     async () => {
       const serialized = serializeScene(sampleScene, { fontUrl: fontFileUrl });
       const atZero = await comparePlayer({
@@ -321,15 +295,12 @@ describe("Chrome-backed player pixel fidelity", () => {
       expect(atLate.mae).toBe(0);
       expect(atLate.max).toBe(0);
       expect(atLate.trace.params).toEqual({ mode: "active" });
-      expect(atLate.trace.events).toEqual([]);
 
       const PixelCheck = Schema.Struct({
         leftAlpha: Schema.Int,
         rightBlue: Schema.Int,
-        pulseAlphaAtZero: Schema.Int,
         lateLeftAlpha: Schema.Int,
         lateRightBlue: Schema.Int,
-        pulseAlphaAtLate: Schema.Int,
       });
       const pixels = await evalPlayer(
         PixelCheck,
@@ -344,43 +315,36 @@ describe("Chrome-backed player pixel fidelity", () => {
         const ctx = canvas.getContext("2d");
         const left = ctx.getImageData(80, 60, 1, 1).data;
         const right = ctx.getImageData(160, 60, 1, 1).data;
-        const pulseZero = ctx.getImageData(20, 20, 1, 1).data;
         player.seek(1.0);
         player.set("mode", "idle");
         player.set("mode", "active");
         const lateLeft = ctx.getImageData(80, 60, 1, 1).data;
         const lateRight = ctx.getImageData(160, 60, 1, 1).data;
-        const pulseLate = ctx.getImageData(20, 20, 1, 1).data;
         player.destroy();
         return {
           leftAlpha: left[3],
           rightBlue: right[2],
-          pulseAlphaAtZero: pulseZero[3],
           lateLeftAlpha: lateLeft[3],
           lateRightBlue: lateRight[2],
-          pulseAlphaAtLate: pulseLate[3],
         };
         `,
       );
       expect(pixels.leftAlpha).toBe(0);
       expect(pixels.rightBlue).toBeGreaterThan(200);
-      expect(pixels.pulseAlphaAtZero).toBe(255);
       expect(pixels.lateLeftAlpha).toBe(0);
       expect(pixels.lateRightBlue).toBeGreaterThan(200);
-      expect(pixels.pulseAlphaAtLate).toBe(255);
     },
   );
 
   test.skipIf(chrome === undefined)(
-    "stops rAF when a non-looping animation ends, restarts on set/play, bounds event growth, and does not cache failed font loads",
+    "stops rAF when a non-looping animation ends, restarts on seek/play, updates params, and does not cache failed font loads",
     async () => {
       const serialized = serializeScene(sampleScene, { fontUrl: fontFileUrl });
       const Result = Schema.Struct({
         rafAfterEnd: Schema.Int,
-        rafAfterSet: Schema.Int,
-        rafAfterSetSettled: Schema.Int,
         rafAfterSeekPlay: Schema.Int,
-        eventCount: Schema.Int,
+        rafAfterSetWhilePlaying: Schema.Int,
+        rafAfterSettled: Schema.Int,
         finalLevel: Schema.Number,
         firstFontFailed: Schema.Boolean,
         secondFontSucceeded: Schema.Boolean,
@@ -419,25 +383,23 @@ describe("Chrome-backed player pixel fidelity", () => {
           flushFrame();
           const rafAfterEnd = queued.size;
 
-          clock = 3.0;
-          player.set("mode", "active");
-          const rafAfterSet = queued.size;
-
-          clock = 4.0;
-          flushFrame();
-          const rafAfterSetSettled = queued.size;
-
           player.seek(0.5);
           player.play();
           const rafAfterSeekPlay = queued.size;
+
+          clock = 2.8;
+          player.set("mode", "active");
+          const rafAfterSetWhilePlaying = queued.size;
+
+          clock = 4.5;
+          flushFrame();
+          const rafAfterSettled = queued.size;
 
           for (let i = 0; i < 120; i++) {
             clock += 0.01;
             player.set("level", i % 101);
           }
-          const trace = player.trace;
-          const eventCount = trace.events.length;
-          const finalLevel = Number(trace.events.at(-1)?.value ?? trace.params.level);
+          const finalLevel = Number(player.trace.params.level);
           player.destroy();
 
           const origLoad = FontFace.prototype.load;
@@ -469,10 +431,9 @@ describe("Chrome-backed player pixel fidelity", () => {
 
           return {
             rafAfterEnd,
-            rafAfterSet,
-            rafAfterSetSettled,
             rafAfterSeekPlay,
-            eventCount,
+            rafAfterSetWhilePlaying,
+            rafAfterSettled,
             finalLevel,
             firstFontFailed,
             secondFontSucceeded,
@@ -484,10 +445,9 @@ describe("Chrome-backed player pixel fidelity", () => {
         `,
       );
       expect(result.rafAfterEnd).toBe(0);
-      expect(result.rafAfterSet).toBe(1);
-      expect(result.rafAfterSetSettled).toBe(0);
       expect(result.rafAfterSeekPlay).toBe(1);
-      expect(result.eventCount).toBeLessThanOrEqual(64);
+      expect(result.rafAfterSetWhilePlaying).toBe(1);
+      expect(result.rafAfterSettled).toBe(0);
       expect(result.finalLevel).toBe(18);
       expect(result.firstFontFailed).toBe(true);
       expect(result.secondFontSucceeded).toBe(true);

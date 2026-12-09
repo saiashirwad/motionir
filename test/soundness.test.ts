@@ -8,12 +8,10 @@ import {
   scene,
   time,
   type Ease,
-  type Event,
   type Scene,
 } from "motionir";
 import {
   apart,
-  clock,
   fits,
   inside,
   is,
@@ -23,7 +21,6 @@ import {
   onStage,
   readableSize,
   says,
-  settled,
   shown,
   within,
   type Predicate,
@@ -137,7 +134,7 @@ describe("prove is sound", () => {
 
   test("siblings touching inside an eased, scaling group pass", () => {
     const [obligation] = lower(touching.ir, apart("g/a", "g/b"));
-    const timeline = motionOf(touching.ir).timeline({ params: {}, events: [] });
+    const timeline = motionOf(touching.ir).timeline({ params: {} });
     const solved = failingIntervals(
       timeline,
       obligation!.holds,
@@ -177,7 +174,7 @@ describe("prove is sound", () => {
       });
     });
     const nan = left("g").sub(left("g"));
-    const timeline = motionOf(empty.ir).timeline({ params: {}, events: [] });
+    const timeline = motionOf(empty.ir).timeline({ params: {} });
     for (const holds of [
       nan.ge(0),
       nan.lt(0),
@@ -291,145 +288,6 @@ describe("prove is sound", () => {
       ),
     }));
     failure(groupStep, check("onStage", onStage(groupStep.refs.g.box)));
-  });
-
-  test("C2: discrete choice properties keep their origin state at t === event.at", () => {
-    const contentScene = scene({ size: [400, 200], duration: 2 }, (s) => {
-      const mode = s.choice("mode", ["a", "b"], { transition: 0.5 });
-      const box = s.rect("box", { size: [60, 40], offset: [200, 100] });
-      const label = s.text("label", {
-        content: mode.match({ a: "A-very-long-label-overflow", b: "B" }),
-        offset: [200, 100],
-        fontSize: 16,
-      });
-      return { mode, box, label };
-    });
-    const saysCheck = check(
-      "says B",
-      is(contentScene.refs.mode, "b").implies(
-        says(contentScene.refs.label, "B"),
-      ),
-    );
-    const saysFail = failure(contentScene, saysCheck);
-    expect(
-      at(contentScene, saysFail.counterexample.trace).holds(saysCheck.holds),
-    ).toBe(false);
-
-    const fitsCheck = check(
-      "fits when b",
-      is(contentScene.refs.mode, "b").implies(
-        fits(contentScene.refs.label, contentScene.refs.box),
-      ),
-    );
-    const fitsFail = failure(contentScene, fitsCheck);
-    expect(
-      at(contentScene, fitsFail.counterexample.trace).holds(fitsCheck.holds),
-    ).toBe(false);
-
-    const visScene = scene({ size: [400, 200], duration: 2 }, (s) => {
-      const mode = s.choice("mode", ["a", "b"], {
-        transition: 0.5,
-        ease: cubic(0.2, 0.8, 0.2, 1),
-      });
-      const boxA = s.rect("boxA", {
-        size: [40, 40],
-        offset: [500, 100],
-        visible: mode.is("a"),
-      });
-      return { mode, boxA };
-    });
-    const visCheck = check(
-      "hidden when b",
-      is(visScene.refs.mode, "b").implies(shown(visScene.refs.boxA).not()),
-    );
-    const visFail = failure(visScene, visCheck);
-    expect(
-      at(visScene, visFail.counterexample.trace).holds(visCheck.holds),
-    ).toBe(false);
-
-    const trigScene = scene({ size: [400, 200], duration: 1 }, (s) => {
-      const mode = s.choice("mode", ["a", "b"], { transition: 0.5 });
-      const trig = s.since("trig", mode, {
-        edge: "enter",
-        value: "b",
-        duration: 0.5,
-      });
-      const label = s.text("label", {
-        content: mode.match({ a: "A", b: "B" }),
-        offset: [200, 100],
-        fontSize: 16,
-      });
-      return { mode, trig, label };
-    });
-    const trigCheck = check(
-      "trig active implies B",
-      clock(trigScene.refs.trig)
-        .lt(0.5)
-        .implies(says(trigScene.refs.label, "B")),
-    );
-    const trigFail = failure(trigScene, trigCheck);
-    expect(
-      at(trigScene, trigFail.counterexample.trace).holds(trigCheck.holds),
-    ).toBe(false);
-
-    const exclusive = scene({ size: [400, 200], duration: 2 }, (s) => {
-      const mode = s.choice("mode", ["a", "b"], { transition: 0.3 });
-      const panelA = s.rect("panelA", {
-        size: [80, 40],
-        offset: [200, 100],
-        visible: mode.is("a"),
-      });
-      const panelB = s.rect("panelB", {
-        size: [80, 40],
-        offset: [200, 100],
-        visible: mode.is("b"),
-      });
-      return { mode, panelA, panelB };
-    });
-    expect(
-      prove(exclusive, [
-        check("apart", apart(exclusive.refs.panelA, exclusive.refs.panelB)),
-      ]).outcomes[0]!.status,
-    ).toBe("pass");
-  });
-
-  test("C3: step-eased choice with age spanning transition encloses target state", () => {
-    const stepSince = scene({ size: [400, 200], duration: 2 }, (s) => {
-      const mode = s.choice("mode", ["a", "b"], {
-        initial: "a",
-        transition: 0.5,
-        ease: easing.step,
-      });
-      const trig = s.since("trig", mode, {
-        edge: "enter",
-        value: "b",
-        duration: 2,
-      });
-      const box1 = s.rect("box1", {
-        size: [40, 40],
-        offset: mode.match({ a: [100, 100], b: [200, 100] }),
-      });
-      const box2 = s.rect("box2", {
-        size: [40, 40],
-        offset: keyframes(
-          trig,
-          [0, [300, 100], easing.step],
-          [1, [200, 100], easing.step],
-          [2, [300, 100]],
-        ),
-      });
-      return { mode, trig, box1, box2 };
-    });
-    const found = failure(
-      stepSince,
-      check("apart", apart(stepSince.refs.box1, stepSince.refs.box2)),
-    );
-    expect(found.counterexample.trace.events.length).toBe(1);
-    expect(
-      at(stepSince, found.counterexample.trace).holds(
-        apart(stepSince.refs.box1, stepSince.refs.box2),
-      ),
-    ).toBe(false);
   });
 
   test("M2: tiny positive opacity matches frame.visible > 0", () => {
@@ -572,10 +430,6 @@ describe("prove is sound", () => {
     for (let seed = 1; seed <= 80; seed++) {
       const r = random(seed * 2654435761);
       const duration = r.pick([1, 1.5, 2]);
-      const transition = r.pick([0, 0.25, 0.4, 0.5]);
-      const modeEase = r.pick(easings);
-      const sinceDur = r.pick([0.2, 0.5, 1.2]);
-      const sinceEdge = r.pick(["enter", "exit"] as const);
       const kfEase1 = r.pick(easings);
       const kfEase2 = r.pick(easings);
       const rangeEase = r.pick(easings);
@@ -588,15 +442,8 @@ describe("prove is sound", () => {
       const s = scene({ size: [400, 200], duration }, (b) => {
         const mode = b.choice("mode", ["a", "b", "c"], {
           initial: r.pick(["a", "b", "c"]),
-          transition,
-          ease: modeEase,
         });
         const lvl = b.range("lvl", { min: 0, max: 100, initial: 50 });
-        const trig = b.since("trig", mode, {
-          edge: sinceEdge,
-          value: "b",
-          duration: sinceDur,
-        });
         const st = b.stagger("st", {
           count: staggerCount,
           step: staggerStep,
@@ -656,16 +503,12 @@ describe("prove is sound", () => {
           offset: r.chance(0.5)
             ? keyframes(lvl, [0, [r0, 100], rangeEase], [100, [r1, 100]])
             : keyframes(
-                trig,
+                st[0]!,
                 [0, [r0, 100], kfEase1],
-                [sinceDur * 0.5, [r1, 100], kfEase2],
-                [sinceDur, [r0, 100]],
+                [staggerDur * 0.5, [r1, 100], kfEase2],
+                [staggerDur, [r0, 100]],
               ),
-          visible: r.chance(0.35)
-            ? trig.active
-            : r.chance(0.35)
-              ? mode.is("b")
-              : true,
+          visible: r.chance(0.35) ? mode.is("b") : true,
           fill: r.pick(colors),
         });
 
@@ -681,7 +524,7 @@ describe("prove is sound", () => {
           fill: r.pick(colors),
         });
 
-        return { mode, lvl, trig, bg, box1, box2, label };
+        return { mode, lvl, bg, box1, box2, label };
       });
 
       const candidates: ReadonlyArray<Predicate> = [
@@ -692,11 +535,6 @@ describe("prove is sound", () => {
         is(s.refs.mode, "b").implies(says(s.refs.label, "OK")),
         is(s.refs.mode, "b").implies(fits(s.refs.label, s.refs.box2)),
         is(s.refs.mode, "b").implies(shown(s.refs.box1).not()),
-        settled(s.refs.mode).implies(onStage(s.refs.box1)),
-        settled(s.refs.mode).not().implies(onStage(s.refs.box1)),
-        clock(s.refs.trig)
-          .lt(sinceDur * 0.75)
-          .implies(onStage(s.refs.box1)),
         within(s.refs.box1, "offset", [
           [20, 40],
           [380, 160],
@@ -723,62 +561,25 @@ describe("prove is sound", () => {
           continue;
         }
         passed++;
-        const end = s.ir.duration + Math.max(transition, sinceDur);
         const values = ["a", "b", "c"] as const;
         const traces: Array<{
           readonly params: Record<string, string | number>;
-          readonly events: ReadonlyArray<Event>;
         }> = [
-          { params: { mode: "a", lvl: 0 }, events: [] },
-          { params: { mode: "b", lvl: 50 }, events: [] },
-          { params: { mode: "c", lvl: 100 }, events: [] },
+          { params: { mode: "a", lvl: 0 } },
+          { params: { mode: "b", lvl: 50 } },
+          { params: { mode: "c", lvl: 100 } },
         ];
         for (let k = 0; k < 6; k++) {
-          const params: Record<string, string | number> = {
-            mode: r.pick(values),
-            lvl: r.pick([0, 25, 50, 75, 100, r.between(0, 100)]),
-          };
-          const events: Event[] = [];
-          const count = r.int(1, 3);
-          let cursor = r.pick([0, r.between(0, duration), duration]);
-          for (let e = 0; e < count; e++) {
-            const evAt =
-              e === 0
-                ? cursor
-                : r.pick([
-                    cursor,
-                    Math.min(end, cursor + r.between(0, 0.35)),
-                    r.between(0, end),
-                  ]);
-            cursor = evAt;
-            events.push({
-              kind: "choose",
-              at: evAt,
-              param: "mode",
-              value: r.pick(values),
-            });
-          }
-          traces.push({ params, events });
+          traces.push({
+            params: {
+              mode: r.pick(values),
+              lvl: r.pick([0, 25, 50, 75, 100, r.between(0, 100)]),
+            },
+          });
         }
         for (const base of traces) {
-          const timeSet = new Set<number>([0, duration, end]);
-          for (let i = 0; i <= 24; i++) timeSet.add((end * i) / 24);
-          for (const ev of base.events) {
-            for (const dt of [
-              0,
-              1e-6,
-              1e-3,
-              transition * 0.5,
-              transition - 1e-6,
-              transition,
-              transition + 1e-6,
-              sinceDur * 0.5,
-              sinceDur,
-            ]) {
-              const t = ev.at + dt;
-              if (t >= 0 && t <= end) timeSet.add(t);
-            }
-          }
+          const timeSet = new Set<number>([0, duration]);
+          for (let i = 0; i <= 24; i++) timeSet.add((duration * i) / 24);
           for (const t of timeSet) {
             if (!at(s, { ...base, time: t }).holds(pred)) {
               violations.push(

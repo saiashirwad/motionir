@@ -175,7 +175,7 @@ describe("prove", () => {
 
 describe("frame", () => {
   effect(
-    "renders one cell per --at with params and events applied, and writes the PNG",
+    "renders one cell per --at with params applied, and writes the PNG",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -189,8 +189,8 @@ describe("frame", () => {
         "2",
         "--param",
         "theme=light",
-        "--event",
-        "density=verbose@1",
+        "--param",
+        "density=verbose",
         "--mark",
         "worker/box",
         "--out",
@@ -203,10 +203,7 @@ describe("frame", () => {
           label: "t=1s",
           trace: {
             time: 1,
-            params: { theme: "light" },
-            events: [
-              { kind: "choose", at: 1, param: "density", value: "verbose" },
-            ],
+            params: { theme: "light", density: "verbose" },
           },
           marks: ["worker/box"],
           box: [16, 16, 520, 260],
@@ -259,11 +256,11 @@ describe("frame", () => {
         ],
       });
       expect(
-        yield* Effect.flip(run(["frame", diagram, "--event", "volume=3@1"])),
+        yield* Effect.flip(run(["frame", diagram, "--param", "volume=3"])),
       ).toMatchObject({
         _tag: "InputError",
         message:
-          "events.0: unknown param volume; the params are theme, density",
+          "params.volume: unknown param volume; the params are theme, density",
       });
       expect(
         yield* Effect.flip(run(["frame", diagram, "--check", "4"])),
@@ -354,7 +351,7 @@ test("frames draw text with the bundled faces, not a fallback", () =>
         cells: [
           {
             label: "",
-            trace: { time: 0, params: {}, events: [] },
+            trace: { time: 0, params: {} },
             marks: [],
             box: [0, 0, ...ir.size],
           },

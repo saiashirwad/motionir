@@ -1,11 +1,11 @@
 import {
   clamp,
-  clockParam,
   defaults,
   ease,
   isDiscrete,
   mix,
   own,
+  rangeDriver,
   sizeOf,
   textBoxOf,
   type Base,
@@ -17,7 +17,6 @@ import type {
   Clock,
   Color,
   Ease,
-  Event,
   Keyframe,
   Paint,
   Property,
@@ -45,14 +44,6 @@ export type Shape<T> =
       readonly from: T;
       readonly to: T;
       readonly ease: Cubic;
-    }
-  | {
-      readonly kind: "blend";
-      readonly t0: number;
-      readonly t1: number;
-      readonly from: T;
-      readonly to: Shape<T>;
-      readonly ease: Ease;
     };
 
 export interface Track<T> {
@@ -74,7 +65,6 @@ export interface Source {
   readonly ir: SceneIR;
   readonly base: Base;
   readonly until: number;
-  events(id: string): ReadonlyArray<Event>;
   timing(id: string): Timing;
 }
 
@@ -107,12 +97,6 @@ export function shapeAt<T>(shape: Shape<T>, t: number, lerp: Mix<T>): T {
         shape.to,
         ease(shape.ease, progress(t, shape.t0, shape.t1)),
       );
-    case "blend":
-      return lerp(
-        shape.from,
-        shapeAt(shape.to, t, lerp),
-        ease(shape.ease, clamp(progress(t, shape.t0, shape.t1), 0, 1)),
-      );
   }
 }
 
@@ -126,13 +110,6 @@ export function locate(knots: ArrayLike<number>, t: number): number {
   }
   return low;
 }
-
-const lineAt = <T>(line: Line<T>, t: number, lerp: Mix<T>): T => {
-  const i = locate(line.knots, t);
-  return line.knots[i] === t
-    ? line.points[i]!
-    : shapeAt(line.shapes[i]!, t, lerp);
-};
 
 const start = <T>(point: T, shape: Shape<T>): Builder<T> => ({
   knots: [-Infinity],
@@ -150,29 +127,6 @@ function knot<T>(b: Builder<T>, t: number, point: T, shape: Shape<T>): void {
   b.knots.push(t);
   b.points.push(point);
   b.shapes.push(shape);
-}
-
-const gap = <T>(b: Builder<T>, shape: Shape<T>): void => {
-  b.shapes[b.shapes.length - 1] = shape;
-};
-
-function copy<T>(
-  b: Builder<T>,
-  line: Line<T>,
-  lo: number,
-  hi: number,
-  point: (t: number, p: T) => T,
-  shape: (s: Shape<T>) => Shape<T>,
-): void {
-  let i = locate(line.knots, lo);
-  gap(b, shape(line.shapes[i]!));
-  for (i += 1; i < line.knots.length && line.knots[i]! < hi; i++)
-    knot(
-      b,
-      line.knots[i]!,
-      point(line.knots[i]!, line.points[i]!),
-      shape(line.shapes[i]!),
-    );
 }
 
 type PropertyValue = PropertyMap[Property];
@@ -221,87 +175,22 @@ function simplify<T extends PropertyValue>(line: Builder<T>): Line<T> {
   return out;
 }
 
-function rangeAt(src: Source, id: string, t: number): number {
-  const param = own(src.ir.params, id);
-  if (param?.kind !== "range") throw new Error(`param ${id} is not a range`);
-  const events = src.events(id);
-  let last: Event | undefined;
-  for (const event of events) if (event.at <= t) last = event;
-  const initial = src.base.params[id];
-  return last?.kind === "set"
-    ? last.value
-    : typeof initial === "number"
-      ? initial
-      : param.initial;
-}
-
-function choiceAt(src: Source, id: string, t: number): string {
+export function paramAt(src: Source, id: string): string | number {
   const param = own(src.ir.params, id);
   if (param === undefined) throw new Error(`unknown param ${id}`);
-  if (param.kind !== "choice") throw new Error(`param ${id} is not a choice`);
-  let last: string | undefined;
-  for (const event of src.events(id))
-    if (event.at <= t && event.kind === "choose") last = event.value;
-  const initial = src.base.params[id];
-  return last ?? (typeof initial === "string" ? initial : param.initial);
-}
-
-export function paramAt(src: Source, id: string, t: number): string | number {
-  const param = own(src.ir.params, id);
-  if (param === undefined) throw new Error(`unknown param ${id}`);
-  return param.kind === "range" ? rangeAt(src, id, t) : choiceAt(src, id, t);
-}
-
-export function settledAt(src: Source, id: string, t: number): boolean {
-  const param = own(src.ir.params, id);
-  if (param === undefined) throw new Error(`unknown param ${id}`);
-  if (param.kind !== "choice") throw new Error(`param ${id} is not a choice`);
-  if (param.transition === 0) return true;
-  let last: number | undefined;
-  for (const event of src.events(id))
-    if (event.at <= t && event.kind === "choose") last = event.at;
-  return last === undefined || t - last >= param.transition;
+  return own(src.base.params, id) ?? param.initial;
 }
 
 const wrap = (u: number, period: number): number =>
   ((u % period) + period) % period;
 
-function firesOf(
-  src: Source,
-  clock: Extract<Clock, { kind: "since" }>,
-): ReadonlyArray<number> {
-  const param = own(src.ir.params, clock.param);
-  if (param === undefined) throw new Error(`unknown param ${clock.param}`);
-  if (param.kind !== "choice")
-    throw new Error(`param ${clock.param} is not a choice`);
-  const initial = own(src.base.params, clock.param);
-  let prev = typeof initial === "string" ? initial : param.initial;
-  const out: number[] = [];
-  for (const event of src.events(clock.param)) {
-    if (event.kind !== "choose") continue;
-    const fired =
-      clock.edge === "enter"
-        ? prev !== clock.value && event.value === clock.value
-        : prev === clock.value && event.value !== clock.value;
-    if (fired) out.push(event.at);
-    prev = event.value;
-  }
-  return out;
-}
-
 function clockAt(src: Source, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(src.ir.clocks, id);
   if (clock === undefined) {
-    if (own(src.ir.params, id)?.kind === "range") return rangeAt(src, id, t);
+    if (own(src.ir.params, id)?.kind === "range")
+      return Number(paramAt(src, id));
     throw new Error(`unknown clock ${id}`);
-  }
-  if (clock.kind === "since") {
-    let last: number | undefined;
-    for (const fire of firesOf(src, clock)) if (fire <= t) last = fire;
-    return last === undefined
-      ? clock.duration
-      : clamp(t - last, 0, clock.duration);
   }
   const parent = clockAt(src, clock.parent, t);
   if (clock.kind === "span")
@@ -314,7 +203,7 @@ interface Step {
   readonly branch: (middle: number) => (u: number) => number;
 }
 
-function step(clock: Extract<Clock, { kind: "span" | "loop" }>): Step {
+function step(clock: Clock): Step {
   if (clock.kind === "span") {
     const end = clock.start + clock.duration;
     return {
@@ -372,61 +261,17 @@ const sortedUnique = (
     .toSorted((a, b) => a - b)
     .filter((value, i, all) => i === 0 || value - all[i - 1]! > gap);
 
-function held(src: Source, id: string): ReadonlyArray<Piece<number>> {
-  const { until } = src;
-  const breaks = sortedUnique([
-    0,
-    ...src
-      .events(id)
-      .filter((event) => event.at <= until)
-      .map((event) => event.at)
-      .filter((at) => at > 0 && at < until),
-    until,
-  ]);
-  if (breaks.length < 2) {
-    const value = rangeAt(src, id, 0);
-    return [{ from: 0, to: 0, start: value, end: value }];
-  }
-  return breaks.slice(1).map((to, i) => {
-    const from = breaks[i]!;
-    const value = rangeAt(src, id, (from + to) / 2);
-    return { from, to, start: value, end: value };
-  });
-}
-
-function sincePieces(
-  src: Source,
-  clock: Extract<Clock, { kind: "since" }>,
-): ReadonlyArray<Piece<number>> {
-  const { until } = src;
-  const D = clock.duration;
-  const fires = firesOf(src, clock).filter((f) => f <= until);
-  if (fires.length === 0) return [{ from: 0, to: until, start: D, end: D }];
-  const out: Piece<number>[] = [];
-  if (fires[0]! > 0) out.push({ from: 0, to: fires[0]!, start: D, end: D });
-  for (let i = 0; i < fires.length; i++) {
-    const f = fires[i]!;
-    const next = fires[i + 1] ?? Infinity;
-    if (f === next) continue;
-    const rampEnd = Math.min(f + D, next, until);
-    if (rampEnd > f)
-      out.push({ from: f, to: rampEnd, start: 0, end: rampEnd - f });
-    const holdEnd = Math.min(next, until);
-    if (holdEnd > rampEnd)
-      out.push({ from: rampEnd, to: holdEnd, start: D, end: D });
-  }
-  return out.length === 0 ? [{ from: 0, to: 0, start: 0, end: 0 }] : out;
-}
-
 function piecesOf(src: Source, id: string): ReadonlyArray<Piece<number>> {
   if (id === global)
     return [{ from: 0, to: src.until, start: 0, end: src.until }];
   const clock = own(src.ir.clocks, id);
   if (clock === undefined) {
-    if (own(src.ir.params, id)?.kind === "range") return held(src, id);
+    if (own(src.ir.params, id)?.kind === "range") {
+      const value = Number(paramAt(src, id));
+      return [{ from: 0, to: src.until, start: value, end: value }];
+    }
     throw new Error(`unknown clock ${id}`);
   }
-  if (clock.kind === "since") return sincePieces(src, clock);
   const { cuts, branch } = step(clock);
   return src
     .timing(clock.parent)
@@ -461,7 +306,7 @@ export function timingOf(src: Source, id: string): Timing {
       knot(b, piece.from, at(piece.from), shapeOf(piece));
   if (src.until > b.knots.at(-1)!)
     knot(b, src.until, at(src.until), hold(at(src.until)));
-  return { pieces, line: b, driver: clockParam(src.ir, id), at };
+  return { pieces, line: b, driver: rangeDriver(src.ir, id), at };
 }
 
 interface Context {
@@ -469,16 +314,8 @@ interface Context {
   readonly reads: Map<string, string>;
 }
 
-function project(src: Source, id: string): string {
-  const initial = own(src.base.params, id);
-  return JSON.stringify([
-    initial ?? null,
-    src.events(id).map((event) => [event.at, event.value]),
-  ]);
-}
-
 const read = (ctx: Context, id: string): void => {
-  if (!ctx.reads.has(id)) ctx.reads.set(id, project(ctx.src, id));
+  if (!ctx.reads.has(id)) ctx.reads.set(id, String(paramAt(ctx.src, id)));
 };
 
 const discreteOf = isDiscrete;
@@ -587,87 +424,12 @@ function matchLine<P extends Property>(
   if (param === undefined) throw new Error(`unknown param ${binding.param}`);
   if (param.kind !== "choice")
     throw new Error(`param ${binding.param} is not a choice`);
-  read(ctx, binding.param);
-  const lerp = mix[property] as Mix<PropertyMap[P]>;
-  const discrete = discreteOf(property);
-  const initial = own(src.base.params, binding.param);
-  const settled = typeof initial === "string" ? initial : param.initial;
-  const events = src
-    .events(binding.param)
-    .filter((event) => event.kind === "choose");
-  const lines = new Map<string, Line<PropertyMap[P]>>();
-  const caseLine = (value: string): Line<PropertyMap[P]> => {
-    const found = lines.get(value);
-    if (found !== undefined) return found;
-    const chosen = own(binding.cases, value) ?? binding.default;
-    const made =
-      chosen === undefined
-        ? constant(defaults[property])
-        : lineOf(ctx, property, chosen);
-    lines.set(value, made);
-    return made;
-  };
-  const { transition } = param;
-  const curve = param.ease;
-  const blendValue = (
-    a: PropertyMap[P],
-    b: PropertyMap[P],
-    p: number,
-  ): PropertyMap[P] =>
-    p >= 1
-      ? b
-      : discrete
-        ? curve.kind !== "step" && p > 0
-          ? b
-          : a
-        : lerp(a, b, ease(curve, p));
-  const frozen = new Map<number, PropertyMap[P]>();
-  const foldAt = (j: number, t: number): PropertyMap[P] => {
-    if (j === 0) return lineAt(caseLine(settled), t, lerp);
-    const event = events[j - 1]!;
-    const p = transition === 0 ? 1 : clamp((t - event.at) / transition, 0, 1);
-    const target = lineAt(caseLine(event.value), t, lerp);
-    if (p >= 1) return target;
-    return blendValue(frozenAt(j), target, p);
-  };
-  const frozenAt = (j: number): PropertyMap[P] => {
-    if (!frozen.has(j)) frozen.set(j, foldAt(j - 1, events[j - 1]!.at));
-    return frozen.get(j)!;
-  };
-  const first = caseLine(settled);
-  const b = start(first.points[0]!, first.shapes[0]!);
-  const keep = (_: number, p: PropertyMap[P]) => p;
-  const kept = (s: Shape<PropertyMap[P]>) => s;
-  copy(b, first, -Infinity, events[0]?.at ?? Infinity, keep, kept);
-  events.forEach((event, index) => {
-    const k = index + 1;
-    const a = event.at;
-    const next = events[k]?.at ?? Infinity;
-    const target = caseLine(event.value);
-    knot(b, a, foldAt(k, a), hold(lineAt(target, a, lerp)));
-    if (transition === 0) {
-      copy(b, target, a, next, keep, kept);
-      return;
-    }
-    const end = a + transition;
-    const from = frozenAt(k);
-    const blended = (s: Shape<PropertyMap[P]>): Shape<PropertyMap[P]> => {
-      if (curve.kind === "step") return hold(from);
-      if (discrete) return s;
-      if (s.kind === "hold") {
-        return curve.kind === "linear"
-          ? { kind: "ramp", t0: a, t1: end, from, to: s.value }
-          : { kind: "ease", t0: a, t1: end, from, to: s.value, ease: curve };
-      }
-      return { kind: "blend", t0: a, t1: end, from, to: s, ease: curve };
-    };
-    copy(b, target, a, Math.min(end, next), (t) => foldAt(k, t), blended);
-    if (end < next) {
-      knot(b, end, foldAt(k, end), hold(lineAt(target, end, lerp)));
-      copy(b, target, end, next, keep, kept);
-    }
-  });
-  return simplify(b);
+  const chosen = String(paramAt(src, binding.param));
+  ctx.reads.set(binding.param, chosen);
+  const branch = own(binding.cases, chosen) ?? binding.default;
+  return branch === undefined
+    ? constant(defaults[property])
+    : lineOf(ctx, property, branch);
 }
 
 const constant = <T>(value: T): Line<T> => start(value, hold(value));

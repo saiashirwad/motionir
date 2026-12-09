@@ -2,21 +2,12 @@ import { capabilities } from "./capabilities.ts";
 import {
   clamp,
   defaults,
-  horizon,
   isOvershoot,
   mixPaint,
   paintMaxAlpha,
   samplePaintColor,
 } from "./evaluate.ts";
-import type {
-  Ease,
-  Event,
-  Layer,
-  Paint,
-  Property,
-  SceneIR,
-  Vec,
-} from "./ir.ts";
+import type { Ease, Layer, Paint, Property, SceneIR, Vec } from "./ir.ts";
 import { pathBounds } from "./space.ts";
 import { clipsOf, isContainer, parentsOf } from "./tree.ts";
 import {
@@ -60,7 +51,6 @@ export interface HandlingCounts {
 
 export interface EmitOptions {
   readonly params?: Readonly<Record<string, string | number>>;
-  readonly events?: ReadonlyArray<Event>;
   readonly until?: number;
   readonly fps?: number;
   readonly precision?: number;
@@ -96,7 +86,6 @@ export interface LowerContext {
 
 export interface TargetQueryOptions {
   readonly params?: Readonly<Record<string, string | number>>;
-  readonly events?: ReadonlyArray<Event>;
   readonly until: number;
 }
 
@@ -135,7 +124,7 @@ const linearEase: Ease = { kind: "linear" };
 const stepEase: Ease = { kind: "step" };
 
 export function resolveDuration(ir: SceneIR, options?: EmitOptions): number {
-  return options?.until ?? horizon(ir, options?.events ?? []);
+  return options?.until ?? ir.duration;
 }
 
 export function createReport(
@@ -193,18 +182,11 @@ export function initTargetContext(
 ): TargetContext {
   const notes: FeatureNote[] = [];
   const paramNames = Object.keys(ir.params);
-  const triggerNames = Object.entries(ir.clocks)
-    .filter(([, clock]) => clock.kind === "since")
-    .map(([id]) => id);
   if (paramNames.length > 0) {
-    const triggers =
-      triggerNames.length > 0
-        ? ` and triggers (${triggerNames.join(", ")})`
-        : "";
     notes.push({
       feature: "interactive",
       handling: "baked",
-      detail: `interactive params (${paramNames.join(", ")})${triggers} baked for the emitted trace`,
+      detail: `interactive params (${paramNames.join(", ")}) baked for the emitted trace`,
     });
   }
   return {
@@ -215,7 +197,6 @@ export function initTargetContext(
     notes,
     queryOptions: {
       ...(options.params === undefined ? {} : { params: options.params }),
-      ...(options.events === undefined ? {} : { events: options.events }),
       until: duration,
     },
   };

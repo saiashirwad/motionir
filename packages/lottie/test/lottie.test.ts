@@ -401,36 +401,6 @@ describe("@motionir/lottie", () => {
     ]);
   });
 
-  test("bakes interrupted choice blends and matches at()", () => {
-    const s = scene({ size: [200, 100], duration: 2 }, (b) => {
-      const mode = b.choice("mode", ["a", "b", "c"], {
-        transition: 0.6,
-        ease: easing.inOut,
-      });
-      b.rect("dot", {
-        size: [20, 20],
-        offset: mode.match({ a: [20, 50], b: [180, 50], c: [100, 50] }),
-      });
-    });
-
-    const events = [
-      { kind: "choose", at: 0.2, param: "mode", value: "b" },
-      { kind: "choose", at: 0.45, param: "mode", value: "c" },
-    ] as const;
-
-    const { output, report } = emit(s, { events, fps: 60 });
-    expect(report.ok).toBe(true);
-    validateLottie(output);
-
-    const dot = findLayer(output, "dot");
-    for (const t of [0, 0.2, 0.35, 0.45, 0.65, 0.9, 1.2, 2]) {
-      const [x, y] = evalVec3(dot.ks.p, t * 60);
-      const expected = at(s, { time: t, events }).value("dot", "offset");
-      expect(x).toBeCloseTo(expected[0], 1);
-      expect(y).toBeCloseTo(expected[1], 1);
-    }
-  });
-
   test("reports dropped conic/text gradients and dropped holes", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
@@ -581,38 +551,6 @@ test("text is justified at its anchor on its baseline and names its faces", () =
   expect(layer.t.d.k[0]!.s).toMatchObject({ f: "Inter-600", j: 1 });
 });
 
-test("since triggers extend horizon and animate on events in Lottie", () => {
-  const s = scene({ size: [200, 200], duration: 1 }, (g) => {
-    const state = g.choice("state", ["off", "on"]);
-    const pop = g.since("pop", state, {
-      edge: "enter",
-      value: "on",
-      duration: 0.6,
-    });
-    g.rect("box", {
-      size: [20, 20],
-      offset: keyframes(pop, [0, [60, 100]], [0.6, [140, 100]]),
-      fill: "#f43f5e",
-    });
-  });
-  const idle = emit(s, { fps: 60 });
-  expect(idle.report.ok).toBe(true);
-  expect(idle.report.capabilities.triggers).toBe(true);
-  expect(findLayer(idle.output, "box").ks.p.a).toBe(0);
-  const fired = emit(s, {
-    fps: 60,
-    events: [{ kind: "choose", at: 1, param: "state", value: "on" }],
-  });
-  validateLottie(fired.output);
-  expect(fired.report.duration).toBeCloseTo(1.6, 9);
-  const pos = findLayer(fired.output, "box").ks.p;
-  expect(pos.a).toBe(1);
-  if (pos.a !== 1) throw new Error("box position is not animated");
-  expect(evalKeyframes(pos.k, 0.5 * 60)[0]).toBeCloseTo(140, 1);
-  expect(evalKeyframes(pos.k, 1.3 * 60)[0]).toBeCloseTo(100, 1);
-  expect(evalKeyframes(pos.k, 1.6 * 60)[0]).toBeCloseTo(140, 1);
-});
-
 test("isolates translucent multi-child groups in precomps", () => {
   const s = scene({ size: [200, 120], duration: 1 }, (b) => {
     b.group("card", { offset: [100, 60], opacity: 0.5 }, (g) => {
@@ -680,24 +618,4 @@ test("animates image scale when image size is static", () => {
   expect(evalVec3(pic.ks.s, 30)[1]).toBeCloseTo(75, 1);
   expect(evalVec3(pic.ks.s, 60)[0]).toBeCloseTo(200, 1);
   expect(evalVec3(pic.ks.s, 60)[1]).toBeCloseTo(50, 1);
-});
-
-test("updates choice-driven text document at transition event time", () => {
-  const s = scene({ size: [200, 80], duration: 2 }, (b) => {
-    const mode = b.choice("mode", ["a", "b"], { transition: 0.4 });
-    b.text("label", {
-      content: mode.match({ a: "Alpha", b: "Beta" }),
-      offset: [100, 40],
-      fill: "#ffffff",
-    });
-  });
-  const { output } = emit(s, {
-    fps: 60,
-    events: [{ kind: "choose", at: 1, param: "mode", value: "b" }],
-  });
-  const label = findLayer(output, "label") as LottieTextLayer;
-  expect(label.t.d.k.map((k) => [k.t, k.s.t])).toEqual([
-    [0, "Alpha"],
-    [60, "Beta"],
-  ]);
 });

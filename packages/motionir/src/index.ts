@@ -24,7 +24,6 @@ export type {
   Continuous,
   Discrete,
   Ease,
-  Event,
   Keyframe,
   Layer,
   LayerKind,

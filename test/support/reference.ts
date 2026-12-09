@@ -3,7 +3,6 @@ import type {
   Binding,
   Color,
   Ease,
-  Event,
   Keyframe,
   Param,
   Property,
@@ -58,7 +57,6 @@ export interface Env {
 }
 
 type Mix<T> = (a: T, b: T, u: number) => T;
-type Choose = Extract<Event, { kind: "choose" }>;
 type Choice = Extract<Param, { kind: "choice" }>;
 
 export const defaults: PropertyMap = {
@@ -114,11 +112,10 @@ export const own = <V>(
 ): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
 
 export function normalize(input: FrameInput): Trace {
-  if (typeof input === "number") return { time: input, params: {}, events: [] };
+  if (typeof input === "number") return { time: input, params: {} };
   return {
     time: input.time ?? 0,
     params: input.params ?? {},
-    events: input.events ?? [],
   };
 }
 
@@ -145,52 +142,6 @@ export function ease(curve: Ease, p: number): number {
   }
 }
 
-interface Prepared {
-  readonly byParam: ReadonlyMap<string, ReadonlyArray<Event>>;
-}
-
-const prepared = new WeakMap<
-  SceneIR,
-  WeakMap<ReadonlyArray<Event>, Prepared>
->();
-
-function verify(ir: SceneIR, event: Event): void {
-  const param = own(ir.params, event.param);
-  if (param === undefined) throw new Error(`unknown param ${event.param}`);
-  if (event.kind === "choose") {
-    if (param.kind !== "choice")
-      throw new Error(
-        `a choose event cannot target range param ${event.param}`,
-      );
-    if (!param.values.includes(event.value))
-      throw new Error(`${event.value} is not a value of param ${event.param}`);
-    return;
-  }
-  if (param.kind !== "range")
-    throw new Error(`a set event cannot target choice param ${event.param}`);
-}
-
-export function prepare(ir: SceneIR, events: ReadonlyArray<Event>): Prepared {
-  const byEvents =
-    prepared.get(ir) ?? new WeakMap<ReadonlyArray<Event>, Prepared>();
-  prepared.set(ir, byEvents);
-  const found = byEvents.get(events);
-  if (found !== undefined) return found;
-  const sorted = events.toSorted((a, b) => a.at - b.at);
-  sorted.forEach((event) => verify(ir, event));
-  const byParam = new Map<string, Event[]>();
-  for (const event of sorted)
-    byParam.set(event.param, [...(byParam.get(event.param) ?? []), event]);
-  const made = { byParam };
-  byEvents.set(events, made);
-  return made;
-}
-
-const applied = (env: Env, id: string, t: number): ReadonlyArray<Event> =>
-  prepare(env.ir, env.trace.events)
-    .byParam.get(id)
-    ?.filter((event) => event.at <= t) ?? [];
-
 function choiceOf(env: Env, id: string): Choice {
   const param = own(env.ir.params, id);
   if (param === undefined) throw new Error(`unknown param ${id}`);
@@ -198,85 +149,35 @@ function choiceOf(env: Env, id: string): Choice {
   return param;
 }
 
-const chosen = (env: Env, id: string, t: number): ReadonlyArray<Choose> =>
-  applied(env, id, t).filter(
-    (event): event is Choose => event.kind === "choose",
-  );
-
-function settled(env: Env, id: string, param: Choice): string {
-  const value = env.trace.params[id];
-  return typeof value === "string" ? value : param.initial;
-}
-
-export function rangeValue(env: Env, id: string, t: number): number {
+export function rangeValue(env: Env, id: string): number {
   const param = own(env.ir.params, id);
   if (param === undefined) throw new Error(`unknown param ${id}`);
   if (param.kind !== "range") throw new Error(`param ${id} is not a range`);
   env.track?.param(id);
-  const last = applied(env, id, t).at(-1);
   const start = env.trace.params[id];
-  const raw =
-    last?.kind === "set"
-      ? last.value
-      : typeof start === "number"
-        ? start
-        : param.initial;
+  const raw = typeof start === "number" ? start : param.initial;
   return clamp(raw, param.min, param.max);
 }
 
-export function choiceValue(env: Env, id: string, t: number): string {
+export function choiceValue(env: Env, id: string): string {
   const param = choiceOf(env, id);
   env.track?.param(id);
-  return chosen(env, id, t).at(-1)?.value ?? settled(env, id, param);
+  const value = env.trace.params[id];
+  return typeof value === "string" ? value : param.initial;
 }
 
-export function settledAt(env: Env, id: string, t: number): boolean {
-  const param = choiceOf(env, id);
-  if (param.transition === 0) return true;
-  const last = chosen(env, id, t).at(-1);
-  return last === undefined || t - last.at >= param.transition;
-}
-
-export function paramValue(env: Env, id: string, t: number): string | number {
+export function paramValue(env: Env, id: string): string | number {
   const param = own(env.ir.params, id);
   if (param === undefined) throw new Error(`unknown param ${id}`);
-  return param.kind === "range"
-    ? rangeValue(env, id, t)
-    : choiceValue(env, id, t);
-}
-
-function fires(
-  env: Env,
-  clock: Extract<SceneIR["clocks"][string], { kind: "since" }>,
-  t: number,
-): ReadonlyArray<number> {
-  const param = choiceOf(env, clock.param);
-  env.track?.param(clock.param);
-  let prev = settled(env, clock.param, param);
-  const out: number[] = [];
-  for (const event of chosen(env, clock.param, t)) {
-    const hit =
-      clock.edge === "enter"
-        ? prev !== clock.value && event.value === clock.value
-        : prev === clock.value && event.value !== clock.value;
-    if (hit) out.push(event.at);
-    prev = event.value;
-  }
-  return out;
+  return param.kind === "range" ? rangeValue(env, id) : choiceValue(env, id);
 }
 
 export function clockTime(env: Env, id: string, t: number): number {
   if (id === global) return Math.max(0, t);
   const clock = own(env.ir.clocks, id);
   if (clock === undefined) {
-    if (own(env.ir.params, id)?.kind === "range") return rangeValue(env, id, t);
+    if (own(env.ir.params, id)?.kind === "range") return rangeValue(env, id);
     throw new Error(`unknown clock ${id}`);
-  }
-  if (clock.kind === "since") {
-    const last = fires(env, clock, t).at(-1);
-    return last === undefined
-      ? clock.duration
-      : clamp(t - last, 0, clock.duration);
   }
   const parent = clockTime(env, clock.parent, t);
   if (clock.kind === "span")
@@ -347,33 +248,11 @@ function matched<P extends Property>(
   binding: Extract<Binding<PropertyMap[P]>, { kind: "match" }>,
   t: number,
 ): PropertyMap[P] {
-  const param = choiceOf(env, binding.param);
-  env.track?.param(binding.param);
-  const events = chosen(env, binding.param, t);
-  const start = settled(env, binding.param, param);
-  const branch = (value: string, at: number): PropertyMap[P] => {
-    const found = own(binding.cases, value) ?? binding.default;
-    return found === undefined
-      ? defaults[property]
-      : evalBinding(env, property, found, at);
-  };
-  const fold = (count: number, at: number): PropertyMap[P] => {
-    const event = events[count - 1];
-    if (event === undefined) return branch(start, at);
-    const progress =
-      param.transition === 0
-        ? 1
-        : clamp((at - event.at) / param.transition, 0, 1);
-    const target = branch(event.value, at);
-    return progress >= 1
-      ? target
-      : mixer(property)(
-          fold(count - 1, event.at),
-          target,
-          shaped(property, param.ease, progress),
-        );
-  };
-  return fold(events.length, t);
+  const value = choiceValue(env, binding.param);
+  const found = own(binding.cases, value) ?? binding.default;
+  return found === undefined
+    ? defaults[property]
+    : evalBinding(env, property, found, t);
 }
 
 export function valueOf<P extends Property>(
@@ -395,16 +274,8 @@ export function valueOf<P extends Property>(
   return defaults[property];
 }
 
-export function horizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
-  return events.reduce((latest, event) => {
-    const param = own(ir.params, event.param);
-    if (param?.kind !== "choice") return latest;
-    let longest = param.transition;
-    for (const clock of Object.values(ir.clocks))
-      if (clock.kind === "since" && clock.param === event.param)
-        longest = Math.max(longest, clock.duration);
-    return Math.max(latest, event.at + longest);
-  }, ir.duration);
+export function horizon(ir: SceneIR): number {
+  return ir.duration;
 }
 
 const idOf = (like: { readonly id: string } | string): string =>
@@ -415,7 +286,6 @@ export function referenceFrame(
   trace: Trace,
   track?: Tracker,
 ): FrameBase {
-  prepare(ir, trace.events);
   const env: Env = track === undefined ? { ir, trace } : { ir, trace, track };
   const t = trace.time;
   const parents = parentsOf(ir);
@@ -579,7 +449,7 @@ export function referenceFrame(
   };
 
   const param = (like: { readonly id: string } | string): string | number =>
-    paramValue(env, idOf(like), t);
+    paramValue(env, idOf(like));
 
   const overlaps = (a: string, b: string): boolean => {
     if (!visibleOf(a) || !visibleOf(b)) return false;
@@ -629,7 +499,6 @@ export function referenceFrame(
     value: (id, property) => value(idOf(id), property),
     clock: (id) => clockTime(env, idOf(id), t),
     param: param as FrameBase["param"],
-    settled: (id) => settledAt(env, idOf(id), t),
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
   };

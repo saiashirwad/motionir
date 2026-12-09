@@ -199,7 +199,7 @@ export function buildFrame(
 
   const param = (like: { readonly id: string } | string): string | number => {
     const id = idOf(like);
-    return timeline.param(id, t);
+    return timeline.param(id);
   };
 
   const clock = (like: { readonly id: string } | string): number => {
@@ -238,7 +238,6 @@ export function buildFrame(
     value: (id, property) => value(idOf(id), property),
     clock,
     param: param as FrameBase["param"],
-    settled: (id) => timeline.settled(idOf(id), t),
     overlaps: (a, b) => overlaps(idOf(a), idOf(b)),
     hit,
   };

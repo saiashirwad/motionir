@@ -72,33 +72,13 @@ export function describeFailure(
           ? `for ${Math.round(total * 1000)} ms (${windows})`
           : `for ${short(total)}s (${windows})`;
 
-  const eventParams = new Set(trace.events.map((event) => event.param));
-  const eventParts = trace.events.map((event) => {
-    if (event.kind === "set") {
-      return `${event.param} is set to ${short(event.value)}`;
-    }
-    const start = trace.params[event.param];
-    const initial = options.ir?.params[event.param]?.initial;
-    if (start !== undefined && initial !== undefined && start !== initial) {
-      return `${event.param} changes from ${start} to ${event.value}`;
-    }
-    return `${event.param} becomes ${event.value}`;
-  });
-  const paramParts = Object.entries(trace.params)
-    .filter(([id]) => !eventParams.has(id))
-    .map(
-      ([id, value]) =>
-        `${id} is ${typeof value === "number" ? short(value) : value}`,
-    );
+  const paramParts = Object.entries(trace.params).map(
+    ([id, value]) =>
+      `${id} is ${typeof value === "number" ? short(value) : value}`,
+  );
 
   const condition =
-    eventParts.length > 0 && paramParts.length > 0
-      ? ` when ${eventParts.join(" then ")} while ${joinNatural(paramParts)}`
-      : eventParts.length > 0
-        ? ` when ${eventParts.join(" then ")}`
-        : paramParts.length > 0
-          ? ` when ${joinNatural(paramParts)}`
-          : "";
+    paramParts.length > 0 ? ` when ${joinNatural(paramParts)}` : "";
 
   return `${outcome.label}: ${verb} ${timing}${condition}`;
 }
@@ -122,23 +102,6 @@ const sameCounterexample = (a: Counterexample, b: Counterexample): boolean => {
     if (typeof value === "number" && typeof other === "number") {
       if (short(value) !== short(other)) return false;
     } else if (value !== other) {
-      return false;
-    }
-  }
-  if (a.trace.events.length !== b.trace.events.length) return false;
-  for (let i = 0; i < a.trace.events.length; i++) {
-    const ea = a.trace.events[i]!;
-    const eb = b.trace.events[i]!;
-    if (
-      ea.kind !== eb.kind ||
-      ea.param !== eb.param ||
-      short(ea.at) !== short(eb.at)
-    ) {
-      return false;
-    }
-    if (ea.kind === "set" && eb.kind === "set") {
-      if (short(ea.value) !== short(eb.value)) return false;
-    } else if (ea.value !== eb.value) {
       return false;
     }
   }

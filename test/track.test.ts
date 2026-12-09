@@ -147,7 +147,7 @@ describe("tracks reproduce the reference evaluator", () => {
       const r = random(seed * 104729);
       const scene = { ir, refs: {}, sources: {}, checks: [] };
       for (const base of bases) {
-        const end = horizon(ir, base.events);
+        const end = horizon(ir);
         for (const time of [
           0,
           end,
@@ -215,7 +215,7 @@ describe("tracks reproduce the reference evaluator", () => {
       clocks: {},
       params: {},
     } as const;
-    const base = { params: {}, events: [] };
+    const base = { params: {} };
     const track = motionOf(ir as never)
       .timeline(base)
       .track("a", "fill");
@@ -254,7 +254,7 @@ describe("tracks reproduce the reference evaluator", () => {
         r: { kind: "range", min: 0, max: 6, initial: 5.013 } as const,
       },
     } as const;
-    const base = { params: {}, events: [] };
+    const base = { params: {} };
     const track = motionOf(ir as never)
       .timeline(base)
       .track("a", "strokeWidth");
@@ -264,66 +264,5 @@ describe("tracks reproduce the reference evaluator", () => {
         valueOf(env, "a", "strokeWidth", t) as number,
         9,
       );
-  });
-
-  test("since trigger tracks do not share cached timings across different event histories", () => {
-    const ir = {
-      size: [100, 100] as const,
-      duration: 2,
-      root: "root",
-      layers: {
-        root: { kind: "group", children: ["a"] } as const,
-        a: { kind: "rect" } as const,
-      },
-      bindings: {
-        a: {
-          opacity: {
-            kind: "keyframes",
-            clock: "pop",
-            keyframes: [
-              { at: 0, value: 1, ease: { kind: "linear" } },
-              { at: 0.5, value: 0, ease: { kind: "linear" } },
-            ],
-          },
-        },
-      },
-      clocks: {
-        pop: {
-          kind: "since",
-          param: "s",
-          edge: "enter",
-          value: "on",
-          duration: 0.5,
-        } as const,
-      },
-      params: {
-        s: {
-          kind: "choice",
-          values: ["off", "on"],
-          initial: "off",
-          transition: 0,
-          ease: { kind: "linear" },
-        } as const,
-      },
-    } as const;
-    const motion = motionOf(ir as never);
-    const quiet = motion.timeline({ params: {}, events: [] });
-    const fired = motion.timeline({
-      params: {},
-      events: [{ kind: "choose", at: 1, param: "s", value: "on" }],
-    });
-    const refired = motion.timeline({
-      params: {},
-      events: [
-        { kind: "choose", at: 0.5, param: "s", value: "on" },
-        { kind: "choose", at: 0.6, param: "s", value: "on" },
-        { kind: "choose", at: 0.7, param: "s", value: "off" },
-        { kind: "choose", at: 0.8, param: "s", value: "on" },
-      ],
-    });
-    expect(quiet.track("a", "opacity").at(1.25)).toBe(0);
-    expect(fired.track("a", "opacity").at(1.25)).toBeCloseTo(0.5, 9);
-    expect(refired.track("a", "opacity").at(0.65)).toBeCloseTo(0.7, 9);
-    expect(refired.track("a", "opacity").at(0.85)).toBeCloseTo(0.9, 9);
   });
 });

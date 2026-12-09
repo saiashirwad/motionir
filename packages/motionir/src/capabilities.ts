@@ -26,8 +26,7 @@ function chain(
   ) {
     out.push(at);
     const clock: Clock | undefined = clocks[at];
-    at =
-      clock === undefined || clock.kind === "since" ? undefined : clock.parent;
+    at = clock?.parent;
   }
   return out;
 }
@@ -46,9 +45,6 @@ export function capabilities(scene: SceneLike): Capabilities {
     interactive: Object.keys(ir.params).length > 0,
     loops: chains.some((ids) =>
       ids.some((id) => ir.clocks[id]?.kind === "loop"),
-    ),
-    triggers: chains.some((ids) =>
-      ids.some((id) => ir.clocks[id]?.kind === "since"),
     ),
     holes: kinds.has("hole"),
     images: kinds.has("image"),

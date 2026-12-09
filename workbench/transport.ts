@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { Command } from "effect/ui";
 import type { Trace as TraceValue } from "motionir";
-import { Event, Params, Trace } from "./trace.ts";
+import { Params, Trace } from "./trace.ts";
 
 export { step, timeOf };
 
@@ -26,7 +26,6 @@ export const TransportState: Schema.Codec<TransportStateValue> = Schema.Struct({
   at: Schema.Finite,
   since: Schema.Finite,
   params: Params,
-  events: Schema.Array(Event),
 });
 export type TransportState = TransportStateValue;
 
@@ -35,7 +34,6 @@ export const Action: Schema.Codec<TransportAction> = Schema.Union([
     kind: Schema.Literal("choose"),
     param: Schema.String,
     value: Schema.String,
-    transition: Schema.Finite,
   }),
   Schema.Struct({
     kind: Schema.Literal("set"),

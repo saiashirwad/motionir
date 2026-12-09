@@ -1,4 +1,4 @@
-import type { Binding, Event, Param, Scene, SceneIR, Trace } from "motionir";
+import type { Binding, Param, Scene, SceneIR, Trace } from "motionir";
 import type { Check } from "motionir/prove";
 import { at } from "motionir/query";
 
@@ -16,7 +16,6 @@ export interface OracleResult {
 
 interface Scenario {
   readonly params: Readonly<Record<string, string | number>>;
-  readonly events: ReadonlyArray<Event>;
   readonly denseUniform: boolean;
 }
 
@@ -24,20 +23,11 @@ interface SceneSignals {
   readonly timeKnots: ReadonlyArray<number>;
   readonly rangeCuts: ReadonlyMap<string, ReadonlyArray<number>>;
   readonly loopKnots: ReadonlyMap<string, ReadonlyArray<number>>;
-  readonly sinceKnots: ReadonlyMap<string, ReadonlyArray<number>>;
-  readonly hasLoops: boolean;
 }
 
 const EPS_SMALL = 1e-6;
 const EPS_MED = 1e-4;
-const EPS_STEP = 1e-3;
 const DEDUP_TOL = 1e-9;
-const TRANSITION_FRACTIONS = [
-  0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.65, 0.7, 0.8, 0.9, 0.95,
-] as const;
-const SINCE_FRACTIONS = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
-const INTERRUPT_FRACTIONS = [0.15, 0.35, 0.5, 0.65, 0.8] as const;
-const PUMP_FRACTIONS = [0.5, 0.65, 0.75] as const;
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -74,7 +64,6 @@ function collectSignals(ir: SceneIR): SceneSignals {
   const timeKnots = new Set<number>();
   const rangeCuts = new Map<string, Set<number>>();
   const loopKnots = new Map<string, Set<number>>();
-  const sinceKnots = new Map<string, Set<number>>();
 
   const addToMap = (
     map: Map<string, Set<number>>,
@@ -98,9 +87,6 @@ function collectSignals(ir: SceneIR): SceneSignals {
       } else if (ir.clocks[origin.root]?.kind === "loop") {
         addToMap(loopKnots, origin.root, origin.offset);
         addToMap(loopKnots, origin.root, origin.offset + clk.duration);
-      } else if (ir.clocks[origin.root]?.kind === "since") {
-        addToMap(sinceKnots, origin.root, origin.offset);
-        addToMap(sinceKnots, origin.root, origin.offset + clk.duration);
       }
     }
   }
@@ -134,10 +120,6 @@ function collectSignals(ir: SceneIR): SceneSignals {
         for (const kf of binding.keyframes) {
           addToMap(loopKnots, origin.root, origin.offset + kf.at);
         }
-      } else if (ir.clocks[origin.root]?.kind === "since") {
-        for (const kf of binding.keyframes) {
-          addToMap(sinceKnots, origin.root, origin.offset + kf.at);
-        }
       }
     }
   };
@@ -157,38 +139,7 @@ function collectSignals(ir: SceneIR): SceneSignals {
     timeKnots: [...timeKnots].sort((a, b) => a - b),
     rangeCuts: toSorted(rangeCuts),
     loopKnots: toSorted(loopKnots),
-    sinceKnots: toSorted(sinceKnots),
-    hasLoops: Object.values(ir.clocks).some((clk) => clk.kind === "loop"),
   };
-}
-
-function sinceClocksFor(ir: SceneIR, paramId: string) {
-  return Object.entries(ir.clocks).flatMap(([id, clk]) =>
-    clk.kind === "since" && clk.param === paramId
-      ? [{ id, duration: clk.duration }]
-      : [],
-  );
-}
-
-function choiceMemory(ir: SceneIR, paramId: string): number {
-  const param = ir.params[paramId];
-  const transition = param?.kind === "choice" ? param.transition : 0;
-  let maxSince = 0;
-  for (const clk of Object.values(ir.clocks)) {
-    if (clk.kind === "since" && clk.param === paramId) {
-      if (clk.duration > maxSince) maxSince = clk.duration;
-    }
-  }
-  return Math.max(transition, maxSince);
-}
-
-function scenarioHorizon(ir: SceneIR, events: ReadonlyArray<Event>): number {
-  let end = ir.duration;
-  for (const event of events) {
-    const reach = event.at + choiceMemory(ir, event.param);
-    if (reach > end) end = reach;
-  }
-  return end;
 }
 
 function dedupSorted(
@@ -216,12 +167,11 @@ function dedupSorted(
 function sampleTimesFor(
   ir: SceneIR,
   signals: SceneSignals,
-  events: ReadonlyArray<Event>,
   denseUniform: boolean,
 ): ReadonlyArray<number> {
-  const end = scenarioHorizon(ir, events);
-  const raw: number[] = [0, ir.duration, end];
-  const pinned = new Set<number>([0, ir.duration, end]);
+  const end = ir.duration;
+  const raw: number[] = [0, end];
+  const pinned = new Set<number>([0, end]);
 
   const pushClamped = (t: number) => {
     if (t >= 0 && t <= end) raw.push(t);
@@ -254,55 +204,6 @@ function sampleTimesFor(
         pushClamped(atTime);
         pushClamped(atTime - EPS_SMALL);
         pushClamped(atTime + EPS_SMALL);
-      }
-    }
-  }
-
-  for (const event of events) {
-    if (event.at >= 0 && event.at <= end) {
-      pinned.add(event.at);
-      raw.push(event.at);
-    }
-    pushClamped(event.at - EPS_SMALL);
-    pushClamped(event.at + EPS_SMALL);
-    pushClamped(event.at + EPS_MED);
-    pushClamped(event.at + EPS_STEP);
-
-    const param = ir.params[event.param];
-    if (param?.kind === "choice") {
-      const tr = param.transition;
-      if (tr > 0) {
-        for (const frac of TRANSITION_FRACTIONS) {
-          pushClamped(event.at + frac * tr);
-        }
-        const trEnd = event.at + tr;
-        if (trEnd >= 0 && trEnd <= end) {
-          pinned.add(trEnd);
-          raw.push(trEnd);
-        }
-        pushClamped(trEnd - EPS_SMALL);
-        pushClamped(trEnd + EPS_SMALL);
-      }
-      for (const since of sinceClocksFor(ir, event.param)) {
-        const localKnots = signals.sinceKnots.get(since.id) ?? [];
-        for (const local of localKnots) {
-          const atTime = event.at + local;
-          pushClamped(atTime);
-          pushClamped(atTime - EPS_SMALL);
-          pushClamped(atTime + EPS_SMALL);
-        }
-        if (since.duration > 0) {
-          for (const frac of SINCE_FRACTIONS) {
-            pushClamped(event.at + frac * since.duration);
-          }
-          const sinceEnd = event.at + since.duration;
-          pushClamped(sinceEnd - EPS_SMALL);
-          pushClamped(sinceEnd);
-          pushClamped(sinceEnd + EPS_SMALL);
-          if (tr > 0 && since.duration > tr) {
-            pushClamped(event.at + (tr + since.duration) / 2);
-          }
-        }
       }
     }
   }
@@ -413,12 +314,11 @@ function cartesian<T>(
 
 function scenarioKey(
   params: Readonly<Record<string, string | number>>,
-  events: ReadonlyArray<Event>,
 ): string {
   const sortedParams = Object.entries(params).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   );
-  return JSON.stringify([sortedParams, events]);
+  return JSON.stringify(sortedParams);
 }
 
 function generateScenarios(
@@ -439,12 +339,9 @@ function generateScenarios(
 
   const add = (
     params: Readonly<Record<string, string | number>>,
-    events: ReadonlyArray<Event>,
     denseUniform: boolean,
   ) => {
-    const sortedEvents =
-      events.length <= 1 ? events : events.toSorted((a, b) => a.at - b.at);
-    const key = scenarioKey(params, sortedEvents);
+    const key = scenarioKey(params);
     const existing = indexByKey.get(key);
     if (existing !== undefined) {
       if (denseUniform && !scenarios[existing]!.denseUniform) {
@@ -456,10 +353,10 @@ function generateScenarios(
       return;
     }
     indexByKey.set(key, scenarios.length);
-    scenarios.push({ params, events: sortedEvents, denseUniform });
+    scenarios.push({ params, denseUniform });
   };
 
-  add(defaults, [], true);
+  add(defaults, true);
 
   const choiceProduct = choices.reduce(
     (prod, item) => prod * item.param.values.length,
@@ -488,7 +385,7 @@ function generateScenarios(
     for (const combo of allCombos) {
       const params: Record<string, string | number> = {};
       for (let i = 0; i < ids.length; i++) params[ids[i]!] = combo[i]!;
-      add(params, [], denseAll);
+      add(params, denseAll);
     }
   } else {
     if (choiceProduct <= 128) {
@@ -498,7 +395,7 @@ function generateScenarios(
         for (let i = 0; i < choices.length; i++) {
           base[choices[i]!.id] = combo[i]!;
         }
-        add(base, [], choiceCombos.length <= 32);
+        add(base, choiceCombos.length <= 32);
         if (ranges.length > 0) {
           const atMin: Record<string, string | number> = { ...base };
           const atMax: Record<string, string | number> = { ...base };
@@ -506,14 +403,14 @@ function generateScenarios(
             atMin[r.id] = r.param.min;
             atMax[r.id] = r.param.max;
           }
-          add(atMin, [], false);
-          add(atMax, [], false);
+          add(atMin, false);
+          add(atMax, false);
         }
       }
     } else {
       for (const c of choices) {
         for (const v of c.param.values) {
-          add({ ...defaults, [c.id]: v }, [], true);
+          add({ ...defaults, [c.id]: v }, true);
         }
       }
       let pairsAdded = 0;
@@ -524,7 +421,7 @@ function generateScenarios(
           for (const vi of ci.param.values) {
             for (const vj of cj.param.values) {
               if (pairsAdded >= 128) break;
-              add({ ...defaults, [ci.id]: vi, [cj.id]: vj }, [], false);
+              add({ ...defaults, [ci.id]: vi, [cj.id]: vj }, false);
               pairsAdded++;
             }
           }
@@ -535,7 +432,7 @@ function generateScenarios(
 
   for (const c of choices) {
     for (const v of c.param.values) {
-      add({ ...defaults, [c.id]: v }, [], true);
+      add({ ...defaults, [c.id]: v }, true);
     }
   }
 
@@ -543,246 +440,15 @@ function generateScenarios(
     const cuts = signals.rangeCuts.get(r.id) ?? [];
     const values = fullRangeValues(r.param, cuts);
     for (const v of values) {
-      add({ ...defaults, [r.id]: v }, [], false);
+      add({ ...defaults, [r.id]: v }, false);
     }
     const crossValues = choiceRangeValues(r.param, cuts);
     for (const c of choices) {
       for (const cv of c.param.values) {
         if (cv === c.param.initial) continue;
         for (const v of crossValues) {
-          add({ ...defaults, [c.id]: cv, [r.id]: v }, [], false);
+          add({ ...defaults, [c.id]: cv, [r.id]: v }, false);
         }
-      }
-    }
-  }
-
-  const eventMid = ir.duration > 0 ? Math.min(0.5, ir.duration / 2) : 0;
-  const singleEventAts = ir.duration > 0 ? [0, eventMid, ir.duration] : [0];
-
-  for (const c of choices) {
-    if (c.param.values.length < 2) continue;
-    const backgrounds: Array<Record<string, string | number>> = [
-      { ...defaults },
-    ];
-    for (const other of choices) {
-      if (other.id === c.id) continue;
-      for (const ov of other.param.values) {
-        if (ov === other.param.initial) continue;
-        backgrounds.push({ ...defaults, [other.id]: ov });
-      }
-    }
-    for (const r of ranges) {
-      backgrounds.push({ ...defaults, [r.id]: r.param.min });
-      backgrounds.push({ ...defaults, [r.id]: r.param.max });
-    }
-    if (choices.length > 1 || ranges.length > 0) {
-      const extremes: Record<string, string | number> = { ...defaults };
-      for (const other of choices) {
-        if (other.id !== c.id) {
-          extremes[other.id] =
-            other.param.values[other.param.values.length - 1]!;
-        }
-      }
-      for (const r of ranges) extremes[r.id] = r.param.max;
-      backgrounds.push(extremes);
-    }
-
-    for (const fromVal of c.param.values) {
-      for (const toVal of c.param.values) {
-        if (fromVal === toVal) continue;
-        for (const eventAt of singleEventAts) {
-          add(
-            { ...defaults, [c.id]: fromVal },
-            [{ kind: "choose", at: eventAt, param: c.id, value: toVal }],
-            signals.hasLoops && eventAt === eventMid,
-          );
-        }
-        for (let b = 1; b < backgrounds.length; b++) {
-          add(
-            { ...backgrounds[b]!, [c.id]: fromVal },
-            [{ kind: "choose", at: eventMid, param: c.id, value: toVal }],
-            false,
-          );
-        }
-      }
-    }
-  }
-
-  const interruptStart = ir.duration > 0 ? Math.min(0.2, ir.duration * 0.1) : 0;
-  for (const c of choices) {
-    const sinces = sinceClocksFor(ir, c.id);
-    const maxSince = sinces.reduce((m, s) => Math.max(m, s.duration), 0);
-    if (c.param.transition <= 0 && maxSince <= 0) continue;
-    if (c.param.values.length < 2) continue;
-
-    const tr = c.param.transition > 0 ? c.param.transition : maxSince * 0.5;
-    const pairs: Array<readonly [string, string]> = [];
-    if (c.param.values.length <= 3) {
-      for (const v0 of c.param.values) {
-        for (const v1 of c.param.values) {
-          if (v0 !== v1) pairs.push([v0, v1]);
-        }
-      }
-    } else {
-      const first = c.param.values[0]!;
-      const last = c.param.values[c.param.values.length - 1]!;
-      pairs.push([first, last], [last, first]);
-      if (c.param.initial !== first && c.param.initial !== last) {
-        pairs.push([c.param.initial, last], [c.param.initial, first]);
-      }
-    }
-
-    for (const [v0, v1] of pairs) {
-      const gaps: number[] = [
-        EPS_STEP,
-        ...INTERRUPT_FRACTIONS.map((f) => f * tr),
-      ];
-      if (maxSince > tr) {
-        gaps.push(tr, (tr + maxSince) / 2);
-      }
-      for (const gap of gaps) {
-        add(
-          { ...defaults, [c.id]: v0 },
-          [
-            { kind: "choose", at: interruptStart, param: c.id, value: v1 },
-            {
-              kind: "choose",
-              at: interruptStart + gap,
-              param: c.id,
-              value: v0,
-            },
-          ],
-          false,
-        );
-      }
-
-      if (c.param.values.length >= 3) {
-        const third = c.param.values.find((v) => v !== v0 && v !== v1);
-        if (third !== undefined) {
-          for (const frac of [0.35, 0.65]) {
-            add(
-              { ...defaults, [c.id]: v0 },
-              [
-                { kind: "choose", at: interruptStart, param: c.id, value: v1 },
-                {
-                  kind: "choose",
-                  at: interruptStart + frac * tr,
-                  param: c.id,
-                  value: third,
-                },
-              ],
-              false,
-            );
-          }
-        }
-      }
-    }
-
-    const extremePairs: Array<readonly [string, string]> = [
-      [c.param.values[0]!, c.param.values[c.param.values.length - 1]!],
-      [c.param.values[c.param.values.length - 1]!, c.param.values[0]!],
-    ];
-    for (const [v0, v1] of extremePairs) {
-      for (const frac of PUMP_FRACTIONS) {
-        const dt = frac * tr;
-        add(
-          { ...defaults, [c.id]: v0 },
-          [
-            { kind: "choose", at: interruptStart, param: c.id, value: v1 },
-            { kind: "choose", at: interruptStart + dt, param: c.id, value: v0 },
-            {
-              kind: "choose",
-              at: interruptStart + 2 * dt,
-              param: c.id,
-              value: v1,
-            },
-          ],
-          false,
-        );
-        add(
-          { ...defaults, [c.id]: v0 },
-          [
-            { kind: "choose", at: interruptStart, param: c.id, value: v1 },
-            { kind: "choose", at: interruptStart + dt, param: c.id, value: v0 },
-            {
-              kind: "choose",
-              at: interruptStart + 2 * dt,
-              param: c.id,
-              value: v1,
-            },
-            {
-              kind: "choose",
-              at: interruptStart + 3 * dt,
-              param: c.id,
-              value: v0,
-            },
-          ],
-          false,
-        );
-      }
-    }
-  }
-
-  const activeChoices = choices.filter(
-    (c) =>
-      c.param.values.length >= 2 &&
-      (c.param.transition > 0 || sinceClocksFor(ir, c.id).length > 0),
-  );
-  let pairCount = 0;
-  for (let i = 0; i < activeChoices.length && pairCount < 15; i++) {
-    for (let j = i + 1; j < activeChoices.length && pairCount < 15; j++) {
-      pairCount++;
-      const c1 = activeChoices[i]!;
-      const c2 = activeChoices[j]!;
-      const alt1 =
-        c1.param.values.find((v) => v !== c1.param.initial) ??
-        c1.param.values[0]!;
-      const alt2 =
-        c2.param.values.find((v) => v !== c2.param.initial) ??
-        c2.param.values[0]!;
-      const tr1 = Math.max(c1.param.transition, 0.2);
-      const tr2 = Math.max(c2.param.transition, 0.2);
-      const modes: ReadonlyArray<readonly [string, string, string, string]> = [
-        [c1.param.initial, alt1, c2.param.initial, alt2],
-        [alt1, c1.param.initial, c2.param.initial, alt2],
-        [c1.param.initial, alt1, alt2, c2.param.initial],
-      ];
-      for (const [f1, t1, f2, t2] of modes) {
-        const params = { ...defaults, [c1.id]: f1, [c2.id]: f2 };
-        add(
-          params,
-          [
-            { kind: "choose", at: eventMid, param: c1.id, value: t1 },
-            { kind: "choose", at: eventMid, param: c2.id, value: t2 },
-          ],
-          false,
-        );
-        add(
-          params,
-          [
-            { kind: "choose", at: eventMid, param: c1.id, value: t1 },
-            {
-              kind: "choose",
-              at: eventMid + 0.35 * tr1,
-              param: c2.id,
-              value: t2,
-            },
-          ],
-          false,
-        );
-        add(
-          params,
-          [
-            { kind: "choose", at: eventMid, param: c2.id, value: t2 },
-            {
-              kind: "choose",
-              at: eventMid + 0.35 * tr2,
-              param: c1.id,
-              value: t1,
-            },
-          ],
-          false,
-        );
       }
     }
   }
@@ -792,12 +458,9 @@ function generateScenarios(
     const rng = mulberry32(options.seed ?? 0x5eed1234);
     for (let i = 0; i < fuzzCount; i++) {
       const params: Record<string, string | number> = {};
-      const currentChoice = new Map<string, string>();
       for (const c of choices) {
-        const picked =
+        params[c.id] =
           c.param.values[Math.floor(rng() * c.param.values.length)]!;
-        params[c.id] = picked;
-        currentChoice.set(c.id, picked);
       }
       for (const r of ranges) {
         const cuts = signals.rangeCuts.get(r.id) ?? [];
@@ -808,35 +471,7 @@ function generateScenarios(
           params[r.id] = r.param.min + rng() * (r.param.max - r.param.min);
         }
       }
-      const events: Event[] = [];
-      if (choices.length > 0) {
-        const eventCount = 1 + Math.floor(rng() * 4);
-        let cursor = rng() * Math.max(ir.duration, 1) * 0.5;
-        for (let k = 0; k < eventCount; k++) {
-          const picked = choices[Math.floor(rng() * choices.length)]!;
-          if (picked.param.values.length < 2) continue;
-          const cur = currentChoice.get(picked.id)!;
-          const others = picked.param.values.filter((v) => v !== cur);
-          const nextVal = others[Math.floor(rng() * others.length)]!;
-          if (k > 0) {
-            const mem = choiceMemory(ir, picked.id);
-            if (mem > 0 && rng() < 0.7) {
-              cursor += (0.05 + rng() * 0.85) * mem;
-            } else {
-              cursor += rng() * Math.max(ir.duration * 0.4, 0.5);
-            }
-          }
-          const atTime = Number(cursor.toFixed(4));
-          events.push({
-            kind: "choose",
-            at: atTime,
-            param: picked.id,
-            value: nextVal,
-          });
-          currentChoice.set(picked.id, nextVal);
-        }
-      }
-      add(params, events, false);
+      add(params, false);
     }
   }
 
@@ -851,11 +486,6 @@ export function formatTrace(trace: Trace): string {
   if (paramEntries.length > 0) {
     parts.push(
       `params={${paramEntries.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")}}`,
-    );
-  }
-  if (trace.events.length > 0) {
-    parts.push(
-      `events=[${trace.events.map((e) => `${e.param}=${e.value}@${Number(e.at.toFixed(4))}`).join(", ")}]`,
     );
   }
   return parts.join(", ");
@@ -883,18 +513,12 @@ export function oracleChecks(
 
   for (const scenario of scenarios) {
     if (remaining === 0) break;
-    const times = sampleTimesFor(
-      ir,
-      signals,
-      scenario.events,
-      scenario.denseUniform,
-    );
+    const times = sampleTimesFor(ir, signals, scenario.denseUniform);
     for (const time of times) {
       if (remaining === 0) break;
       const frame = at(scene, {
         time,
         params: scenario.params,
-        events: scenario.events,
       });
       for (let i = 0; i < checks.length; i++) {
         if (violations[i] !== undefined) continue;
@@ -903,7 +527,6 @@ export function oracleChecks(
           violations[i] = {
             time,
             params: scenario.params,
-            events: scenario.events,
           };
           remaining--;
         }

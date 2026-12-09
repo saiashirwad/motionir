@@ -49,7 +49,6 @@ export const choiceCheck = (
   ir: SceneIR,
   id: string,
   values: ReadonlyArray<string>,
-  minTransition = 0,
 ): ShapeCheck => {
   const param = ir.params[id];
   if (param?.kind !== "choice") {
@@ -67,18 +66,8 @@ export const choiceCheck = (
       message: `missing values: ${missing.join(", ")}`,
     };
   }
-  if (param.transition < minTransition) {
-    return {
-      label: `Choice param "${id}" transitions smoothly`,
-      pass: false,
-      message: `transition is ${param.transition}s, expected >= ${minTransition}s`,
-    };
-  }
   return {
-    label:
-      minTransition > 0
-        ? `Choice param "${id}" has values [${values.join(", ")}] with transition`
-        : `Choice param "${id}" has values [${values.join(", ")}]`,
+    label: `Choice param "${id}" has values [${values.join(", ")}]`,
     pass: true,
   };
 };
@@ -121,28 +110,6 @@ export const loopCheck = (ir: SceneIR, minDistinctPeriods = 1): ShapeCheck => {
     ...(pass
       ? {}
       : { message: `found ${periods.size} distinct loop period(s)` }),
-  };
-};
-
-export const sinceCheck = (
-  ir: SceneIR,
-  param: string,
-  edge: "enter" | "exit",
-  value: string,
-): ShapeCheck => {
-  const pass = Object.values(ir.clocks).some(
-    (c) =>
-      c.kind === "since" &&
-      c.param === param &&
-      c.edge === edge &&
-      c.value === value,
-  );
-  return {
-    label: `Since trigger on ${edge} ${param}=${value}`,
-    pass,
-    ...(pass
-      ? {}
-      : { message: `missing since clock on ${edge} ${param}=${value}` }),
   };
 };
 

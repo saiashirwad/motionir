@@ -1,17 +1,9 @@
-import { horizon, memory, own, rangeDriver, type Base } from "./evaluate.ts";
+import { rangeDriver, type Base } from "./evaluate.ts";
 import { buildFrame } from "./frame.ts";
-import type {
-  Binding,
-  Event,
-  Property,
-  PropertyMap,
-  SceneIR,
-  Trace,
-} from "./ir.ts";
+import type { Binding, Property, PropertyMap, SceneIR, Trace } from "./ir.ts";
 import {
   compile,
   paramAt,
-  settledAt,
   timingOf,
   type Source,
   type Timing,
@@ -27,8 +19,7 @@ export interface Timeline {
   track<P extends Property>(layer: string, property: P): Track<PropertyMap[P]>;
   timing(id: string): Timing;
   clock(id: string): ReadonlyArray<Piece<number>>;
-  param(id: string, time: number): string | number;
-  settled(id: string, time: number): boolean;
+  param(id: string): string | number;
   frame(time: number): FrameBase;
   moments(): ReadonlyArray<number>;
 }
@@ -38,8 +29,7 @@ export interface Motion {
   timeline(base: Base, until?: number): Timeline;
 }
 
-const none: ReadonlyArray<Event> = [];
-const empty: Base = { params: {}, events: none };
+const empty: Base = { params: {} };
 
 const capacity = 512;
 const frameCapacity = 512;
@@ -60,43 +50,38 @@ export function motionOf(ir: SceneIR): Motion {
 
   const timelines = new Map<string, Timeline>();
   const quiet = new Map<number, Timeline>();
-  const recent = new WeakMap<object, WeakMap<object, Map<number, Timeline>>>();
+  const recent = new WeakMap<object, Map<number, Timeline>>();
   const shared = new Map<string, Track<unknown>>();
   const timings = new Map<string, Timing>();
 
   const signature = (base: Base, until: number): string =>
-    base.events.length === 0 && vacant(base.params)
+    vacant(base.params)
       ? `|${until}`
       : JSON.stringify([
           until,
           Object.entries(base.params).sort(([a], [b]) =>
             a < b ? -1 : a > b ? 1 : 0,
           ),
-          base.events,
         ]);
 
   const motion: Motion = {
     ir,
     timeline(base: Base, until?: number): Timeline {
-      const end = until ?? horizon(ir, base.events);
-      if (base.events.length === 0 && vacant(base.params)) {
+      const end = until ?? ir.duration;
+      if (vacant(base.params)) {
         const hit = quiet.get(end);
         if (hit !== undefined) return hit;
         const made = makeTimeline(motion, empty, end, shared, timings);
         quiet.set(end, made);
         return made;
       }
-      const fast = recent.get(base.params)?.get(base.events)?.get(end);
+      const fast = recent.get(base.params)?.get(end);
       if (fast !== undefined) return fast;
       const key = signature(base, end);
       const hit = timelines.get(key);
       const remember = (entry: Timeline) => {
-        const byEvents =
-          recent.get(base.params) ??
-          new WeakMap<object, Map<number, Timeline>>();
-        recent.set(base.params, byEvents);
-        const byEnd = byEvents.get(base.events) ?? new Map<number, Timeline>();
-        byEvents.set(base.events, byEnd);
+        const byEnd = recent.get(base.params) ?? new Map<number, Timeline>();
+        recent.set(base.params, byEnd);
         byEnd.set(end, entry);
       };
       if (hit !== undefined) {
@@ -147,14 +132,6 @@ function makeTimeline(
     throw new Error(
       issues.map(({ path, message }) => `${path}: ${message}`).join("\n"),
     );
-  const byParam = new Map<string, Event[]>();
-  for (const event of base.events) {
-    const list = byParam.get(event.param);
-    if (list === undefined) byParam.set(event.param, [event]);
-    else list.push(event);
-  }
-  for (const list of byParam.values()) list.sort((a, b) => a.at - b.at);
-
   const localTimings = new Map<string, Timing>();
   const tracks = new Map<string, Track<unknown>>();
   const frames = new Map<number, FrameBase>();
@@ -164,7 +141,6 @@ function makeTimeline(
     ir,
     base,
     until,
-    events: (id) => byParam.get(id) ?? none,
     timing: (id) => {
       const hit = localTimings.get(id);
       if (hit !== undefined) return hit;
@@ -220,8 +196,7 @@ function makeTimeline(
     },
     timing: (id) => src.timing(id),
     clock: (id) => src.timing(id).pieces,
-    param: (id, time) => paramAt(src, id, time),
-    settled: (id, time) => settledAt(src, id, time),
+    param: (id) => paramAt(src, id),
     frame: (time) => {
       if (time > until)
         return motion.timeline(base, grow(until, time)).frame(time);
@@ -274,22 +249,11 @@ function collectMoments(
       }
     }
   }
-  for (const event of src.base.events) {
-    const param = own(ir.params, event.param);
-    marks.push(event.at);
-    if (param?.kind === "choice") {
-      if (param.transition > 0) marks.push(event.at + param.transition);
-      const mem = memory(ir, event.param);
-      if (mem > param.transition) marks.push(event.at + mem);
-    }
-  }
   return [...new Set(marks.filter((t) => t >= 0 && t <= until))].sort(
     (a, b) => a - b,
   );
 }
 
 export function frameOf(ir: SceneIR, trace: Trace): FrameBase {
-  return motionOf(ir)
-    .timeline({ params: trace.params, events: trace.events })
-    .frame(trace.time);
+  return motionOf(ir).timeline({ params: trace.params }).frame(trace.time);
 }

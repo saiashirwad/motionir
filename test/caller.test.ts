@@ -113,10 +113,8 @@ export const checkout = scene({ size: [480, 420], duration: 4 }, (s) => {
   });
   const spin = s.loop("spin", { period: 0.9 });
 
-  const screen = s.choice("screen", ["bag", "paying", "done", "declined"], {
-    transition: 0.25,
-  });
-  const theme = s.choice("theme", ["light", "dark"], { transition: 0.2 });
+  const screen = s.choice("screen", ["bag", "paying", "done", "declined"]);
+  const theme = s.choice("theme", ["light", "dark"]);
   const locale = s.choice("locale", ["en", "de"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
 

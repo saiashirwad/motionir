@@ -31,10 +31,8 @@ export const deploy = scene({ size: [720, 440], duration: 8 }, (s) => {
     step: pace,
   });
   const spin = s.loop("spin", { period: 1 });
-  const outcome = s.choice("outcome", ["success", "failure"], {
-    transition: 0.3,
-  });
-  const env = s.choice("env", ["preview", "production"], { transition: 0.25 });
+  const outcome = s.choice("outcome", ["success", "failure"]);
+  const env = s.choice("env", ["preview", "production"]);
   const zoom = s.range("zoom", { min: 0.8, max: 1.3, initial: 1 });
 
   const backdrop = s.rect("backdrop", {

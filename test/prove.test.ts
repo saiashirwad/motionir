@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import {
-  cubic,
   easing,
   hex,
   keyframes,
@@ -14,7 +13,6 @@ import {
 import {
   and,
   apart,
-  delay,
   fits,
   inside,
   is,
@@ -22,9 +20,7 @@ import {
   not,
   onStage,
   or,
-  pick,
   readableSize,
-  settled,
   shown,
   speedLimit,
   width,
@@ -32,7 +28,7 @@ import {
   type Predicate,
 } from "motionir/expr";
 import { check, prove, summarize, type Outcome } from "motionir/prove";
-import { at, intervals } from "motionir/query";
+import { intervals } from "motionir/query";
 import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
 
@@ -357,7 +353,6 @@ describe("legible", () => {
       theme: "dark",
       mode: "light",
     });
-    expect(found.counterexample.trace.events).toEqual([]);
     expect((found.data as { contrast: number }).contrast).toBeCloseTo(1, 5);
   });
 
@@ -552,51 +547,11 @@ describe("predicates and composed rules", () => {
   });
 });
 
-describe("transitions", () => {
-  const sliding = scene({ size: [300, 200], duration: 0 }, (s) => {
-    const pos = s.choice("pos", ["left", "right"], { transition: 1 });
-    const a = s.rect("a", { size: [40, 40], offset: [100, 100] });
-    const b = s.rect("b", {
-      size: [40, 40],
-      offset: pos.match({ left: [0, 100], right: [200, 100] }),
-    });
-    return { a, b };
-  });
-
-  test("a crossing that exists only while the transition is in flight", () => {
-    const found = failure(sliding, apart(sliding.refs.a, sliding.refs.b));
-    const { trace, during } = found.counterexample;
-    expect(trace.params).toEqual({ pos: "left" });
-    expect(trace.events).toMatchObject([
-      { kind: "choose", param: "pos", value: "right" },
-    ]);
-    const start = trace.events[0]!.at;
-    near(during[0]!.from, start + 0.3);
-    near(during[0]!.to, start + 0.7);
-    expect(trace.time).toBeGreaterThanOrEqual(during[0]!.from);
-    expect(trace.time).toBeLessThanOrEqual(during[0]!.to);
-  });
-
-  test("an interrupted transition is explored", () => {
-    const target = scene({ size: [300, 200] }, (s) => {
-      const pos = s.choice("pos", ["left", "mid", "right"], { transition: 1 });
-      const a = s.rect("a", { size: [40, 40], offset: [100, 100] });
-      const b = s.rect("b", {
-        size: [40, 40],
-        offset: pos.match({ left: [0, 100], mid: [0, 200], right: [0, 300] }),
-      });
-      return { a, b };
-    });
-    passes(target, apart(target.refs.a, target.refs.b));
-  });
-});
-
 describe("dependencies", () => {
   const wide = scene({ size: [100, 100], duration: 1 }, (s) => {
     const big = s.choice(
       "big",
       Array.from({ length: 50 }, (_, i) => `v${i}`),
-      { transition: 0.5 },
     );
     const quiet = s.rect("quiet", {
       size: [10, 10],
@@ -619,7 +574,7 @@ describe("dependencies", () => {
 
   test("a node that depends on the choice explores every value", () => {
     const holds = width(wide.refs.loud).le(20);
-    expect(explored(wide, holds)).toBeGreaterThan(50);
+    expect(explored(wide, holds)).toBe(50);
     expect(run(wide, holds).outcomes[0]!.status).toBe("pass");
   });
 
@@ -695,10 +650,7 @@ describe("reports", () => {
 
 describe("performance", () => {
   const big = scene({ size: [800, 600], duration: 3 }, (s) => {
-    const screen = s.choice("screen", ["a", "b", "c", "d"], {
-      transition: 0.3,
-      ease: easing.inOut,
-    });
+    const screen = s.choice("screen", ["a", "b", "c", "d"]);
     const theme = s.choice("theme", ["light", "dark"]);
     const dense = s.choice("dense", ["yes", "no"]);
     const level = s.range("level", { min: 0, max: 10, initial: 5 });
@@ -798,71 +750,10 @@ test("a range that barely moves a text box does not stop another range being spl
   passes(dial, apart(dial.refs.knob, dial.refs.ambient));
 });
 
-describe("settled", () => {
-  const pill = scene({ size: [300, 100], duration: 1 }, (s) => {
-    const mode = s.choice("mode", ["narrow", "wide"], { transition: 0.4 });
-    const instant = s.choice("instant", ["a", "b"]);
-    const box = s.rect("box", {
-      size: mode.match({ narrow: [80, 40], wide: [180, 40] }),
-      offset: [150, 50],
-    });
-    const label = s.text("label", {
-      content: mode.match({ narrow: "Hi", wide: "Much wider text" }),
-      fontSize: 16,
-      offset: [150, 50],
-    });
-    return { mode, instant, box, label };
-  });
-
-  test("holds at rest and after transition, false in flight including re-choose", () => {
-    const { mode, instant } = pill.refs;
-    expect(at(pill, 0).settled(mode)).toBe(true);
-    expect(at(pill, 0).settled(instant)).toBe(true);
-    const trace = {
-      params: { mode: "narrow" },
-      events: [
-        { kind: "choose" as const, at: 0.5, param: "mode", value: "narrow" },
-      ],
-    };
-    expect(at(pill, { ...trace, time: 0.49 }).settled(mode)).toBe(true);
-    expect(at(pill, { ...trace, time: 0.5 }).settled(mode)).toBe(false);
-    expect(at(pill, { ...trace, time: 0.89 }).settled(mode)).toBe(false);
-    expect(at(pill, { ...trace, time: 0.9 }).settled(mode)).toBe(true);
-    expect(
-      at(pill, {
-        time: 0.5,
-        params: {},
-        events: [{ kind: "choose", at: 0.5, param: "instant", value: "b" }],
-      }).settled(instant),
-    ).toBe(true);
-  });
-
-  test("scopes an in-flight failure to rest states", () => {
-    const { mode, box, label } = pill.refs;
-    failure(pill, fits(label, box));
-    passes(pill, settled(mode).implies(fits(label, box)));
-  });
-
-  test("settled(choice) alone fails with a transition event and passes when transition is 0", () => {
-    const { mode, instant } = pill.refs;
-    passes(pill, settled(instant));
-    const found = failure(pill, settled(mode));
-    expect(found.counterexample.trace.events.length).toBeGreaterThanOrEqual(1);
-    expect(at(pill, found.counterexample.trace).settled(mode)).toBe(false);
-  });
-
-  test("delay of settled is evaluated soundly", () => {
-    const { mode } = pill.refs;
-    const delayed = pick(settled(mode), 1, 0).delay(0.1).ge(0.5);
-    const found = failure(pill, delayed);
-    expect(at(pill, found.counterexample.trace).holds(delayed)).toBe(false);
-  });
-});
-
 describe("fits", () => {
   test("checks unclipped text size with padding, even inside a clip", () => {
     const clipped = scene({ size: [300, 100], duration: 1 }, (s) => {
-      const state = s.choice("state", ["short", "long"], { transition: 0.3 });
+      const state = s.choice("state", ["short", "long"]);
       const card = s.clip(
         "card",
         { size: [120, 40], offset: [150, 50] },
@@ -894,26 +785,17 @@ describe("fits", () => {
       padding: 12,
       room: 120,
     });
-    failure(
+    passes(
       clipped,
       is(state, "short").implies(
         fits(card.title, card.bg, { padding: [12, 4] }),
       ),
     );
-    passes(
-      clipped,
-      settled(state)
-        .and(is(state, "short"))
-        .implies(fits(card.title, card.bg, { padding: [12, 4] })),
-    );
   });
 
   test("reports height overflow and respects animated ancestor scales", () => {
     const scaled = scene({ size: [300, 200], duration: 1 }, (s) => {
-      const mode = s.choice("mode", ["normal", "big"], {
-        transition: 0.3,
-        ease: cubic(0.34, 1.56, 0.64, 1),
-      });
+      const mode = s.choice("mode", ["normal", "big"]);
       const box = s.rect("box", { size: [200, 30], offset: [150, 100] });
       const wrap = s.group(
         "wrap",
@@ -933,9 +815,9 @@ describe("fits", () => {
     expect(found.data).toMatchObject({ axis: "height", padding: 0, room: 30 });
     passes(
       scaled,
-      settled(scaled.refs.mode)
-        .and(is(scaled.refs.mode, "normal"))
-        .implies(fits(scaled.refs.wrap.text, scaled.refs.box)),
+      is(scaled.refs.mode, "normal").implies(
+        fits(scaled.refs.wrap.text, scaled.refs.box),
+      ),
     );
   });
 
@@ -950,108 +832,5 @@ describe("fits", () => {
     });
     expect(() => run(bad, fits(bad.refs.g.a, bad.refs.b))).toThrow("rotated");
     expect(() => run(bad, fits(bad.refs.b, bad.refs.g))).toThrow("has no size");
-  });
-});
-
-describe("since triggers", () => {
-  const pulse = (transition: number) =>
-    scene({ size: [200, 100], duration: 1 }, (s) => {
-      const mode = s.choice("mode", ["off", "on"], { transition });
-      const pop = s.since("pop", mode, {
-        edge: "enter",
-        value: "on",
-        duration: 1,
-      });
-      const dot = s.rect("dot", {
-        size: [20, 20],
-        offset: keyframes(
-          pop,
-          [0, [100, 50]],
-          [0.8, [100, 50]],
-          [0.85, [220, 50]],
-          [0.9, [100, 50]],
-          [1, [100, 50]],
-        ),
-      });
-      return { mode, pop, dot };
-    });
-
-  test("catches a late spike when trigger outlives transition, including T = 0", () => {
-    for (const transition of [0.3, 0]) {
-      const target = pulse(transition);
-      const found = failure(target, onStage(target.refs.dot));
-      expect(
-        at(target, found.counterexample.trace).holds(onStage(target.refs.dot)),
-      ).toBe(false);
-    }
-  });
-
-  test("catches an exit trigger failure and proves safe enter/exit triggers", () => {
-    const leaving = scene({ size: [200, 100], duration: 1 }, (s) => {
-      const mode = s.choice("mode", ["a", "b"], { transition: 0.2 });
-      const bye = s.since("bye", mode, {
-        edge: "exit",
-        value: "b",
-        duration: 0.5,
-      });
-      const spark = s.rect("spark", {
-        size: [20, 20],
-        offset: keyframes(
-          bye,
-          [0, [100, 50]],
-          [0.25, [240, 50]],
-          [0.5, [100, 50]],
-        ),
-      });
-      const safe = s.rect("safe", {
-        size: [20, 20],
-        offset: keyframes(
-          bye,
-          [0, [100, 50]],
-          [0.25, [140, 50]],
-          [0.5, [100, 50]],
-        ),
-      });
-      return { mode, bye, spark, safe };
-    });
-    const found = failure(leaving, onStage(leaving.refs.spark));
-    expect(
-      at(leaving, found.counterexample.trace).holds(
-        onStage(leaving.refs.spark),
-      ),
-    ).toBe(false);
-    passes(leaving, onStage(leaving.refs.safe));
-  });
-
-  test("settled interacts cleanly with trigger durations", () => {
-    const target = pulse(0.3);
-    failure(
-      target,
-      settled(target.refs.mode).implies(onStage(target.refs.dot)),
-    );
-    const contained = scene({ size: [200, 100], duration: 1 }, (s) => {
-      const mode = s.choice("mode", ["off", "on"], { transition: 0.5 });
-      const pop = s.since("pop", mode, {
-        edge: "enter",
-        value: "on",
-        duration: 0.5,
-      });
-      const dot = s.rect("dot", {
-        size: [20, 20],
-        visible: pop.active,
-        offset: keyframes(
-          pop,
-          [0, [100, 50]],
-          [0.25, [240, 50]],
-          [0.5, [100, 50]],
-        ),
-      });
-      return { mode, dot };
-    });
-    failure(contained, onStage(contained.refs.dot));
-    passes(
-      contained,
-      settled(contained.refs.mode).implies(onStage(contained.refs.dot)),
-    );
   });
 });

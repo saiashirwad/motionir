@@ -579,19 +579,7 @@ function makeScope(
     const flags =
       clock.kind === "span"
         ? spanBindings(clock.parent, clock.start, clock.duration)
-        : clock.kind === "since"
-          ? {
-              started: alwaysTrue,
-              active: {
-                kind: "keyframes" as const,
-                clock: id,
-                keyframes: [
-                  { at: 0, value: true, ease: easing.step },
-                  { at: clock.duration, value: false, ease: easing.linear },
-                ],
-              },
-            }
-          : { started: alwaysTrue, active: alwaysTrue };
+        : { started: alwaysTrue, active: alwaysTrue };
     return { ref: "clock", id, ...flags };
   };
 
@@ -743,45 +731,18 @@ function makeScope(
         caller(),
       );
     },
-    since<V extends string>(
-      id: string,
-      choice: ChoiceRef<V>,
-      options: {
-        readonly edge: "enter" | "exit";
-        readonly value: NoInfer<V>;
-        readonly duration: number;
-      },
-    ): ClockRef {
-      return declareClock(
-        full(id),
-        {
-          kind: "since",
-          param: choice.id,
-          edge: options.edge,
-          value: options.value,
-          duration: options.duration,
-        },
-        caller(),
-      );
-    },
     choice<const V extends string>(
       id: string,
       values: ReadonlyArray<V>,
-      options: {
-        readonly initial?: NoInfer<V>;
-        readonly transition?: number;
-        readonly ease?: Ease;
-      } = {},
+      options: { readonly initial?: NoInfer<V> } = {},
     ): ChoiceRef<V> {
       const source = caller();
       const paramId = full(id);
       claim(state, "params", paramId, source);
       state.params[paramId] = {
         kind: "choice",
-        values,
+        values: [...values],
         initial: options.initial ?? values[0] ?? "",
-        transition: options.transition ?? 0,
-        ease: options.ease ?? easing.linear,
       };
       return choiceRef(paramId, values);
     },

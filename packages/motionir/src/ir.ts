@@ -143,22 +143,13 @@ export type Clock =
       readonly start: number;
       readonly duration: number;
     }
-  | { readonly kind: "loop"; readonly parent: string; readonly period: number }
-  | {
-      readonly kind: "since";
-      readonly param: string;
-      readonly edge: "enter" | "exit";
-      readonly value: string;
-      readonly duration: number;
-    };
+  | { readonly kind: "loop"; readonly parent: string; readonly period: number };
 
 export type Param =
   | {
       readonly kind: "choice";
       readonly values: ReadonlyArray<string>;
       readonly initial: string;
-      readonly transition: number;
-      readonly ease: Ease;
     }
   | {
       readonly kind: "range";
@@ -177,24 +168,9 @@ export interface SceneIR {
   readonly params: Readonly<Record<string, Param>>;
 }
 
-export type Event =
-  | {
-      readonly kind: "choose";
-      readonly at: number;
-      readonly param: string;
-      readonly value: string;
-    }
-  | {
-      readonly kind: "set";
-      readonly at: number;
-      readonly param: string;
-      readonly value: number;
-    };
-
 export interface Trace {
   readonly time: number;
   readonly params: Readonly<Record<string, string | number>>;
-  readonly events: ReadonlyArray<Event>;
 }
 
 export interface Location {

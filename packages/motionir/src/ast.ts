@@ -1,4 +1,4 @@
-import { clockParam, own, rangeDriver } from "./evaluate.ts";
+import { own, rangeDriver } from "./evaluate.ts";
 import type {
   Binding,
   Continuous,
@@ -111,7 +111,6 @@ export type BoolData =
       readonly param: string;
       readonly values: ReadonlyArray<string>;
     }
-  | { readonly kind: "settled"; readonly param: string }
   | {
       readonly kind: "content";
       readonly layer: string;
@@ -226,7 +225,6 @@ const boolKinds = new Set([
   "shown",
   "has",
   "is",
-  "settled",
   "content",
   "contrast",
   "and",
@@ -448,9 +446,6 @@ export function is<V extends string>(
   return mkBool({ kind: "is", param: idOf(choice), values });
 }
 
-export const settled = (choice: ChoiceRef | string): Bool =>
-  mkBool({ kind: "settled", param: idOf(choice) });
-
 export const says = (layer: TextLike, ...values: ReadonlyArray<string>): Bool =>
   mkBool({ kind: "content", layer: idOf(layer), values });
 
@@ -661,8 +656,6 @@ export function show(expr: Num | Predicate): string {
         expr.param,
         ...expr.values.map((v) => JSON.stringify(v)),
       );
-    case "settled":
-      return call("settled", expr.param);
     case "content":
       return call(
         "says",
@@ -753,7 +746,7 @@ export function referenced(
     case "const":
       return;
     case "keyframes": {
-      const driver = clockParam(ir, binding.clock);
+      const driver = rangeDriver(ir, binding.clock);
       if (driver !== undefined) into.add(driver);
       return;
     }
@@ -875,7 +868,6 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       case "has":
         return geometry(b.layer, shift);
       case "is":
-      case "settled":
         params.set(`${b.param}\u0000${shift}`, { id: b.param, shift });
         return;
       case "content":
@@ -917,7 +909,7 @@ export function reads(ir: SceneIR, expr: Num | Bool): Reads {
     pairs.set(`${layer}\u0000${property}`, [layer, property]);
   const found = new Set<string>(params.map((param) => param.id));
   for (const { id } of clocks) {
-    const driver = clockParam(ir, id);
+    const driver = rangeDriver(ir, id);
     if (driver !== undefined) found.add(driver);
   }
   for (const [layer, property] of pairs.values()) {

@@ -4,7 +4,7 @@ import type { Loaded } from "../load.ts";
 import { ProofFilter, Tab, type ProofItem } from "../proofs.ts";
 import type { Tick } from "../ticks.ts";
 import { rowCount } from "../timeline.ts";
-import { Event, Params } from "../trace.ts";
+import { Params } from "../trace.ts";
 import { observeSize, resizeHandle, scrub } from "../mounts/observe.ts";
 import { overlay } from "../mounts/overlay.ts";
 import { stage } from "../mounts/stage.ts";
@@ -15,7 +15,6 @@ export const Model = Schema.Struct({
   time: Schema.Finite,
   playing: Schema.Boolean,
   params: Params,
-  events: Schema.Array(Event),
   tab: Tab,
   filter: ProofFilter,
   selected: Schema.NullOr(Schema.Finite),
@@ -44,7 +43,6 @@ export const initial: Model = {
   time: 0,
   playing: true,
   params: {},
-  events: [],
   tab: "proofs",
   filter: "all",
   selected: null,

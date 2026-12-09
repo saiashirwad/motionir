@@ -7,7 +7,7 @@ import type { Scene } from "motionir";
 import type { EmitOptions } from "motionir/target";
 import { EmitError, FileError } from "./errors.ts";
 import { fontFaces, fontsOf } from "./fonts.ts";
-import { event, file, json, out, param, scene, stateOf } from "./input.ts";
+import { file, json, out, param, scene, stateOf } from "./input.ts";
 import { EmitOutput, print, reporting, save } from "./output.ts";
 
 const targets = {
@@ -80,7 +80,6 @@ export const emit = Command.make(
       Flag.atLeast(0),
     ),
     param,
-    event,
     fps: Flag.Int("fps").pipe(
       Flag.withDescription("Frame rate for baked samples"),
       Flag.withDefault(60),
@@ -103,7 +102,7 @@ export const emit = Command.make(
       const path = yield* Path.Path;
       const loaded = yield* loader.load(input.file, input.scene);
       const { scene, name } = loaded;
-      const state = yield* stateOf(scene.ir, input);
+      const params = yield* stateOf(scene.ir, input.param);
       const directory = Option.getOrElse(input.out, () =>
         path.join("out", path.parse(loaded.file).name),
       );
@@ -120,7 +119,7 @@ export const emit = Command.make(
           const { text, report } = emit(
             scene,
             name,
-            { ...state, fps: input.fps },
+            { params, fps: input.fps },
             fonts,
           );
           const dropped = report.notes.filter(

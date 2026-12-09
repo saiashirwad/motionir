@@ -37,19 +37,6 @@ test("cubic eases need x1 and x2 within [0, 1]", () => {
       message: "cubic ease x1 and x2 must be within [0, 1]",
     },
   ]);
-  const choice = issuesOf(() =>
-    scene(
-      { size: [10, 10] },
-      (s) =>
-        void s.choice("c", ["a", "b"], {
-          transition: 1,
-          ease: cubic(0.2, 0, -0.1, 1),
-        }),
-    ),
-  );
-  expect(choice).toEqual([
-    { path: "params.c", message: "cubic ease x1 and x2 must be within [0, 1]" },
-  ]);
   expect(
     issuesOf(() =>
       scene(
@@ -114,22 +101,12 @@ test("traceIssues reports every way a trace can misuse the scene's params", () =
     traceIssues(ir, {
       time: 1,
       params: { mode: "on", level: 4 },
-      events: [
-        { kind: "choose", at: 0.5, param: "mode", value: "off" },
-        { kind: "set", at: 0.5, param: "level", value: 10 },
-      ],
     }),
   ).toEqual([]);
   expect(
     traceIssues(ir, {
       time: Number.NaN,
       params: { mode: 1, level: "high", volume: 2 },
-      events: [
-        { kind: "choose", at: Infinity, param: "level", value: "on" },
-        { kind: "set", at: 0, param: "mode", value: 1 },
-        { kind: "choose", at: 0, param: "mode", value: "dim" },
-        { kind: "set", at: 0, param: "level", value: 11 },
-      ],
     }),
   ).toEqual([
     { path: "time", message: "time must be a finite number" },
@@ -141,20 +118,6 @@ test("traceIssues reports every way a trace can misuse the scene's params", () =
     {
       path: "params.volume",
       message: "unknown param volume; the params are mode, level",
-    },
-    { path: "events.0", message: "at must be a finite number" },
-    {
-      path: "events.0",
-      message: "a choose event cannot target range param level",
-    },
-    {
-      path: "events.1",
-      message: "a set event cannot target choice param mode",
-    },
-    { path: "events.2", message: "dim is not a value of mode (on | off)" },
-    {
-      path: "events.3",
-      message: "11 is not a number within [0, 10] for level",
     },
   ]);
 });

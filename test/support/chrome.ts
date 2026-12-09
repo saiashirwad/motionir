@@ -74,22 +74,6 @@ const PlayerMetricSchema = Schema.Struct({
       Schema.String,
       Schema.Union([Schema.String, Schema.Number]),
     ),
-    events: Schema.Array(
-      Schema.Union([
-        Schema.Struct({
-          kind: Schema.Literal("choose"),
-          at: Schema.Number,
-          param: Schema.String,
-          value: Schema.String,
-        }),
-        Schema.Struct({
-          kind: Schema.Literal("set"),
-          at: Schema.Number,
-          param: Schema.String,
-          value: Schema.Number,
-        }),
-      ]),
-    ),
   }),
 });
 

@@ -1,14 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, SchemaIssue } from "effect";
-import {
-  capabilities,
-  easing,
-  hex,
-  keyframes,
-  linear,
-  path,
-  scene,
-} from "motionir";
+import { capabilities, hex, keyframes, linear, path, scene } from "motionir";
 import { decodeIR } from "@motionir/effect/schema";
 
 const valid = () => ({
@@ -40,10 +32,7 @@ const mutate = (change: (draft: any) => void) => {
 const demo = scene({ size: [100, 80], duration: 2 }, (s) => {
   const intro = s.span("intro", { duration: 1 });
   const spin = s.loop("spin", { period: 1 });
-  const mode = s.choice("mode", ["a", "b"], {
-    transition: 0.2,
-    ease: easing.inOut,
-  });
+  const mode = s.choice("mode", ["a", "b"]);
   const level = s.range("level", { min: 0, max: 5 });
   s.clip("g", { shape: "rect", size: [60, 40], radius: 4 }, (g) => {
     g.rect("r", {
@@ -162,8 +151,6 @@ describe("decode errors", () => {
           kind: "choice",
           values: ["a"],
           initial: "a",
-          transition: 0,
-          ease: { kind: "linear" },
         };
         d.bindings.a = { opacity: match };
       }),
@@ -171,22 +158,6 @@ describe("decode errors", () => {
     expect(out).toEqual([
       { path: "bindings.a.opacity.cases.a.value", message: "Expected number" },
     ]);
-  });
-
-  test("bad choice ease", () => {
-    const out = issuesOf(
-      mutate(
-        (d) =>
-          (d.params.i = {
-            kind: "choice",
-            values: ["a"],
-            initial: "a",
-            transition: 0,
-            ease: { kind: "bad" },
-          }),
-      ),
-    );
-    expect(out[0]!.path).toBe("params.i.ease");
   });
 
   test("structural problems from validateIR", () => {
@@ -279,8 +250,6 @@ describe("decode errors", () => {
           kind: "choice",
           values: ["a", "b"],
           initial: "a",
-          transition: 0,
-          ease: { kind: "linear" },
         };
         d.params.r = { kind: "range", min: 0, max: 1, initial: 0 };
         d.bindings.a = { opacity: { kind: "match", param, cases } };
@@ -304,7 +273,6 @@ describe("capabilities", () => {
       animated: true,
       interactive: true,
       loops: true,
-      triggers: false,
       holes: false,
       images: false,
     });
@@ -321,7 +289,6 @@ describe("capabilities", () => {
       animated: false,
       interactive: false,
       loops: false,
-      triggers: false,
       holes: false,
       images: false,
     });
@@ -358,45 +325,5 @@ describe("capabilities", () => {
       r.loop("l", { period: 1 });
     });
     expect(capabilities(s).loops).toBe(false);
-  });
-
-  test("since triggers round-trip through decodeIR and validate", () => {
-    const triggered = scene({ size: [100, 100], duration: 1 }, (s) => {
-      const mode = s.choice("mode", ["off", "on"], { transition: 0.3 });
-      const pop = s.since("pop", mode, {
-        edge: "enter",
-        value: "on",
-        duration: 0.6,
-      });
-      const fade = s.since("fade", mode, {
-        edge: "exit",
-        value: "on",
-        duration: 0.4,
-      });
-      s.rect("r", {
-        size: [20, 20],
-        opacity: keyframes(pop, [0, 1], [0.6, 0]),
-        rotate: keyframes(fade, [0, 0], [0.4, 90]),
-      });
-    });
-    const decoded = decode(JSON.parse(JSON.stringify(triggered.ir)));
-    expect(decoded).toEqual(triggered.ir);
-    expect(capabilities(decoded).triggers).toBe(true);
-    expect(
-      issuesOf({
-        ...triggered.ir,
-        clocks: {
-          bad: {
-            kind: "since",
-            param: "mode",
-            edge: "enter",
-            value: "nope",
-            duration: 0,
-          },
-        },
-      }),
-    ).toEqual(
-      expect.arrayContaining([expect.objectContaining({ path: "clocks.bad" })]),
-    );
   });
 });

@@ -29,7 +29,6 @@ export {
   says,
   scaleX,
   scaleY,
-  settled,
   shown,
   speedLimit,
   top,

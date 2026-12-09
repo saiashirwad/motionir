@@ -1,6 +1,6 @@
 import { not, type Predicate } from "./ast.ts";
 import { isDiscrete, mix, normalize, type Base, type Mix } from "./evaluate.ts";
-import type { Ease, Event, Property, PropertyMap } from "./ir.ts";
+import type { Ease, Property, PropertyMap } from "./ir.ts";
 import { motionOf } from "./motion.ts";
 import { lower, toBool } from "./rules.ts";
 import { failingIntervals, holdsAt } from "./solve.ts";
@@ -31,13 +31,11 @@ export type {
 
 export interface QueryOptions {
   readonly params?: Readonly<Record<string, string | number>>;
-  readonly events?: ReadonlyArray<Event>;
   readonly until?: number;
 }
 
 const baseOf = (options: QueryOptions | undefined): Base => ({
   params: options?.params ?? {},
-  events: options?.events ?? [],
 });
 
 const linearEase: Ease = { kind: "linear" };
@@ -47,7 +45,7 @@ export function at(scene: SceneLike, input: FrameInput): Frame {
   const ir = irOf(scene);
   const trace = normalize(input);
   const base = motionOf(ir)
-    .timeline({ params: trace.params, events: trace.events })
+    .timeline({ params: trace.params })
     .frame(trace.time);
   return {
     ...base,
@@ -116,29 +114,6 @@ function segmentOf<T>(
             to,
             start: shape.from,
             end: shape.to,
-            ease: shape.ease,
-            exact: true,
-          }
-        : {
-            from,
-            to,
-            start: shapeAt(shape, from, lerp),
-            end: shapeAt(shape, to, lerp),
-            ease: shape.ease,
-            exact: false,
-          };
-    }
-    case "blend": {
-      const full =
-        shape.to.kind === "hold" &&
-        Math.abs(from - shape.t0) <= 1e-12 &&
-        Math.abs(to - shape.t1) <= 1e-12;
-      return full
-        ? {
-            from,
-            to,
-            start: shape.from,
-            end: shape.to.value,
             ease: shape.ease,
             exact: true,
           }

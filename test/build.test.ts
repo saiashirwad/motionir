@@ -24,9 +24,7 @@ const demo = scene({ size: [480, 420], duration: 4 }, (s) => {
     step: 0.1,
   });
   const spin = s.loop("spin", { period: 0.9 });
-  const screen = s.choice("screen", ["bag", "paying", "done"], {
-    transition: 0.25,
-  });
+  const screen = s.choice("screen", ["bag", "paying", "done"]);
   const theme = s.choice("theme", ["light", "dark"]);
   const tip = s.range("tip", { min: 0, max: 20, initial: 10 });
   const sheet = s.group(
@@ -290,8 +288,6 @@ describe("match and is", () => {
       kind: "choice",
       values: ["bag", "paying", "done"],
       initial: "bag",
-      transition: 0.25,
-      ease: easing.linear,
     });
     expect(demo.ir.params.tip).toEqual({
       kind: "range",

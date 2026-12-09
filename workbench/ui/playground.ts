@@ -62,11 +62,6 @@ const choose = (
 const liveOf = (loaded: Loaded, trace: Trace) =>
   liveProofs(loaded.scene, loaded.proofs, trace);
 
-const transitionOf = (loaded: Loaded, param: string) => {
-  const found = loaded.scene.ir.params[param];
-  return found?.kind === "choice" ? found.transition : 0;
-};
-
 const transportChanges = Stream.unwrap(
   Effect.map(Transport, (transport) =>
     Stream.map(transport.changes, ({ trace, playing }) =>
@@ -74,7 +69,6 @@ const transportChanges = Stream.unwrap(
         time: trace.time,
         playing,
         params: trace.params,
-        events: trace.events,
       }),
     ),
   ),
@@ -103,16 +97,14 @@ export const PlaygroundNoDeps = Html.component({
         live: liveOf($.props.loaded, {
           time,
           params: $.model.params,
-          events: $.model.events,
         }),
       }),
-    Moved: ($, { time, playing, params, events }) =>
+    Moved: ($, { time, playing, params }) =>
       $.evolve({
         time,
         playing,
         params,
-        events,
-        live: liveOf($.props.loaded, { time, params, events }),
+        live: liveOf($.props.loaded, { time, params }),
       }),
     PressedToggle: ($) =>
       $.run(
@@ -168,7 +160,6 @@ export const PlaygroundNoDeps = Html.component({
             kind: "choose",
             param: input,
             value,
-            transition: transitionOf($.props.loaded, input),
           },
         }),
       ).evolve({ openSelect: null, query: "" }),

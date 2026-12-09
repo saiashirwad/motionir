@@ -8,8 +8,8 @@ Every module section below lists its exact runtime exports.
 
 - `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Scope `s` methods:
   - Layers: `group(id, [props], body)`, `clip(id, { shape?: "rect" | "ellipse" | PathInput, size?, radius?, ...transform }, body)`, `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`, `hole(id, { size?, ...transform })`.
-  - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`, `since(id, choice, { edge: "enter" | "exit", value, duration })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
-  - Params: `choice(id, values, { initial?, transition?: 0, ease?: easing.linear })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
+  - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
+  - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
 - `keyframes`: `keyframes(driver, [at, value, ease?], ...)` — binds a property to a `ClockRef` (including `time`) or `RangeRef`; `ease` applies to the segment leaving that keyframe (default `easing.linear`).
 - `time`: global root `ClockRef` (`id: "time"`).
 - `easing`: presets `{ linear, step, in, out, inOut, back }`.
@@ -20,7 +20,7 @@ Every module section below lists its exact runtime exports.
 - `radial`: `radial(center: Vec, radius: number, stops: [at, color][]) => Paint` (`radius` scales by `max(width, height)`).
 - `conic`: `conic(center: Vec, angleDeg: number, stops: [at, color][]) => Paint`.
 - `path`: `path()` — immutable `PathBuilder` with `.move(to)`, `.line(to)`, `.quad(cp, to)`, `.cubic(c1, c2, to)`, `.arc(center, radius, startDeg, endDeg)`, `.close()`, `.segments`.
-- `capabilities`: `capabilities(sceneOrIR) => { animated, interactive, loops, triggers, holes, images }`.
+- `capabilities`: `capabilities(sceneOrIR) => { animated, interactive, loops, holes, images }`.
 - `SceneError`: thrown by `scene()` on duplicate IDs, missing glyphs, invalid group returns, or IR validation errors; exposes `.issues: ReadonlyArray<{ path, message }>`.
 
 ## `motionir/expr`
@@ -34,15 +34,14 @@ Rules (return `Rule`, composable with `.and(...)`, `.or(...)`, `.not()`, `.impli
 - `within`: `within(layer, property, [min, max])` — continuous property (except `fill`) stays within bounds (`[[minX, minY], [maxX, maxY]]` for `Vec`).
 - `legible`: `legible({ minContrast?: 4.5, layers?, background? })` — WCAG contrast of text layer(s) over `background` (or backdrop beneath).
 - `readableSize`: `readableSize({ min?: 12 })` — every visible text layer's scaled font size is at least `min` px.
-- `speedLimit`: `speedLimit(layer, { max, over?: 1/60 })` — layer center speed in px/s over window `over` stays `<= max` (assumes no range `set` inside window).
+- `speedLimit`: `speedLimit(layer, { max, over?: 1/60 })` — layer center speed in px/s over window `over` stays `<= max`.
 
 Boolean expressions (return `Bool`, same `.and`/`.or`/`.not`/`.implies`/`.iff` methods):
 
 - `overlaps`: `overlaps(a, b)` — both layers are shown, have bounds, and intersect with positive area.
 - `shown`: `shown(layer)` — layer and ancestors are visible with `opacity > 0`.
 - `has`: `has(layer)` — layer has non-empty bounds.
-- `is`: `is(choice, ...values)` — choice param's current target is one of `values`.
-- `settled`: `settled(choice)` — no transition is currently in flight on `choice`.
+- `is`: `is(choice, ...values)` — choice param's current value is one of `values`.
 - `says`: `says(textLayer, ...values)` — text layer's `content` is one of `values`.
 - `contrast`: `contrast(textLayer, { background?, min, slack? })` — contrast ratio `>= min`.
 - `and`: `and(...predicates)` — logical conjunction.
@@ -72,8 +71,8 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 
 ## `motionir/query`
 
-- `at`: `at(scene, time | { time?, params?, events? }) => Frame` — evaluates one instant; `frame` exposes `.layer(id)`, `.bounds(id)`, `.opacity(id)`, `.visible(id)`, `.value(id, prop)`, `.clock(id)`, `.param(id)`, `.settled(choice)`, `.overlaps(a, b)`, `.hit([x, y])`, `.holds(predicate)`.
-- `intervals`: `intervals(scene, predicate, { params?, events?, until? }?) => { during, precision }` — exact time intervals where `predicate` holds for a concrete trace.
+- `at`: `at(scene, time | { time?, params? }) => Frame` — evaluates one instant; `frame` exposes `.layer(id)`, `.bounds(id)`, `.opacity(id)`, `.visible(id)`, `.value(id, prop)`, `.clock(id)`, `.param(id)`, `.overlaps(a, b)`, `.hit([x, y])`, `.holds(predicate)`.
+- `intervals`: `intervals(scene, predicate, { params?, until? }?) => { during, precision }` — exact time intervals where `predicate` holds for a concrete trace.
 - `track`: `track(scene, layer, property, options?) => Curve<T>` or `track(scene, clock, options?) => Curve<number>` — piecewise segments and `.at(t)`.
 
 ## `motionir/prove`
@@ -86,7 +85,7 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 ## `motionir/ir`
 
 - `validateIR`: `validateIR(ir) => Issue[]` — semantic validation of a `SceneIR`.
-- `traceIssues`: `traceIssues(ir, trace) => Issue[]` — validates trace param names, value domains, event kinds, and finite time.
+- `traceIssues`: `traceIssues(ir, trace) => Issue[]` — validates trace param names, value domains, and finite time.
 - `freeze`: `freeze(value)` — recursively freezes plain data.
 - `properties`: array of all 11 property names (`offset`, `rotate`, `scale`, `opacity`, `size`, `fill`, `radius`, `strokeWidth`, `strokeColor`, `visible`, `content`).
 - `channels`: map from `Channel` name to `[property, index]`.
@@ -166,8 +165,7 @@ Shared compiler contract and lowering helpers for target backends:
 - `TimedSchema`: codec for `{ outcome, ms }`.
 - `EmitReportSchema`: codec for `EmitReport`.
 - `TraceSchema`: codec for `Trace`.
-- `EventSchema`: codec for `Event` (`choose` | `set`).
-- `ParamsSchema`: codec for settled `Trace["params"]`.
+- `ParamsSchema`: codec for `Trace["params"]`.
 - `IntervalSchema`: codec for `{ from, to }`.
 - `CounterexampleSchema`: codec for `{ trace, during, precision }`.
 - `LocationSchema`: codec for `{ file, line, column }`.
@@ -190,7 +188,7 @@ Dependency-free browser canvas player (zero `effect`, uses `motionir/canvas` and
 - `loadFonts`: `loadFonts(fonts) => Promise<void>` — loads and caches `FontFace` entries in `document.fonts`.
 - `fontFileName`: `fontFileName(family, weight) => string` — bundled TTF filename (e.g. `Inter-600.ttf`).
 - `fontSpecsOf`: `fontSpecsOf(ir) => ReadonlyArray<FontSpec>` — bundled `(family, weight)` pairs used by text layers.
-- `createTransport`, `step`, `timeOf`, `traceOf`, `settleEnd`, `wrapLoop`: shared pure transport state machine (also exported at `@motionir/player/transport`).
+- `createTransport`, `step`, `timeOf`, `traceOf`, `wrapLoop`: shared pure transport state machine (also exported at `@motionir/player/transport`).
 
 ## `@motionir/player/serialize`
 
@@ -212,9 +210,9 @@ Programmatic exports:
 CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit codes: `0` ok, `1` check/strict failure or bad usage, `2` load/input/render/git error):
 
 - `motionir prove <file> [--json]`
-- `motionir frame <file> [--at <sec>...] [--param k=v...] [--event k=v@sec...] [--check <n>] [--mark <layer>...] [-o <path>] [--scale <n>] [--json]`
+- `motionir frame <file> [--at <sec>...] [--param k=v...] [--check <n>] [--mark <layer>...] [-o <path>] [--scale <n>] [--json]`
 - `motionir sheet <file> [--moments <n>] [-o <path>] [--scale <n>] [--columns <n>] [--json]`
-- `motionir emit <file> [-t svg|lottie...] [--param k=v...] [--event k=v@sec...] [--fps <n>] [--strict] [--preview] [-o <dir>] [--json]`
+- `motionir emit <file> [-t svg|lottie...] [--param k=v...] [--fps <n>] [--strict] [--preview] [-o <dir>] [--json]`
 - `motionir diff <base-ref> [head-ref] [files...] [--markdown] [--json]`
 
 ## Semantics & Gotchas
@@ -222,8 +220,7 @@ CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit 
 - **Origin**: Stage coordinates start at `[0, 0]` top-left; every layer's `offset` places its center (except `text` horizontally uses `anchor`: `"start"` = left edge, `"middle"` = center, `"end"` = right edge; vertically centered on the line).
 - **Group returns**: `group`/`clip` bodies must return either `void` or a plain object whose keys are not `ref`, `id`, or `kind` (never return a `LayerRef` directly).
 - **Hierarchy IDs**: Child IDs join with `/` (e.g. `button/label`). Layers, clocks, and params share one ID namespace.
-- **Discrete transitions**: `visible` and `content` switch at the first instant of a transition (`u <= 0 ? a : b`). If a label grows while its container eases wider, gate layout checks on `settled(choice)` or cross-fade separate layers.
 - **Text opacity & legibility**: Fading text `opacity` alone over an opaque background reduces its blended contrast mid-fade; fade text together with its own surface inside a shared group, or toggle with `visible`.
 - **Text fonts**: Measured at build from bundled font tables (no kerning/ligatures, single line). Missing glyphs throw `SceneError`; include `fonts: [...inter, ...notoSansJP]` for Japanese text.
 - **Radial gradients**: Radius scales by `max(width, height)` — use a square ellipse + `scale` for an elliptical glow.
-- **Evaluation domain**: Scenes are checked across keyframe knots, dense timeline sweeps, settled parameter combinations, range values, and transitions, returning exact `pass` or `fail` outcomes with replayable counterexamples.
+- **Evaluation domain**: Scenes are checked across keyframe knots, dense timeline sweeps, parameter combinations, and range values, returning exact `pass` or `fail` outcomes with replayable counterexamples.

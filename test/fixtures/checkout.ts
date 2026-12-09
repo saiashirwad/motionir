@@ -48,10 +48,8 @@ export const checkout = scene(
     });
     const spin = s.loop("spin", { period: 0.9 });
     const burst = s.loop("burst", { period: 2 });
-    const screen = s.choice("screen", ["bag", "paying", "done", "declined"], {
-      transition: 0.3,
-    });
-    const promo = s.choice("promo", ["none", "applied"], { transition: 0.25 });
+    const screen = s.choice("screen", ["bag", "paying", "done", "declined"]);
+    const promo = s.choice("promo", ["none", "applied"]);
     const theme = s.choice("theme", ["light", "dark"]);
     const day = s.range("day", { min: 0, max: 6, initial: 5 });
 

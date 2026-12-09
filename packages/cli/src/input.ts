@@ -1,21 +1,8 @@
-import { Effect, Record, Schema, SchemaTransformation } from "effect";
+import { Effect, Record } from "effect";
 import { Argument, Flag } from "effect/cli";
-import type { Event, SceneIR } from "motionir";
+import type { SceneIR } from "motionir";
 import { traceIssues } from "motionir/ir";
 import { InputError } from "./errors.ts";
-
-const Change = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.TemplateLiteralParser([
-      Schema.String,
-      "=",
-      Schema.String,
-      "@",
-      Schema.FiniteFromString,
-    ]),
-    SchemaTransformation.passthroughSupertype(),
-  ),
-);
 
 export const file = Argument.Path("file").pipe(
   Argument.withDescription("Module that exports a scene and its checks"),
@@ -33,15 +20,8 @@ export const json = Flag.Boolean("json").pipe(
 
 export const param = Flag.KeyValuePair("param").pipe(
   Flag.withAlias("p"),
-  Flag.withDescription("Settled value of a param, as name=value"),
+  Flag.withDescription("Value of a param, as name=value"),
   Flag.withDefault({}),
-);
-
-export const event = Flag.String("event").pipe(
-  Flag.withAlias("e"),
-  Flag.withDescription("Change of a param at a time, as name=value@seconds"),
-  Flag.withSchema(Change),
-  Flag.atLeast(0),
 );
 
 export const out = Flag.Path("out").pipe(
@@ -52,23 +32,12 @@ export const out = Flag.Path("out").pipe(
 
 export const stateOf = Effect.fn("stateOf")(function* (
   ir: SceneIR,
-  input: {
-    readonly param: Readonly<Record<string, string>>;
-    readonly event: ReadonlyArray<typeof Change.Type>;
-  },
+  rawParams: Readonly<Record<string, string>>,
 ) {
-  const valueOf = (id: string, raw: string) =>
-    ir.params[id]?.kind === "range" ? Number(raw) : raw;
-  const state = {
-    params: Record.map(input.param, (raw, id) => valueOf(id, raw)),
-    events: input.event.map(([param, , raw, , at]): Event => {
-      const value = valueOf(param, raw);
-      return typeof value === "number"
-        ? { kind: "set", at, param, value }
-        : { kind: "choose", at, param, value };
-    }),
-  };
-  const issues = traceIssues(ir, state);
+  const params = Record.map(rawParams, (raw, id) =>
+    ir.params[id]?.kind === "range" ? Number(raw) : raw,
+  );
+  const issues = traceIssues(ir, { time: 0, params });
   if (issues.length > 0)
     return yield* new InputError({
       message: issues
@@ -76,5 +45,5 @@ export const stateOf = Effect.fn("stateOf")(function* (
         .join("\n"),
       issues,
     });
-  return state;
+  return params;
 });

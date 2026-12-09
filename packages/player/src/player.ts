@@ -8,10 +8,8 @@ import {
   type SerializedScene,
 } from "./fonts.ts";
 import {
-  compactEvents,
   createTransport,
   own,
-  settleEnd,
   step,
   timeOf,
   traceOf,
@@ -105,7 +103,6 @@ export function createPlayer(
   const issues = traceIssues(ir, {
     time: 0,
     params: initialParams,
-    events: [],
   });
   if (issues.length > 0) {
     throw new Error(
@@ -195,7 +192,7 @@ export function createPlayer(
   const shouldAnimate = (now: number): boolean => {
     if (!state.playing) return false;
     if (loop || hasLoopClocks) return true;
-    return timeOf(state, now) < settleEnd(ir, state.events);
+    return timeOf(state, now) < ir.duration;
   };
 
   const stopLoop = (): void => {
@@ -265,11 +262,7 @@ export function createPlayer(
             `param "${param}" expects one of ${spec.values.join(", ")}, got ${JSON.stringify(value)}`,
           );
         }
-        state = step(
-          state,
-          { kind: "choose", param, value, transition: spec.transition },
-          now,
-        );
+        state = step(state, { kind: "choose", param, value }, now);
       } else {
         if (
           typeof value !== "number" ||
@@ -283,7 +276,6 @@ export function createPlayer(
         }
         state = step(state, { kind: "set", param, value }, now);
       }
-      state = compactEvents(state, ir, now);
       mutated = true;
       renderAt(now);
       startLoop(now);

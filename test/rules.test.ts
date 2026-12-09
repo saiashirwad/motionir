@@ -15,7 +15,6 @@ import {
   legible,
   onStage,
   readableSize,
-  settled,
   speedLimit,
   within,
   type Predicate,
@@ -216,24 +215,6 @@ describe("lowered checks agree with the reference oracle", () => {
     });
   });
 
-  const sliding = scene({ size: [300, 200] }, (s) => {
-    const pos = s.choice("pos", ["left", "right"], { transition: 1 });
-    s.rect("a", { size: [40, 40], offset: [100, 100] });
-    s.rect("b", {
-      size: [40, 40],
-      offset: pos.match({ left: [0, 100], right: [200, 100] }),
-    });
-  });
-
-  const interrupted = scene({ size: [300, 200] }, (s) => {
-    const pos = s.choice("pos", ["left", "mid", "right"], { transition: 1 });
-    s.rect("a", { size: [40, 40], offset: [100, 100] });
-    s.rect("b", {
-      size: [40, 40],
-      offset: pos.match({ left: [0, 100], mid: [0, 200], right: [0, 300] }),
-    });
-  });
-
   test("on the prove fixtures, except where speedLimit is now windowed", () => {
     const cases = [
       ["apart passes", crossing(200), apart("a", "b")],
@@ -284,8 +265,6 @@ describe("lowered checks agree with the reference oracle", () => {
       ["speedLimit fails", sprint, speedLimit("dot", { max: 200 })],
       ["speedLimit passes", sprint, speedLimit("dot", { max: 400 })],
       ["speedLimit near the limit", sprint, speedLimit("dot", { max: 299 })],
-      ["transition crossing", sliding, apart("a", "b")],
-      ["interrupted transition", interrupted, apart("a", "b")],
     ] as const;
     expect(differences(cases)).toEqual([]);
   });
@@ -323,7 +302,6 @@ describe("show", () => {
           [100, 10],
         ]),
         speedLimit("dot", { max: 300 }),
-        settled("mode"),
         fits("label", "pill"),
         fits("label", "pill", { padding: 8 }),
         fits("label", "pill", { padding: [16, 0] }),
@@ -338,7 +316,6 @@ describe("show", () => {
       "shown(a) and (shown(b) or shown(c))",
       "within(bar, size, [[0, 0], [100, 10]])",
       "speedLimit(dot, 300)",
-      "settled(mode)",
       "fits(label, pill)",
       "fits(label, pill, 8)",
       "fits(label, pill, [16, 0])",

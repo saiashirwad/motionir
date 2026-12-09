@@ -82,33 +82,8 @@ export function scenarios(
       ),
     [{}],
   );
-  const moving = settled.flatMap((params): ReadonlyArray<Scenario> =>
-    ids.flatMap((id) => {
-      const param = own(ir.params, id);
-      if (param?.kind !== "choice" || param.transition <= 0) return [];
-      const current = params[id];
-      return param.values
-        .filter((value) => value !== current)
-        .flatMap((value): ReadonlyArray<Scenario> => {
-          const start = { kind: "choose", at: 0, param: id, value } as const;
-          const single = { params, events: [start] };
-          if (typeof current !== "string") return [single];
-          const back = {
-            kind: "choose",
-            at: param.transition / 2,
-            param: id,
-            value: current,
-          } as const;
-          return [single, { params, events: [start, back] }];
-        });
-    }),
-  );
-  const all: ReadonlyArray<Scenario> = [
-    ...settled.map((params) => ({ params, events: [] })),
-    ...moving,
-  ];
-  const cost = (s: Scenario) =>
-    s.events.length * 1000 + differing(ir, s.params);
+  const all: ReadonlyArray<Scenario> = settled.map((params) => ({ params }));
+  const cost = (s: Scenario) => differing(ir, s.params);
   return all
     .map((s, i) => [s, i] as const)
     .sort(([a, i], [b, j]) => cost(a) - cost(b) || i - j)
@@ -130,7 +105,7 @@ export function enumerate(ir: SceneIR, pred: Predicate): Enumerated {
         if (!holdsAt(timeline.frame(time), holds))
           return {
             status: "fail",
-            trace: { time, params: scenario.params, events: scenario.events },
+            trace: { time, params: scenario.params },
           };
       }
     }

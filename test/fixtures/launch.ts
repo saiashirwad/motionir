@@ -96,7 +96,7 @@ export const launch = scene(
     const stats = s.span("stats-in", { start: 4.4, duration: 0.6 });
     const cta = s.span("cta-in", { start: 6.5, duration: 0.6 });
     const glow = s.loop("glow", { period: 3 });
-    const locale = s.choice("locale", ["en", "de", "ja"], { transition: 0.2 });
+    const locale = s.choice("locale", ["en", "de", "ja"]);
     const theme = s.choice("theme", ["light", "dark"]);
 
     const label = (

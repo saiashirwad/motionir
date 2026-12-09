@@ -178,7 +178,6 @@ const timed = (scene: Scene, id: string): boolean => {
   for (;;) {
     const found = scene.ir.clocks[current];
     if (found === undefined) return current === "time";
-    if (found.kind === "since") return true;
     current = found.parent;
   }
 };
@@ -207,9 +206,7 @@ function rowsOf(scene: Scene, mode: TimelineMode): ReadonlyArray<Row> {
       const summary =
         found.kind === "loop"
           ? `loop ${trim(found.period)}s`
-          : found.kind === "since"
-            ? `${found.edge} ${found.param}=${found.value} (${trim(found.duration)}s)`
-            : `${trim(found.start)}–${trim(found.start + found.duration)}s`;
+          : `${trim(found.start)}–${trim(found.start + found.duration)}s`;
       return [{ kind: "clock", clock, summary }];
     });
   }
@@ -299,7 +296,7 @@ export function createTimeline(
     const end = viewStart + duration;
     if (duration > 0 && end > horizon)
       horizon = Math.ceil((end - 1e-9) / duration) * duration;
-    const key = `${horizon}|${JSON.stringify(trace.params)}|${JSON.stringify(trace.events)}`;
+    const key = `${horizon}|${JSON.stringify(trace.params)}`;
     if (key !== cacheKey) {
       cacheKey = key;
       curves = new Map();
@@ -315,7 +312,6 @@ export function createTimeline(
       flatten(
         track(scene, row.node, row.property, {
           params: trace.params,
-          events: trace.events,
           until: horizon,
         }),
       );
@@ -334,7 +330,6 @@ export function createTimeline(
     const pieces = flatten(
       track(scene, row.clock, {
         params: trace.params,
-        events: trace.events,
         until: horizon,
       }),
     );

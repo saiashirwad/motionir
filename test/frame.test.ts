@@ -7,7 +7,6 @@ import {
   solid,
   time,
   type Binding,
-  type Event,
   type Layer,
   type SceneIR,
   type Vec,
@@ -160,15 +159,11 @@ const ir: SceneIR = {
       kind: "choice",
       values: ["en", "fr"],
       initial: "en",
-      transition: 0,
-      ease: linearEase,
     },
     mode: {
       kind: "choice",
       values: ["on", "off"],
       initial: "off",
-      transition: 0,
-      ease: linearEase,
     },
     pos: { kind: "range", min: 0, max: 10, initial: 0 },
   },
@@ -442,21 +437,15 @@ describe("clocks", () => {
     ]);
   });
 
-  test("track for range-driven clocks splits at set events", () => {
-    const events: ReadonlyArray<Event> = [
-      { kind: "set", at: 2, param: "pos", value: 6 },
-    ];
+  test("track for range-driven clocks uses static params", () => {
     expect(
-      track(ir, "rs", { until: 4, events }).segments.map((p) => [
+      track(ir, "rs", { until: 4, params: { pos: 6 } }).segments.map((p) => [
         p.from,
         p.to,
         p.start,
         p.end,
       ]),
-    ).toEqual([
-      [0, 2, 0, 0],
-      [2, 4, 4, 4],
-    ]);
+    ).toEqual([[0, 4, 4, 4]]);
   });
 
   test("track defaults to the horizon", () => {
@@ -493,13 +482,8 @@ describe("intervals", () => {
     ]);
   });
 
-  test("events and params shape the sweep", () => {
-    const events: ReadonlyArray<Event> = [
-      { kind: "choose", at: 1.25, param: "lang", value: "fr" },
-    ];
-    const found = intervals(ir, says("label", "bonjour"), { events }).during;
-    expect(found).toHaveLength(1);
-    expect(Math.abs(found[0]!.from - 1.25)).toBeLessThan(1e-3);
+  test("params shape the sweep", () => {
+    expect(intervals(ir, says("label", "bonjour")).during).toEqual([]);
     const seeded = intervals(ir, says("label", "bonjour"), {
       params: { lang: "fr" },
       until: 1,
@@ -507,15 +491,11 @@ describe("intervals", () => {
     expect(seeded).toEqual([{ from: 0, to: 1 }]);
   });
 
-  test("range-driven keyframes sweep with set events", () => {
-    const events: ReadonlyArray<Event> = [
-      { kind: "set", at: 2, param: "pos", value: 8 },
-    ];
+  test("range-driven keyframes sweep with static params", () => {
     const found = intervals(ir, prop("ghost", "opacity").gt(0.5), {
-      events,
-      params: { mode: "on" },
+      params: { mode: "on", pos: 8 },
+      until: 1,
     }).during;
-    expect(found).toHaveLength(1);
-    expect(Math.abs(found[0]!.from - 2)).toBeLessThan(1e-3);
+    expect(found).toEqual([{ from: 0, to: 1 }]);
   });
 });

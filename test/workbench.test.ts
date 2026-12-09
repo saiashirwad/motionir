@@ -65,8 +65,8 @@ test("a loaded example survives the trip through JSON with working proofs", () =
   expect(decoded).toEqual(loaded);
   const traces = [
     found.trace,
-    { time: 0, params: {}, events: [] },
-    { time: loaded.duration / 2, params: found.trace.params, events: [] },
+    { time: 0, params: {} },
+    { time: loaded.duration / 2, params: found.trace.params },
     { ...found.trace, time: loaded.duration },
   ];
   for (const trace of traces)
@@ -120,37 +120,30 @@ test("selecting a proof focuses its nodes, replays its counterexample, and close
   expect(story.model.focused).toEqual([]);
 });
 
-test("the replayed trace carries settled params and events", () => {
-  expect(
-    Object.keys(found.trace.params).length + found.trace.events.length,
-  ).toBeGreaterThan(0);
+test("the replayed trace carries params", () => {
+  expect(Object.keys(found.trace.params).length).toBeGreaterThan(0);
   const story = Story.start(Playground, { loaded });
   story.send(
     Message.Moved({
       time: found.trace.time,
       playing: false,
       params: found.trace.params,
-      events: found.trace.events,
     }),
   );
   expect(story.model.params).toEqual(found.trace.params);
-  expect(story.model.events).toEqual(found.trace.events);
   expect(story.model.live).toContain(selected);
 });
 
 test("ticking updates the time and the proofs failing right now", () => {
   const story = Story.start(Playground, { loaded });
-  const trace = { time: 1, params: {}, events: [] };
+  const trace = { time: 1, params: {} };
   story.send(Message.Ticked({ time: 1 }));
   expect(story.model.time).toBe(1);
   expect(story.model.live).toEqual(
     liveProofs(loaded.scene, loaded.proofs, trace),
   );
-  story.send(
-    Message.Moved({ time: 1, playing: false, params: {}, events: [] }),
-  );
+  story.send(Message.Moved({ time: 1, playing: false, params: {} }));
   expect(story.model.playing).toBe(false);
-  expect(story.model.events).toEqual([]);
 });
 
 test("a proof is live only while its trace fails", () => {
@@ -159,7 +152,6 @@ test("a proof is live only while its trace fails", () => {
     failingNow(loaded.scene, item, {
       time: found.trace.time,
       params: {},
-      events: [],
     }),
   ).toBe(false);
   const passing = loaded.proofs.find((proof) => proof.status === "pass")!;
@@ -218,7 +210,6 @@ test("a searchable choice opens empty, keeps the query, and picks", () => {
         kind: "choose",
         param: "screen",
         value: "paying",
-        transition: screen?.kind === "choice" ? screen.transition : -1,
       },
     }),
   );

@@ -292,43 +292,6 @@ describe("@motionir/svg", () => {
     }
   });
 
-  test("bakes interrupted choice blends and matches at()", () => {
-    const s = scene({ size: [200, 100], duration: 2 }, (b) => {
-      const mode = b.choice("mode", ["a", "b", "c"], {
-        transition: 0.6,
-        ease: easing.inOut,
-      });
-      b.rect("dot", {
-        size: [20, 20],
-        offset: mode.match({ a: [20, 50], b: [180, 50], c: [100, 50] }),
-      });
-    });
-
-    const events = [
-      { kind: "choose", at: 0.2, param: "mode", value: "b" },
-      { kind: "choose", at: 0.45, param: "mode", value: "c" },
-    ] as const;
-
-    const { output, report } = emit(s, { events, fps: 60 });
-    expect(report.ok).toBe(true);
-    expect(
-      report.notes.some(
-        (n) => n.feature === "interactive" && n.handling === "baked",
-      ),
-    ).toBe(true);
-    const xml = parseXml(output);
-    const anim = findAll(
-      xml,
-      (n) => n.tag === "animateTransform" && n.attrs.type === "translate",
-    )[0]!;
-    for (const t of [0, 0.2, 0.35, 0.45, 0.65, 0.9, 1.2, 2]) {
-      const [x, y] = evalSmilVec(anim, t);
-      const expected = at(s, { time: t, events }).value("dot", "offset");
-      expect(x).toBeCloseTo(expected[0], 1);
-      expect(y).toBeCloseTo(expected[1], 1);
-    }
-  });
-
   test("reports dropped conic gradient and dropped holes", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
@@ -588,40 +551,6 @@ test("text sits on its baseline at its anchor, in the faces it was measured with
   expect(findAll(xml, (n) => n.tag === "style")[0]!.text).toBe(
     `@font-face{font-family:"Inter";font-weight:600;src:url("${src}")}`,
   );
-});
-
-test("since triggers animate on events and rest quietly without them", () => {
-  const s = scene({ size: [200, 200], duration: 1 }, (g) => {
-    const state = g.choice("state", ["off", "on"]);
-    const pop = g.since("pop", state, {
-      edge: "enter",
-      value: "on",
-      duration: 0.6,
-    });
-    g.ellipse("ring", {
-      size: keyframes(pop, [0, [20, 20]], [0.6, [60, 60]]),
-      offset: [100, 100],
-      stroke: { width: keyframes(pop, [0, 8], [0.6, 0]), color: "#f43f5e" },
-    });
-  });
-  const idle = emit(s);
-  expect(idle.report.ok).toBe(true);
-  expect(idle.report.capabilities.triggers).toBe(true);
-  expect(findAll(parseXml(idle.output), (n) => n.tag === "animate")).toEqual(
-    [],
-  );
-  const fired = emit(s, {
-    events: [{ kind: "choose", at: 1, param: "state", value: "on" }],
-  });
-  expect(fired.report.duration).toBeCloseTo(1.6, 9);
-  const rx = findAll(
-    parseXml(fired.output),
-    (n) => n.tag === "animate" && n.attrs.attributeName === "rx",
-  )[0]!;
-  expect(evalSmilNumber(rx, 0.5)).toBeCloseTo(30, 2);
-  expect(evalSmilNumber(rx, 1)).toBeCloseTo(10, 2);
-  expect(evalSmilNumber(rx, 1.3)).toBeCloseTo(20, 2);
-  expect(evalSmilNumber(rx, 1.6)).toBeCloseTo(30, 2);
 });
 
 test("pretty SVG never leaks whitespace inside animated text elements", () => {

@@ -207,23 +207,10 @@ export interface Scope {
     id: string,
     options: { readonly period: number; readonly parent?: Driver },
   ): ClockRef;
-  since<V extends string>(
-    id: string,
-    choice: ChoiceRef<V>,
-    options: {
-      readonly edge: "enter" | "exit";
-      readonly value: NoInfer<V>;
-      readonly duration: number;
-    },
-  ): ClockRef;
   choice<const V extends string>(
     id: string,
     values: ReadonlyArray<V>,
-    options?: {
-      readonly initial?: NoInfer<V>;
-      readonly transition?: number;
-      readonly ease?: Ease;
-    },
+    options?: { readonly initial?: NoInfer<V> },
   ): ChoiceRef<V>;
   range(
     id: string,
@@ -282,7 +269,6 @@ export interface FrameBase {
   param<V extends string>(id: ChoiceRef<V>): V;
   param(id: RangeRef): number;
   param(id: string): string | number;
-  settled(id: ChoiceRef | string): boolean;
   overlaps(a: LayerLike, b: LayerLike): boolean;
   hit(point: Vec): string | undefined;
 }
@@ -297,7 +283,6 @@ export type FrameInput =
   | {
       readonly time?: number;
       readonly params?: Readonly<Record<string, string | number>>;
-      readonly events?: Trace["events"];
     };
 
 export interface Interval {
@@ -375,7 +360,6 @@ export interface Capabilities {
   readonly animated: boolean;
   readonly interactive: boolean;
   readonly loops: boolean;
-  readonly triggers: boolean;
   readonly holes: boolean;
   readonly images: boolean;
 }

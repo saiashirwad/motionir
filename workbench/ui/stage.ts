@@ -17,7 +17,6 @@ export const fit = ([w, h]: Vec, main: Size) => {
 export const traceOf = (model: Model): Trace => ({
   time: model.time,
   params: model.params,
-  events: model.events,
 });
 
 export const stageView = (

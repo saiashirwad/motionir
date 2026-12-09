@@ -142,12 +142,9 @@ const at = ({ file, line, column }: typeof LocationSchema.Type) =>
 
 const short = (value: number) => Number(value.toFixed(3));
 
-export const flagsOf = ({ params, events, time }: Trace) =>
+export const flagsOf = ({ params, time }: Trace) =>
   [
     ...Object.entries(params).map(([id, value]) => `--param ${id}=${value}`),
-    ...events.map(
-      (event) => `--event ${event.param}=${event.value}@${short(event.at)}`,
-    ),
     `--at ${short(time)}`,
   ].join(" ");
 

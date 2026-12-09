@@ -14,7 +14,6 @@ export {
 } from "./player.ts";
 export {
   createTransport,
-  settleEnd,
   step,
   timeOf,
   traceOf,

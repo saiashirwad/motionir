@@ -1,7 +1,7 @@
 import { reads, type Predicate } from "./ast.ts";
 import { caller } from "./caller.ts";
-import { horizon, isOvershoot, own, rangeDriver } from "./evaluate.ts";
-import type { Binding, Event, SceneIR } from "./ir.ts";
+import { own, rangeDriver } from "./evaluate.ts";
+import type { Binding, SceneIR } from "./ir.ts";
 import { motionOf, type Motion } from "./motion.ts";
 import { kindOf, layersIn, lower, type Obligation } from "./rules.ts";
 import { failingIntervals, holdsAt } from "./solve.ts";
@@ -41,42 +41,8 @@ export function check(
   };
 }
 
-interface Scenario {
-  readonly params: Readonly<Record<string, string | number>>;
-  readonly events: ReadonlyArray<Event>;
-}
-
 const maxCartesian = 48;
 const lcgCount = 16;
-const movingBaseCap = 4;
-const movingValueCap = 4;
-
-function movingChoicesOf(ir: SceneIR, id: string): ReadonlyArray<string> {
-  const param = own(ir.params, id);
-  if (param?.kind !== "choice") return [];
-  if (param.values.length <= movingValueCap) return param.values;
-  const named = new Set<string>([param.initial]);
-  const walk = (binding: Binding<unknown>): void => {
-    if (binding.kind === "const" || binding.kind === "keyframes") return;
-    if (binding.param === id) {
-      for (const key of Object.keys(binding.cases)) named.add(key);
-    }
-    for (const child of Object.values(binding.cases)) walk(child);
-    if (binding.default !== undefined) walk(binding.default);
-  };
-  for (const table of Object.values(ir.bindings))
-    for (const binding of Object.values(table))
-      if (binding !== undefined) walk(binding as Binding<unknown>);
-  for (const clk of Object.values(ir.clocks))
-    if (clk.kind === "since" && clk.param === id) named.add(clk.value);
-  for (const v of param.values) {
-    if (!named.has(v)) {
-      named.add(v);
-      break;
-    }
-  }
-  return param.values.filter((v) => named.has(v)).slice(0, movingValueCap);
-}
 
 function collectRangeBreaks(
   ir: SceneIR,
@@ -105,7 +71,7 @@ function collectRangeBreaks(
         return;
       }
       const clk = own(ir.clocks, current);
-      if (clk === undefined || clk.kind === "since") return;
+      if (clk === undefined) return;
       if (clk.kind === "span") {
         vals = [
           clk.start,
@@ -263,115 +229,9 @@ function buildScenarios(
   ir: SceneIR,
   depParams: ReadonlyArray<string>,
   breaks: ReadonlyMap<string, ReadonlyArray<number>>,
-  sinceParams: ReadonlySet<string>,
-): ReadonlyArray<Scenario> {
+): ReadonlyArray<Readonly<Record<string, string | number>>> {
   const domains = depParams.map((id) => paramDomain(ir, id, breaks));
-  const settled = settledCombos(depParams, domains);
-  const scenarios: Scenario[] = settled.map((params) => ({
-    params,
-    events: [],
-  }));
-  const moving = depParams.filter((id) => {
-    const param = own(ir.params, id);
-    return (
-      param?.kind === "choice" &&
-      param.values.length > 1 &&
-      (param.transition > 0 || sinceParams.has(id))
-    );
-  });
-  if (moving.length === 0) return scenarios;
-
-  const bases = settled.slice(0, movingBaseCap);
-  const midTime = ir.duration > 0 ? ir.duration * 0.5 : 0;
-  const activeMap = new Map(
-    moving.map((id) => [id, movingChoicesOf(ir, id)] as const),
-  );
-  for (let bIdx = 0; bIdx < bases.length; bIdx++) {
-    const params = bases[bIdx]!;
-    for (const id of moving) {
-      const param = own(ir.params, id) as Extract<
-        SceneIR["params"][string],
-        { kind: "choice" }
-      >;
-      const active = activeMap.get(id)!;
-      const cur = String(params[id]);
-      if (!active.includes(cur)) continue;
-      const others = active.filter((v) => v !== cur);
-      for (const value of others) {
-        scenarios.push({
-          params,
-          events: [{ kind: "choose", at: 0, param: id, value }],
-        });
-        if (bIdx === 0 && midTime > 0) {
-          scenarios.push({
-            params,
-            events: [{ kind: "choose", at: midTime, param: id, value }],
-          });
-        }
-      }
-      if (
-        bIdx === 0 &&
-        (isOvershoot(param.ease) || sinceParams.has(id) || active.length > 2)
-      ) {
-        const dt = param.transition > 0 ? param.transition * 0.5 : 0.1;
-        for (const value of others) {
-          for (const value2 of active) {
-            if (value2 === value) continue;
-            scenarios.push({
-              params,
-              events: [
-                { kind: "choose", at: 0, param: id, value },
-                { kind: "choose", at: dt, param: id, value: value2 },
-              ],
-            });
-          }
-        }
-      }
-    }
-  }
-  for (const params of bases.slice(0, 1)) {
-    for (let i = 0; i < moving.length; i++) {
-      for (let j = i + 1; j < moving.length; j++) {
-        const idA = moving[i]!;
-        const idB = moving[j]!;
-        const paramA = own(ir.params, idA) as Extract<
-          SceneIR["params"][string],
-          { kind: "choice" }
-        >;
-        const paramB = own(ir.params, idB) as Extract<
-          SceneIR["params"][string],
-          { kind: "choice" }
-        >;
-        const activeA = activeMap.get(idA)!.slice(0, 3);
-        const activeB = activeMap.get(idB)!.slice(0, 3);
-        const curA = String(params[idA]);
-        const curB = String(params[idB]);
-        if (!activeA.includes(curA) || !activeB.includes(curB)) continue;
-        const dtA = paramA.transition > 0 ? paramA.transition * 0.5 : 0.1;
-        for (const vA of activeA) {
-          if (vA === curA) continue;
-          for (const vB of activeB) {
-            if (vB === curB) continue;
-            scenarios.push({
-              params,
-              events: [
-                { kind: "choose", at: 0, param: idA, value: vA },
-                { kind: "choose", at: 0, param: idB, value: vB },
-              ],
-            });
-            scenarios.push({
-              params,
-              events: [
-                { kind: "choose", at: 0, param: idA, value: vA },
-                { kind: "choose", at: dtA, param: idB, value: vB },
-              ],
-            });
-          }
-        }
-      }
-    }
-  }
-  return scenarios;
+  return settledCombos(depParams, domains);
 }
 
 function witnesses(fails: ReadonlyArray<Interval>): ReadonlyArray<number> {
@@ -394,7 +254,6 @@ function discharge(
   motion: Motion,
   obligation: Obligation,
   breaks: ReadonlyMap<string, ReadonlyArray<number>>,
-  sinceParams: ReadonlySet<string>,
 ): Extract<Outcome, { readonly status: "fail" }> extends infer F
   ? | (Omit<F, keyof Head> & { readonly layers?: ReadonlyArray<string> })
     | undefined
@@ -403,9 +262,9 @@ function discharge(
   const depParams = reads(ir, obligation.holds).params.filter(
     (id) => own(ir.params, id) !== undefined,
   );
-  const scenarios = buildScenarios(ir, depParams, breaks, sinceParams);
-  for (const { params, events } of scenarios) {
-    const timeline = motion.timeline({ params, events }, horizon(ir, events));
+  const scenarios = buildScenarios(ir, depParams, breaks);
+  for (const params of scenarios) {
+    const timeline = motion.timeline({ params }, ir.duration);
     const solved = failingIntervals(
       timeline,
       obligation.holds,
@@ -425,7 +284,7 @@ function discharge(
         ...(explanation.data === undefined ? {} : { data: explanation.data }),
         layers: explanation.layers ?? obligation.layers,
         counterexample: {
-          trace: { time, params, events },
+          trace: { time, params },
           during: solved.fails,
           precision: solved.precision,
         },
@@ -435,29 +294,23 @@ function discharge(
   return undefined;
 }
 
-interface ScenePlan {
-  readonly breaks: ReadonlyMap<string, ReadonlyArray<number>>;
-  readonly sinceParams: ReadonlySet<string>;
-}
+const breaksCache = new WeakMap<
+  SceneIR,
+  ReadonlyMap<string, ReadonlyArray<number>>
+>();
 
-const plans = new WeakMap<SceneIR, ScenePlan>();
-
-function planOf(ir: SceneIR): ScenePlan {
-  const hit = plans.get(ir);
+function breaksOf(ir: SceneIR): ReadonlyMap<string, ReadonlyArray<number>> {
+  const hit = breaksCache.get(ir);
   if (hit !== undefined) return hit;
-  const breaks = collectRangeBreaks(ir);
-  const sinceParams = new Set<string>();
-  for (const clock of Object.values(ir.clocks))
-    if (clock.kind === "since") sinceParams.add(clock.param);
-  const made: ScenePlan = { breaks, sinceParams };
-  plans.set(ir, made);
+  const made = collectRangeBreaks(ir);
+  breaksCache.set(ir, made);
   return made;
 }
 
 export function proveCheck(scene: SceneLike, check: Check): Outcome {
   const ir = irOf(scene);
   const motion = motionOf(ir);
-  const { breaks, sinceParams } = planOf(ir);
+  const breaks = breaksOf(ir);
   const { label, severity, holds } = check;
   const head: Head = {
     label,
@@ -467,7 +320,7 @@ export function proveCheck(scene: SceneLike, check: Check): Outcome {
     check,
   };
   for (const obligation of lower(ir, holds)) {
-    const failed = discharge(motion, obligation, breaks, sinceParams);
+    const failed = discharge(motion, obligation, breaks);
     if (failed !== undefined) {
       return {
         ...head,

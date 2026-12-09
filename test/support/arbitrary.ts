@@ -3,7 +3,6 @@ import type {
   Clock,
   Color,
   Ease,
-  Event,
   Keyframe,
   Layer,
   Paint,
@@ -216,8 +215,6 @@ export function arbitrary(seed: number): Arbitrary {
       kind: "choice",
       values,
       initial: r.pick(values),
-      transition: r.chance(0.25) ? 0 : round(r.between(0.2, 1.5)),
-      ease: easeOf(r),
     };
   }
   const rangeCount = r.int(0, 2);
@@ -241,31 +238,18 @@ export function arbitrary(seed: number): Arbitrary {
   const clockCount = r.int(0, 4);
   for (let i = 0; i < clockCount; i++) {
     const parent = r.pick(["time", "time", ...Object.keys(clocks), ...ranges]);
-    const roll = r.next();
-    if (roll < 0.5) {
+    if (r.chance(0.6)) {
       clocks[`k${i}`] = {
         kind: "span",
         parent,
         start: round(r.between(-1, 3)),
         duration: r.chance(0.1) ? 0 : round(r.between(0.3, 3)),
       };
-    } else if (roll < 0.78 || choices.length === 0) {
+    } else {
       clocks[`k${i}`] = {
         kind: "loop",
         parent,
         period: round(r.between(0.3, 2)),
-      };
-    } else {
-      const param = r.pick(choices);
-      const choice = params[param]!;
-      const values = choice.kind === "choice" ? choice.values : [];
-      const base = choice.kind === "choice" ? choice.transition : 0;
-      clocks[`k${i}`] = {
-        kind: "since",
-        param,
-        edge: r.chance(0.5) ? "enter" : "exit",
-        value: r.pick(values),
-        duration: round(r.between(0.2, Math.max(1.5, base + 0.8))),
       };
     }
   }
@@ -397,47 +381,7 @@ export function arbitrary(seed: number): Arbitrary {
           ? r.pick(param.values)
           : round(r.between(param.min, param.max));
     }
-    const events: Event[] = [];
-    const eventCount = i === 0 ? 0 : r.int(1, 5);
-    for (let j = 0; j < eventCount; j++) {
-      const id = r.pick(Object.keys(params));
-      const param = params[id]!;
-      const at = r.chance(0.15) ? 0 : round(r.between(0, 3));
-      if (param.kind === "choice") {
-        events.push({
-          kind: "choose",
-          at,
-          param: id,
-          value: r.pick(param.values),
-        });
-        if (r.chance(0.5)) {
-          const span = Math.max(param.transition, 0.8);
-          events.push({
-            kind: "choose",
-            at: round(at + r.between(0, span)),
-            param: id,
-            value: r.pick(param.values),
-          });
-        }
-        if (r.chance(0.1))
-          events.push({
-            kind: "choose",
-            at,
-            param: id,
-            value: r.pick(param.values),
-          });
-      } else
-        events.push({
-          kind: "set",
-          at,
-          param: id,
-          value: round(r.between(param.min, param.max)),
-        });
-    }
-    return {
-      params: settled,
-      events: r.chance(0.5) ? events : events.toReversed(),
-    };
+    return { params: settled };
   });
   return { ir, bases };
 }
@@ -508,7 +452,6 @@ export function nodeExpr(
       if (atom < 0.82) return E.has(layer());
       if (atom < 0.9 && choices.length > 0) {
         const id = r.pick(choices);
-        if (r.chance(0.25)) return E.settled(id);
         const param = ir.params[id]!;
         return E.is(
           id,

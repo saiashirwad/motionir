@@ -1,7 +1,7 @@
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { playheadAt, type Tick } from "../ticks.ts";
-import { primitives, seconds, span, type ProofItem } from "../proofs.ts";
+import { primitives, span, type ProofItem } from "../proofs.ts";
 import { revealChild } from "../mounts/observe.ts";
 import { close } from "./icons.ts";
 import { Message } from "./message.ts";
@@ -171,9 +171,7 @@ const detailFields = (
       ...field(
         h,
         "Status",
-        h.span
-          .class("value", "ok")
-          .children("Proved for any inputs and events"),
+        h.span.class("value", "ok").children("Proved for any inputs"),
       ),
       ...field(h, "Kind", h.span.class("value").children(item.kind)),
       ...field(h, "Severity", h.span.class("value").children(item.severity)),
@@ -199,7 +197,6 @@ const detailFields = (
             trace: {
               time: interval.from + (interval.to - interval.from) / 2,
               params: found.trace.params,
-              events: found.trace.events,
             },
           }),
           null,
@@ -215,24 +212,6 @@ const detailFields = (
         ...settled.map(([id, value]) => inputAction(h, context, id, value)),
       ),
     );
-  if (found.trace.events.length > 0) {
-    fields.push(
-      field(
-        h,
-        "Events",
-        ...found.trace.events.map((event) =>
-          action(
-            h,
-            `${event.param} = ${event.value} at ${seconds(event.at)}`,
-            event.kind === "choose"
-              ? Message.PickedChoice({ input: event.param, value: event.value })
-              : Message.SetRange({ input: event.param, value: event.value }),
-            null,
-          ),
-        ),
-      ),
-    );
-  }
   fields.push(
     field(h, "Data", ...primitives(item.data).map((entry) => value(h, entry))),
   );

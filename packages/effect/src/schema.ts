@@ -27,7 +27,6 @@ import type {
   Color,
   Continuous,
   Ease,
-  Event,
   Issue,
   Layer,
   Location,
@@ -187,13 +186,6 @@ const Clock: Schema.Codec<Clock> = Schema.Union([
     parent: Schema.String,
     period: Schema.Finite,
   }),
-  Schema.Struct({
-    kind: Schema.Literal("since"),
-    param: Schema.String,
-    edge: Schema.Literals(["enter", "exit"]),
-    value: Schema.String,
-    duration: Schema.Finite,
-  }),
 ]);
 
 const Param: Schema.Codec<Param> = Schema.Union([
@@ -201,8 +193,6 @@ const Param: Schema.Codec<Param> = Schema.Union([
     kind: Schema.Literal("choice"),
     values: Schema.Array(Schema.String),
     initial: Schema.String,
-    transition: Schema.Finite,
-    ease: Ease,
   }),
   Schema.Struct({
     kind: Schema.Literal("range"),
@@ -344,10 +334,6 @@ const BoolSchemaData: Schema.Codec<BoolData, PlainOf<BoolData>> = Schema.Union([
     values: Schema.Array(Schema.String),
   }),
   Schema.Struct({
-    kind: Schema.Literal("settled"),
-    param: Schema.String,
-  }),
-  Schema.Struct({
     kind: Schema.Literal("content"),
     layer: Schema.String,
     values: Schema.Array(Schema.String),
@@ -480,21 +466,6 @@ export const sceneModule = (exported: Readonly<Record<string, unknown>>) => ({
     .flat(),
 });
 
-export const EventSchema: Schema.Codec<Event> = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("choose"),
-    at: Schema.Finite,
-    param: Schema.String,
-    value: Schema.String,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("set"),
-    at: Schema.Finite,
-    param: Schema.String,
-    value: Schema.Finite,
-  }),
-]);
-
 export const ParamsSchema: Schema.Codec<Trace["params"]> = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Finite]),
@@ -503,7 +474,6 @@ export const ParamsSchema: Schema.Codec<Trace["params"]> = Schema.Record(
 export const TraceSchema: Schema.Codec<Trace> = Schema.Struct({
   time: Schema.Finite,
   params: ParamsSchema,
-  events: Schema.Array(EventSchema),
 });
 
 export const IntervalSchema: Schema.Codec<Interval> = Schema.Struct({
@@ -565,7 +535,6 @@ export const EmitReportSchema: Schema.Codec<EmitReport> = Schema.Struct({
     animated: Schema.Boolean,
     interactive: Schema.Boolean,
     loops: Schema.Boolean,
-    triggers: Schema.Boolean,
     holes: Schema.Boolean,
     images: Schema.Boolean,
   }),

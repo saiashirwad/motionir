@@ -667,8 +667,6 @@ function evalBool(ctx: EvalCtx, b: Bool): boolean | undefined {
       return hasOf(ctx, b.layer);
     case "is":
       return b.values.includes(String(frame.param(b.param)));
-    case "settled":
-      return frame.settled(b.param);
     case "content":
       return b.values.includes(frame.value(b.layer, "content"));
     case "contrast": {
@@ -694,7 +692,6 @@ const isDiscreteGate = (b: Bool): boolean =>
   b.kind === "shown" ||
   b.kind === "has" ||
   b.kind === "is" ||
-  b.kind === "settled" ||
   b.kind === "content" ||
   (b.kind === "not" && isDiscreteGate(b.of)) ||
   ((b.kind === "and" || b.kind === "or") && b.of.every(isDiscreteGate));
@@ -722,8 +719,6 @@ function evalMargin(ctx: EvalCtx, b: Bool): number {
       return hasOf(ctx, b.layer) === true ? 1 : -1;
     case "is":
       return b.values.includes(String(frame.param(b.param))) ? 1 : -1;
-    case "settled":
-      return frame.settled(b.param) ? 1 : -1;
     case "content":
       return b.values.includes(frame.value(b.layer, "content")) ? 1 : -1;
     case "contrast": {
@@ -821,7 +816,7 @@ function gatherKnots(
   const { props, clocks, params } = footprint(ir, holds);
   const raw: number[] = [from];
   const interior: number[] = [];
-  let varies = timeline.base.events.length > 0 || hasTimeAst(holds);
+  let varies = hasTimeAst(holds);
   const add = (t: number) => {
     if (t > from && t < to) interior.push(t);
   };
@@ -836,16 +831,9 @@ function gatherKnots(
     const ks = timeline.timing(id).line.knots;
     for (let i = 0; i < ks.length; i++) add(ks[i]! + shift);
   }
-  for (const { id, shift } of params) {
-    const spec = own(ir.params, id);
-    if (spec === undefined) throw new Error(`unknown param ${id}`);
-    const transition = spec.kind === "choice" ? spec.transition : 0;
-    for (const event of timeline.base.events) {
-      if (event.param !== id) continue;
-      add(event.at + shift);
-      if (event.kind === "choose" && transition > 0)
-        add(event.at + transition + shift);
-    }
+  for (const { id } of params) {
+    if (own(ir.params, id) === undefined)
+      throw new Error(`unknown param ${id}`);
   }
   interior.sort((a, b) => a - b);
   for (const t of interior) {
