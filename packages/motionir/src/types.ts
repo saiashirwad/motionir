@@ -152,6 +152,20 @@ export interface TextProps extends TransformProps {
   readonly anchor?: Anchor;
 }
 
+export interface TextStyle {
+  readonly fontSize?: number;
+  readonly weight?: number;
+  readonly anchor?: Anchor;
+  readonly fonts?: ReadonlyArray<Face>;
+}
+
+export interface TextMetrics {
+  readonly box: Box;
+  readonly width: number;
+  readonly height: number;
+  readonly baseline: number;
+}
+
 export interface ImageProps extends TransformProps {
   readonly src: string;
   readonly size?: Prop<"size">;

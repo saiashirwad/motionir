@@ -44,6 +44,8 @@ import {
   type SpanOptions,
   type StaggerOptions,
   type StrokeProps,
+  type TextMetrics,
+  type TextStyle,
   type UnwrapValue,
   type Value,
 } from "./types.ts";
@@ -748,6 +750,60 @@ function makeScope(state: State, prefix: string, container: string): Scope {
 }
 
 const rootId = "root";
+
+export function measureText(
+  content: string,
+  style: TextStyle = {},
+): TextMetrics {
+  const {
+    fontSize = 16,
+    weight = 400,
+    anchor = "middle",
+    fonts = inter,
+  } = style;
+  if (!Number.isFinite(fontSize) || fontSize <= 0) {
+    throw new SceneError([
+      {
+        path: "measureText.fontSize",
+        message: "fontSize must be a positive finite number",
+      },
+    ]);
+  }
+  if (!Number.isFinite(weight) || weight <= 0) {
+    throw new SceneError([
+      {
+        path: "measureText.weight",
+        message: "weight must be a positive finite number",
+      },
+    ]);
+  }
+  const stack = stackOf(fonts, weight);
+  if (stack.length === 0) {
+    throw new SceneError([
+      {
+        path: "measureText.fonts",
+        message: "measureText requires at least one font",
+      },
+    ]);
+  }
+  const font = stack.map((face) => face.family).join(", ");
+  const missing = uncovered(stack, content);
+  if (missing.length > 0) {
+    throw new SceneError(
+      missing.map((char) => ({
+        path: "measureText.content",
+        message: `${font} has no glyph for ${JSON.stringify(char)}`,
+      })),
+    );
+  }
+  const box = boxOf(stack, fontSize, anchor, content);
+  return {
+    box,
+    width: box.max[0] - box.min[0],
+    height: box.max[1] - box.min[1],
+    baseline: baselineOf(stack, fontSize),
+  };
+}
 
 export function scene<R>(
   options: SceneOptions,

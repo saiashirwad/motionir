@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { sceneModule } from "@motionir/effect/schema";
-import { scene, SceneError, type Anchor, type SceneOptions } from "motionir";
+import {
+  measureText,
+  scene,
+  SceneError,
+  type Anchor,
+  type SceneOptions,
+} from "motionir";
 import { facesOf, inter, notoSansJP } from "motionir/fonts";
 import { at } from "motionir/query";
 import { chrome, measured } from "./support/chrome.ts";
@@ -80,6 +86,71 @@ test("a scene draws with the faces its glyphs fall back to", () => {
     ["Inter", 600],
     ["Noto Sans JP", 700],
   ]);
+});
+
+test("measureText matches scene text bounds and baseline", () => {
+  const fonts = [...inter, ...notoSansJP];
+  const styles = [
+    { content: "Gateway" },
+    { content: "Request Pipeline", fontSize: 20, weight: 700 },
+    { content: "j", anchor: "start" as const },
+    { content: "Wide", anchor: "end" as const, weight: 600 },
+    { content: "ゲートウェイ", fontSize: 14, weight: 600, fonts },
+    { content: "" },
+  ];
+  for (const { content, ...style } of styles) {
+    const measured = measureText(content, style);
+    const { fonts: customFonts, ...textStyle } = style;
+    const { ir } = scene(
+      { size: [10, 10], ...(customFonts ? { fonts: customFonts } : {}) },
+      (s) => {
+        s.text("t", { content, ...textStyle });
+      },
+    );
+    const layer = ir.layers.t!;
+    expect(layer.kind).toBe("text");
+    if (layer.kind !== "text") continue;
+    const expectedBox = at(ir, 0).bounds("t")!;
+    expect(measured.box).toEqual(expectedBox);
+    expect(measured.width).toBe(expectedBox.max[0] - expectedBox.min[0]);
+    expect(measured.height).toBe(expectedBox.max[1] - expectedBox.min[1]);
+    expect(measured.baseline).toBe(layer.baseline);
+  }
+});
+
+test("measureText throws SceneError on invalid style or uncovered glyphs", () => {
+  expect(() => measureText("A", { fonts: [] })).toThrow(
+    new SceneError([
+      {
+        path: "measureText.fonts",
+        message: "measureText requires at least one font",
+      },
+    ]),
+  );
+  expect(() => measureText("A", { fontSize: 0 })).toThrow(
+    new SceneError([
+      {
+        path: "measureText.fontSize",
+        message: "fontSize must be a positive finite number",
+      },
+    ]),
+  );
+  expect(() => measureText("A", { weight: -100 })).toThrow(
+    new SceneError([
+      {
+        path: "measureText.weight",
+        message: "weight must be a positive finite number",
+      },
+    ]),
+  );
+  expect(() => measureText("A分")).toThrow(
+    new SceneError([
+      {
+        path: "measureText.content",
+        message: 'Inter has no glyph for "分"',
+      },
+    ]),
+  );
 });
 
 const examples = join(import.meta.dir, "..", "examples");

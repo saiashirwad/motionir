@@ -5,6 +5,7 @@ export {
   hex,
   keyframes,
   linear,
+  measureText,
   path,
   radial,
   scene,
@@ -68,7 +69,9 @@ export type {
   SpanOptions,
   StaggerOptions,
   StrokeProps,
+  TextMetrics,
   TextProps,
+  TextStyle,
   TransformProps,
   Value,
 } from "./types.ts";
