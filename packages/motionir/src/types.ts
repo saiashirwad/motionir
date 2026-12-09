@@ -14,6 +14,8 @@ import {
   type Property,
   type PropertyMap,
   type SceneIR,
+  type StrokeCap,
+  type StrokeJoin,
   type Trace,
   type Vec,
 } from "./ir.ts";
@@ -98,6 +100,10 @@ export type Prop<P extends Property> = P extends "fill"
 export interface StrokeProps {
   readonly width?: Prop<"strokeWidth">;
   readonly color?: Prop<"strokeColor">;
+  readonly trim?: Prop<"strokeTrim">;
+  readonly cap?: StrokeCap;
+  readonly join?: StrokeJoin;
+  readonly dash?: ReadonlyArray<number>;
 }
 
 export interface TransformProps {
@@ -364,7 +370,14 @@ export interface LayerState {
   readonly size: Vec;
   readonly fill: Paint;
   readonly radius: number;
-  readonly stroke: { readonly width: number; readonly color: Color };
+  readonly stroke: {
+    readonly width: number;
+    readonly color: Color;
+    readonly trim: Vec;
+    readonly cap: StrokeCap;
+    readonly join: StrokeJoin;
+    readonly dash: ReadonlyArray<number>;
+  };
   readonly content: string | undefined;
 }
 

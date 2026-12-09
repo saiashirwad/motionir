@@ -56,8 +56,10 @@ import type {
   LottieShapeItem,
   LottieShapeProp,
   LottieShapeTransform,
+  LottieStrokeDash,
   LottieStrokeShape,
   LottieTextDocument,
+  LottieTrimPath,
   LottieTransform,
 } from "./types.ts";
 
@@ -379,8 +381,61 @@ function buildFillShape(
   };
 }
 
+const capCode = { butt: 1, round: 2, square: 3 } as const;
+const joinCode = { miter: 1, round: 2, bevel: 3 } as const;
+
+function buildStrokeDashes(
+  dash: ReadonlyArray<number> | undefined,
+  precision: number,
+): ReadonlyArray<LottieStrokeDash> | undefined {
+  if (dash === undefined || dash.length === 0) return undefined;
+  const values = dash.length % 2 === 1 ? [...dash, ...dash] : dash;
+  return values.map((val, i) => ({
+    n: i % 2 === 0 ? "d" : "g",
+    v: { a: 0, k: round(val, precision) },
+    nm: i % 2 === 0 ? `dash-${i}` : `gap-${i}`,
+  }));
+}
+
+function trimMetaOf(layerId: string, ctx: BuildContext) {
+  const trimCurve = track(ctx.ir, layerId, "strokeTrim", ctx.queryOptions);
+  const isStatic = isStaticCurve(trimCurve, sameVec);
+  const [s0, e0] = trimCurve.at(0);
+  const active = !isStatic || s0 > 1e-6 || e0 < 1 - 1e-6;
+  return { trimCurve, isStatic, active };
+}
+
+function buildTrimPath(
+  layerId: string,
+  ctx: BuildContext,
+): LottieTrimPath | undefined {
+  const { trimCurve, active } = trimMetaOf(layerId, ctx);
+  if (!active) return undefined;
+  return {
+    ty: "tm",
+    s: lowerScalar(
+      mapCurve(trimCurve, ([s]) => clamp(s, 0, 1) * 100),
+      layerId,
+      "strokeTrim",
+      ctx,
+      true,
+    ),
+    e: lowerScalar(
+      mapCurve(trimCurve, ([, e]) => clamp(e, 0, 1) * 100),
+      layerId,
+      "strokeTrim",
+      ctx,
+      false,
+    ),
+    o: staticZeroScalar,
+    m: 2,
+    nm: "Trim Paths",
+  };
+}
+
 function buildStrokeShape(
   layerId: string,
+  layer: Layer,
   ctx: BuildContext,
 ): LottieStrokeShape | undefined {
   const wProp = lowerScalar(
@@ -391,6 +446,11 @@ function buildStrokeShape(
     true,
   );
   if (wProp.a === 0 && wProp.k === 0) return undefined;
+  const style =
+    layer.kind === "rect" || layer.kind === "ellipse" || layer.kind === "path"
+      ? layer.stroke
+      : undefined;
+  const d = buildStrokeDashes(style?.dash, ctx.precision);
   return {
     ty: "st",
     ...lowerColorAndOpacity(
@@ -400,9 +460,10 @@ function buildStrokeShape(
       ctx,
     ),
     w: wProp,
-    lc: 1,
-    lj: 1,
+    lc: capCode[style?.cap ?? "butt"],
+    lj: joinCode[style?.join ?? "miter"],
     ml: 10,
+    ...(d !== undefined ? { d } : {}),
     nm: "Stroke",
   };
 }
@@ -572,6 +633,38 @@ function buildTextDocuments(
   };
 }
 
+function buildBezierGeomProp(
+  layerId: string,
+  kind: "rect" | "ellipse",
+  sizeCurve: Curve<Vec>,
+  radiusCurve: Curve<number>,
+  ctx: BuildContext,
+): LottieShapeProp {
+  const shapeAt = (t: number): LottieBezier => {
+    const [w, h] = sizeCurve.at(t);
+    return kind === "rect"
+      ? rectToBezier(w, h, radiusCurve.at(t), [0, 0], ctx.precision)
+      : ellipseToBezier(w, h, [0, 0], ctx.precision);
+  };
+  const isStatic =
+    ctx.duration <= 0 ||
+    (isStaticCurve(sizeCurve, sameVec) &&
+      (kind === "ellipse" || isStaticCurve(radiusCurve, (a, b) => a === b)));
+  if (isStatic) return { a: 0, k: shapeAt(0) };
+  const steps = Math.max(2, Math.ceil(ctx.duration * ctx.fps));
+  const linearHandles = handlesFor({ kind: "linear" }, 1, ctx.precision);
+  const keyframes: LottieKeyframe<readonly [LottieBezier]>[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = (ctx.duration * i) / steps;
+    const f = round(t * ctx.fps, ctx.precision);
+    const bez = shapeAt(t);
+    keyframes.push(
+      i < steps ? { t: f, s: [bez], ...linearHandles } : { t: f, s: [bez] },
+    );
+  }
+  return { a: 1, k: keyframes };
+}
+
 function pushShapeLayer(
   layerId: string,
   layer: Layer,
@@ -582,12 +675,47 @@ function pushShapeLayer(
   scope: CompScope,
   ctx: BuildContext,
 ): void {
-  const items: LottieShapeItem[] = [...geom];
-  const stroke = buildStrokeShape(layerId, ctx);
-  if (stroke !== undefined) items.push(stroke);
+  const stroke = buildStrokeShape(layerId, layer, ctx);
   const fill = buildFillShape(layerId, layer, sizeCurve, ctx);
-  if (fill !== undefined) items.push(fill);
-  items.push(identityShapeTransform);
+  const trim = stroke !== undefined ? buildTrimPath(layerId, ctx) : undefined;
+
+  let shapes: ReadonlyArray<LottieShapeItem>;
+  if (trim !== undefined && stroke !== undefined && fill !== undefined) {
+    const strokeItems: LottieShapeItem[] = [
+      ...geom,
+      stroke,
+      trim,
+      identityShapeTransform,
+    ];
+    const fillItems: LottieShapeItem[] = [
+      ...geom,
+      fill,
+      identityShapeTransform,
+    ];
+    shapes = [
+      {
+        ty: "gr",
+        it: strokeItems,
+        nm: `${layerId}-stroke`,
+        np: strokeItems.length,
+        cix: 2,
+      },
+      {
+        ty: "gr",
+        it: fillItems,
+        nm: `${layerId}-fill`,
+        np: fillItems.length,
+        cix: 2,
+      },
+    ];
+  } else {
+    const items: LottieShapeItem[] = [...geom];
+    if (stroke !== undefined) items.push(stroke);
+    if (fill !== undefined) items.push(fill);
+    if (trim !== undefined) items.push(trim);
+    items.push(identityShapeTransform);
+    shapes = [{ ty: "gr", it: items, nm: layerId, np: items.length, cix: 2 }];
+  }
 
   scope.layers.push({
     ...layerBase(
@@ -598,7 +726,7 @@ function pushShapeLayer(
       parentInd,
     ),
     ty: 4,
-    shapes: [{ ty: "gr", it: items, nm: layerId, np: items.length, cix: 2 }],
+    shapes,
   });
 }
 
@@ -782,20 +910,31 @@ function emitSubtree(
 
     case "rect": {
       const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-      const geom: LottieShapeItem = {
-        ty: "rc",
-        d: 1,
-        s: lowerVec2(sizeCurve, layerId, "size", ctx, false, true),
-        p: staticZeroVec2,
-        r: lowerScalar(
-          track(ctx.ir, layerId, "radius", ctx.queryOptions),
-          layerId,
-          "radius",
-          ctx,
-          true,
-        ),
-        nm: "Rect",
-      };
+      const radiusCurve = track(ctx.ir, layerId, "radius", ctx.queryOptions);
+      const needsPath =
+        trimMetaOf(layerId, ctx).active ||
+        (layer.stroke?.dash?.length ?? 0) > 0;
+      const geom: LottieShapeItem = needsPath
+        ? {
+            ty: "sh",
+            d: 1,
+            ks: buildBezierGeomProp(
+              layerId,
+              "rect",
+              sizeCurve,
+              radiusCurve,
+              ctx,
+            ),
+            nm: "Rect",
+          }
+        : {
+            ty: "rc",
+            d: 1,
+            s: lowerVec2(sizeCurve, layerId, "size", ctx, false, true),
+            p: staticZeroVec2,
+            r: lowerScalar(radiusCurve, layerId, "radius", ctx, true),
+            nm: "Rect",
+          };
       pushShapeLayer(
         layerId,
         layer,
@@ -811,13 +950,29 @@ function emitSubtree(
 
     case "ellipse": {
       const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
-      const geom: LottieShapeItem = {
-        ty: "el",
-        d: 1,
-        s: lowerVec2(sizeCurve, layerId, "size", ctx, false, true),
-        p: staticZeroVec2,
-        nm: "Ellipse",
-      };
+      const needsPath =
+        trimMetaOf(layerId, ctx).active ||
+        (layer.stroke?.dash?.length ?? 0) > 0;
+      const geom: LottieShapeItem = needsPath
+        ? {
+            ty: "sh",
+            d: 1,
+            ks: buildBezierGeomProp(
+              layerId,
+              "ellipse",
+              sizeCurve,
+              track(ctx.ir, layerId, "radius", ctx.queryOptions),
+              ctx,
+            ),
+            nm: "Ellipse",
+          }
+        : {
+            ty: "el",
+            d: 1,
+            s: lowerVec2(sizeCurve, layerId, "size", ctx, false, true),
+            p: staticZeroVec2,
+            nm: "Ellipse",
+          };
       pushShapeLayer(
         layerId,
         layer,

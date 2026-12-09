@@ -11,6 +11,7 @@ import {
   type Property,
   type PropertyMap,
   type SceneIR,
+  type StrokeStyle,
   type Trace,
   type Vec,
 } from "./ir.ts";
@@ -102,6 +103,11 @@ const valueMessage: {
       : value.some((c) => c < 0 || c > 1)
         ? "strokeColor channels must be within [0, 1]"
         : undefined,
+  strokeTrim: (value: Vec) =>
+    pair("strokeTrim")(value) ??
+    (value[0] < 0 || value[0] > 1 || value[1] < 0 || value[1] > 1
+      ? "strokeTrim must be within [0, 1]"
+      : undefined),
   visible: () => undefined,
   content: () => undefined,
 };
@@ -126,6 +132,22 @@ function segmentIssues(
         return [];
     }
   });
+}
+
+function strokeStyleIssues(
+  path: string,
+  stroke: StrokeStyle | undefined,
+): ReadonlyArray<Issue> {
+  if (stroke?.dash === undefined) return [];
+  if (stroke.dash.some((d) => !finite(d) || d < 0)) {
+    return [
+      issue(
+        `${path}.stroke.dash`,
+        "stroke dash entries must be non-negative finite numbers",
+      ),
+    ];
+  }
+  return [];
 }
 
 function easeIssues(path: string, ease: Ease): ReadonlyArray<Issue> {
@@ -319,8 +341,14 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
           return layer.clip?.kind === "path"
             ? segmentIssues(`${path}.clip`, layer.clip.segments)
             : [];
+        case "rect":
+        case "ellipse":
+          return strokeStyleIssues(path, layer.stroke);
         case "path":
-          return segmentIssues(path, layer.segments);
+          return [
+            ...segmentIssues(path, layer.segments),
+            ...strokeStyleIssues(path, layer.stroke),
+          ];
         default:
           return [];
       }

@@ -1,6 +1,7 @@
 import { normalize, paintMaxAlpha, textBoxOf } from "./evaluate.ts";
 import type { ClipShape, Color, Paint, PathSeg } from "./ir.ts";
 import { frameOf } from "./motion.ts";
+import { ellipseSegments, rectSegments, trimSegments } from "./path.ts";
 import { pathBounds } from "./space.ts";
 import { irOf, type FrameInput, type SceneLike } from "./types.ts";
 
@@ -159,10 +160,20 @@ export function draw(
     ctx.save();
     ctx.transform(...state.local);
     ctx.globalAlpha *= state.localOpacity;
-    const outline = () => {
-      if (state.stroke.width <= 0) return;
+    const outline = (segmentsOfShape: () => ReadonlyArray<PathSeg>) => {
+      const [trimStart, trimEnd] = state.stroke.trim;
+      if (state.stroke.width <= 0 || trimEnd <= trimStart + 1e-9) return;
       ctx.strokeStyle = css(state.stroke.color);
       ctx.lineWidth = state.stroke.width;
+      ctx.lineCap = state.stroke.cap;
+      ctx.lineJoin = state.stroke.join;
+      if (typeof ctx.setLineDash === "function")
+        ctx.setLineDash([...state.stroke.dash]);
+      if (trimStart > 1e-9 || trimEnd < 1 - 1e-9) {
+        const trimmed = trimSegments(segmentsOfShape(), trimStart, trimEnd);
+        if (trimmed.length === 0) return;
+        tracePath(ctx, trimmed);
+      }
       ctx.stroke();
     };
     switch (layer.kind) {
@@ -174,13 +185,13 @@ export function draw(
         ctx.fillStyle = fillStyleOf(ctx, state.fill, -w / 2, -h / 2, w, h);
         traceRect(ctx);
         ctx.fill();
-        outline();
+        outline(() => rectSegments(w, h, state.radius));
         break;
       case "ellipse":
         ctx.fillStyle = fillStyleOf(ctx, state.fill, -w / 2, -h / 2, w, h);
         traceEllipse(ctx);
         ctx.fill();
-        outline();
+        outline(() => ellipseSegments(w, h));
         break;
       case "path": {
         tracePath(ctx, layer.segments);
@@ -193,7 +204,7 @@ export function draw(
           ctx.fillStyle = fillStyleOf(ctx, state.fill, minX, minY, bw, bh);
           ctx.fill();
         }
-        outline();
+        outline(() => layer.segments);
         break;
       }
       case "text": {

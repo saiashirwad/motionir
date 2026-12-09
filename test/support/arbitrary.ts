@@ -79,6 +79,7 @@ const properties: ReadonlyArray<Property> = [
   "radius",
   "strokeWidth",
   "strokeColor",
+  "strokeTrim",
   "visible",
   "content",
 ];
@@ -139,6 +140,11 @@ function valueOf<P extends Property>(r: Random, property: P): PropertyMap[P] {
         return paintOf(r);
       case "strokeColor":
         return colorOf(r);
+      case "strokeTrim": {
+        const a = round(r.between(0, 1));
+        const b = round(r.between(a, 1));
+        return [a, b];
+      }
       case "radius":
       case "strokeWidth":
         return round(r.between(0, 12));

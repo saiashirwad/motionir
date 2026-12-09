@@ -32,6 +32,8 @@ export const supports: Readonly<Record<string, Handling>> = {
   "paint.kindSwitch": "approximated",
   "text.animated": "baked",
   stroke: "native",
+  "stroke.trim": "native",
+  "stroke.dash": "native",
 };
 
 export const target: Target<string, SvgOptions> = createTarget(

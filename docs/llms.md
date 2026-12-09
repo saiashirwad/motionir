@@ -53,7 +53,7 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 
 - `now`: global scene time in seconds.
 - `clock`: `clock(clockOrRange)` — current value of a clock or range param.
-- `prop`: `prop(layer, channel)` — local property channel (`rotate`, `opacity`, `radius`, `strokeWidth`, `offset.x|y`, `scale.x|y`, `size.w|h`, `fill.r|g|b|a`, `strokeColor.r|g|b|a`).
+- `prop`: `prop(layer, channel)` — local property channel (`rotate`, `opacity`, `radius`, `strokeWidth`, `offset.x|y`, `scale.x|y`, `size.w|h`, `fill.r|g|b|a`, `strokeColor.r|g|b|a`, `strokeTrim.start|end`).
 - `left`: `left(layer)` — world bounding-box min X.
 - `right`: `right(layer)` — world bounding-box max X.
 - `top`: `top(layer)` — world bounding-box min Y.
@@ -88,7 +88,7 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 - `validateIR`: `validateIR(ir) => Issue[]` — semantic validation of a `SceneIR`.
 - `traceIssues`: `traceIssues(ir, trace) => Issue[]` — validates trace param names, value domains, and finite time.
 - `freeze`: `freeze(value)` — recursively freezes plain data.
-- `properties`: array of all 11 property names (`offset`, `rotate`, `scale`, `opacity`, `size`, `fill`, `radius`, `strokeWidth`, `strokeColor`, `visible`, `content`).
+- `properties`: array of all 12 property names (`offset`, `rotate`, `scale`, `opacity`, `size`, `fill`, `radius`, `strokeWidth`, `strokeColor`, `strokeTrim`, `visible`, `content`).
 - `channels`: map from `Channel` name to `[property, index]`.
 - `mkNum`: `mkNum(data) => Num` — attaches fluent `NumOps` prototype.
 - `mkBool`: `mkBool(data) => Bool` — attaches fluent `BoolOps` prototype.
@@ -139,6 +139,9 @@ Shared compiler contract and lowering helpers for target backends:
 - `paintMaxAlpha`: `paintMaxAlpha(paint) => number`.
 - `parentsOf`: `parentsOf(ir) => ReadonlyMap<string, string>`.
 - `pathBounds`: `pathBounds(segments) => Box | undefined`.
+- `rectSegments`: `rectSegments(w, h, radius) => PathSeg[]` — canonical clockwise rounded-rect path segments.
+- `ellipseSegments`: `ellipseSegments(w, h) => PathSeg[]` — canonical clockwise ellipse path segments starting at 3 o'clock.
+- `trimSegments`: `trimSegments(segments, start, end) => PathSeg[]` — arc-length sub-path slicing in `[0, 1]`.
 - `samplePaintColor`: `samplePaintColor(paint, at) => Color`.
 
 ## `@motionir/svg`

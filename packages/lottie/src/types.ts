@@ -98,14 +98,30 @@ export interface LottieGradientFillShape {
   readonly nm: string;
 }
 
+export interface LottieStrokeDash {
+  readonly n: "d" | "g" | "o";
+  readonly v: LottieScalar;
+  readonly nm: string;
+}
+
 export interface LottieStrokeShape {
   readonly ty: "st";
   readonly c: LottieColor;
   readonly o: LottieScalar;
   readonly w: LottieScalar;
-  readonly lc: 1;
-  readonly lj: 1;
+  readonly lc: 1 | 2 | 3;
+  readonly lj: 1 | 2 | 3;
   readonly ml: 10;
+  readonly d?: ReadonlyArray<LottieStrokeDash>;
+  readonly nm: string;
+}
+
+export interface LottieTrimPath {
+  readonly ty: "tm";
+  readonly s: LottieScalar;
+  readonly e: LottieScalar;
+  readonly o: LottieScalar;
+  readonly m: 1 | 2;
   readonly nm: string;
 }
 
@@ -136,6 +152,7 @@ export type LottieShapeItem =
   | LottieFillShape
   | LottieGradientFillShape
   | LottieStrokeShape
+  | LottieTrimPath
   | LottieShapeTransform
   | LottieShapeGroup;
 

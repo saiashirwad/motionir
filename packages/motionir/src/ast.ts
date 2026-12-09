@@ -27,7 +27,8 @@ export type Channel =
   | `scale.${"x" | "y"}`
   | `size.${"w" | "h"}`
   | `fill.${"r" | "g" | "b" | "a"}`
-  | `strokeColor.${"r" | "g" | "b" | "a"}`;
+  | `strokeColor.${"r" | "g" | "b" | "a"}`
+  | `strokeTrim.${"start" | "end"}`;
 
 export type Side = "left" | "top" | "right" | "bottom";
 
@@ -217,6 +218,8 @@ export const channels: {
   "strokeColor.g": ["strokeColor", 1],
   "strokeColor.b": ["strokeColor", 2],
   "strokeColor.a": ["strokeColor", 3],
+  "strokeTrim.start": ["strokeTrim", 0],
+  "strokeTrim.end": ["strokeTrim", 1],
 };
 
 const boolKinds = new Set([

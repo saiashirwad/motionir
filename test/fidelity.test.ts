@@ -10,6 +10,7 @@ import {
   easing,
   keyframes,
   linear,
+  path,
   radial,
   scene,
   time,
@@ -340,6 +341,120 @@ describe("target pixel fidelity against canvas", () => {
       });
       expect(gradCmp.svg.mae).toBeLessThanOrEqual(0.5);
       expect(gradCmp.svg.diffFraction).toBeLessThanOrEqual(0.005);
+    },
+    30000,
+  );
+
+  test.skipIf(chrome === undefined)(
+    "SVG, Lottie and Canvas agree on stroke trim, cap, join, and dash",
+    async () => {
+      const strokeScene = scene({ size: [360, 220], duration: 1 }, (s) => {
+        s.rect("bg", { size: [360, 220], offset: [180, 110], fill: "#0f172a" });
+        s.path("wire", {
+          points: [
+            [30, 40],
+            [140, 40],
+            [140, 90],
+            [240, 90],
+          ],
+          stroke: {
+            width: 6,
+            color: "#38bdf8",
+            cap: "round",
+            join: "round",
+            trim: keyframes(time, [0, [0, 0]], [1, [0, 1]]),
+          },
+        });
+        s.path("pulse", {
+          segments: path()
+            .move([30, 150])
+            .cubic([120, 100], [180, 200], [270, 150]),
+          stroke: {
+            width: 5,
+            color: "#f472b6",
+            cap: "square",
+            trim: keyframes(time, [0, [0, 0.3]], [1, [0.7, 1]]),
+          },
+        });
+        s.ellipse("ring", {
+          size: [70, 70],
+          offset: [305, 65],
+          stroke: {
+            width: 6,
+            color: "#4ade80",
+            cap: "round",
+            trim: [0, 0.65],
+          },
+        });
+        s.rect("card", {
+          size: [72, 50],
+          radius: 8,
+          offset: [305, 165],
+          fill: "#1e293b",
+          stroke: {
+            width: 4,
+            color: "#fbbf24",
+            join: "bevel",
+            trim: [0.1, 0.75],
+          },
+        });
+        s.path("dashed", {
+          points: [
+            [30, 195],
+            [240, 195],
+          ],
+          stroke: {
+            width: 4,
+            color: "#e2e8f0",
+            dash: [14, 8],
+          },
+        });
+        s.path("trimmedDashed", {
+          points: [
+            [30, 210],
+            [240, 210],
+          ],
+          stroke: {
+            width: 3,
+            color: "#c084fc",
+            dash: [10, 6],
+            trim: [0.15, 0.85],
+          },
+        });
+      });
+
+      const svg = emitSvg(strokeScene, { idPrefix: "stroke-feat", fps });
+      const lottie = emitLottie(strokeScene, { fps });
+      expect(svg.report.ok).toBe(true);
+      expect(lottie.report.ok).toBe(true);
+
+      for (const atTime of [0, 0.5, 0.95]) {
+        const compared = await compareTargets({
+          ir: strokeScene.ir,
+          trace: { time: atTime, params: {} },
+          svg: svg.output,
+          lottie: lottie.output,
+          fps,
+          threshold: channelThreshold,
+          maxMae: 1.0,
+          maxDiffFraction: 0.008,
+        });
+        expect(compared.svg.mae, `svg mae at t=${atTime}`).toBeLessThanOrEqual(
+          1.0,
+        );
+        expect(
+          compared.svg.diffFraction,
+          `svg diff at t=${atTime}`,
+        ).toBeLessThanOrEqual(0.008);
+        expect(
+          compared.lottie.mae,
+          `lottie mae at t=${atTime}`,
+        ).toBeLessThanOrEqual(1.0);
+        expect(
+          compared.lottie.diffFraction,
+          `lottie diff at t=${atTime}`,
+        ).toBeLessThanOrEqual(0.008);
+      }
     },
     30000,
   );

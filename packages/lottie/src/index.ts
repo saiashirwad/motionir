@@ -35,6 +35,8 @@ export const supports: Readonly<Record<string, Handling>> = {
   "paint.textGradient": "dropped",
   "text.animated": "native",
   stroke: "native",
+  "stroke.trim": "native",
+  "stroke.dash": "native",
 };
 
 export const target: Target<LottieAnimation, LottieOptions> = createTarget(

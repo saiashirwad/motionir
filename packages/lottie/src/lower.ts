@@ -673,9 +673,9 @@ export function ellipseToBezier(
   ];
   return {
     c: true,
-    v: [p(0, -ry), p(rx, 0), p(0, ry), p(-rx, 0)],
-    i: [d(-kx, 0), d(0, -ky), d(kx, 0), d(0, ky)],
-    o: [d(kx, 0), d(0, ky), d(-kx, 0), d(0, -ky)],
+    v: [p(rx, 0), p(0, ry), p(-rx, 0), p(0, -ry)],
+    i: [d(0, -ky), d(kx, 0), d(0, ky), d(-kx, 0)],
+    o: [d(0, ky), d(-kx, 0), d(0, -ky), d(kx, 0)],
   };
 }
 

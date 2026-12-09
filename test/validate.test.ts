@@ -218,4 +218,20 @@ test("validateIR rejects out-of-range opacity, negative radius/strokeWidth, out-
       ),
     )[0]?.message,
   ).toBe("keyframes must have strictly increasing at times");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) => void s.rect("r", { stroke: { width: 2, trim: [-0.1, 1] } }),
+      ),
+    )[0]?.message,
+  ).toBe("strokeTrim must be within [0, 1]");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) => void s.rect("r", { stroke: { width: 2, dash: [6, -2] } }),
+      ),
+    )[0]?.message,
+  ).toBe("stroke dash entries must be non-negative finite numbers");
 });

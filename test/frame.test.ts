@@ -233,7 +233,14 @@ describe("matrices and bounds", () => {
     expect(s.kind).toBe("rect");
     expect(s.fill).toEqual(solid([0, 0, 0, 0]));
     expect(s.radius).toBe(0);
-    expect(s.stroke).toEqual({ width: 0, color: [0, 0, 0, 0] });
+    expect(s.stroke).toEqual({
+      width: 0,
+      color: [0, 0, 0, 0],
+      trim: [0, 1],
+      cap: "butt",
+      join: "miter",
+      dash: [],
+    });
     expect(s.content).toBeUndefined();
     expect(f.value("a", "visible")).toBe(true);
   });

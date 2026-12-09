@@ -176,6 +176,12 @@ export function buildFrame(
   const state = (id: string): LayerState =>
     cached(states, id, () => {
       const layer = layerOf(id);
+      const strokeStyle =
+        layer.kind === "rect" ||
+        layer.kind === "ellipse" ||
+        layer.kind === "path"
+          ? layer.stroke
+          : undefined;
       return {
         id,
         kind: layer.kind,
@@ -191,6 +197,10 @@ export function buildFrame(
         stroke: {
           width: value(id, "strokeWidth"),
           color: value(id, "strokeColor"),
+          trim: value(id, "strokeTrim"),
+          cap: strokeStyle?.cap ?? "butt",
+          join: strokeStyle?.join ?? "miter",
+          dash: strokeStyle?.dash ?? [],
         },
         content: layer.kind === "text" ? value(id, "content") : undefined,
       };

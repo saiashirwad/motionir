@@ -37,6 +37,7 @@ import type {
   PathSeg,
   Scene,
   SceneIR,
+  StrokeStyle,
   Trace,
   Vec,
 } from "motionir";
@@ -131,17 +132,30 @@ const bindingOf = <T, E>(
   return self;
 };
 
+const StrokeStyleSchema: Schema.Codec<StrokeStyle> = Schema.Struct({
+  cap: Schema.optionalKey(Schema.Literals(["butt", "round", "square"])),
+  join: Schema.optionalKey(Schema.Literals(["miter", "round", "bevel"])),
+  dash: Schema.optionalKey(Schema.Array(Schema.Finite)),
+});
+
 const Layer: Schema.Codec<Layer> = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("group"),
     children: Schema.Array(Schema.String),
     clip: Schema.optionalKey(ClipShape),
   }),
-  Schema.Struct({ kind: Schema.Literal("rect") }),
-  Schema.Struct({ kind: Schema.Literal("ellipse") }),
+  Schema.Struct({
+    kind: Schema.Literal("rect"),
+    stroke: Schema.optionalKey(StrokeStyleSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ellipse"),
+    stroke: Schema.optionalKey(StrokeStyleSchema),
+  }),
   Schema.Struct({
     kind: Schema.Literal("path"),
     segments: Schema.Array(PathSeg),
+    stroke: Schema.optionalKey(StrokeStyleSchema),
   }),
   Schema.Struct({
     kind: Schema.Literal("text"),
@@ -168,6 +182,7 @@ const Bindings: Schema.Codec<Bindings> = Schema.Struct({
   radius: Schema.optionalKey(bindingOf(Schema.Finite)),
   strokeWidth: Schema.optionalKey(bindingOf(Schema.Finite)),
   strokeColor: Schema.optionalKey(bindingOf(Color)),
+  strokeTrim: Schema.optionalKey(bindingOf(Vec)),
   visible: Schema.optionalKey(bindingOf(Schema.Boolean)),
   content: Schema.optionalKey(bindingOf(Schema.String)),
 });

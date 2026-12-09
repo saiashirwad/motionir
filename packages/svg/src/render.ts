@@ -1,15 +1,29 @@
-import type { Color, Layer, Paint, Property, SceneIR, Vec } from "motionir";
+import type {
+  Color,
+  Layer,
+  Paint,
+  PathSeg,
+  Property,
+  SceneIR,
+  StrokeStyle,
+  Vec,
+} from "motionir";
 import { track, type Curve } from "motionir/query";
 import {
+  clamp,
+  ellipseSegments,
   firstPaintOf,
   formatNumber,
   initTargetContext,
   isOvershoot,
+  isStaticCurve,
   mapCurve,
   paintIsTransparent,
   paintKindsOf,
   pathBounds,
+  rectSegments,
   samplePaintColor,
+  trimSegments,
   unifiedOffsets,
   type EmitOptions,
   type FeatureNote,
@@ -418,7 +432,50 @@ function lowerFill(
   return { attrs: [attr("fill", `url(#${gradId})`)], anims: [] };
 }
 
-function lowerStroke(layerId: string, ctx: RenderContext): AttrBundle {
+function strokeStyleOf(layer: Layer): StrokeStyle | undefined {
+  return layer.kind === "rect" ||
+    layer.kind === "ellipse" ||
+    layer.kind === "path"
+    ? layer.stroke
+    : undefined;
+}
+
+function strokeStyleAttrs(
+  style: StrokeStyle | undefined,
+  includeDash: boolean,
+  precision: number,
+): ReadonlyArray<string> {
+  if (style === undefined) return [];
+  const attrs: string[] = [];
+  if (style.cap !== undefined && style.cap !== "butt")
+    attrs.push(attr("stroke-linecap", style.cap));
+  if (style.join !== undefined && style.join !== "miter")
+    attrs.push(attr("stroke-linejoin", style.join));
+  if (includeDash && style.dash !== undefined && style.dash.length > 0)
+    attrs.push(
+      attr(
+        "stroke-dasharray",
+        style.dash.map((v) => formatNumber(v, precision)).join(" "),
+      ),
+    );
+  return attrs;
+}
+
+function trimMetaOf(layerId: string, ctx: RenderContext) {
+  const trimCurve = track(ctx.ir, layerId, "strokeTrim", ctx.queryOptions);
+  const isStatic = isStaticCurve(trimCurve, sameVec);
+  const [s0, e0] = trimCurve.at(0);
+  const active = !isStatic || s0 > 1e-6 || e0 < 1 - 1e-6;
+  const emptyStatic = isStatic && e0 <= s0 + 1e-6;
+  return { trimCurve, isStatic, active, emptyStatic };
+}
+
+function lowerStroke(
+  layerId: string,
+  layer: Layer,
+  ctx: RenderContext,
+  options: { readonly includeDash: boolean; readonly includeTrim: boolean },
+): AttrBundle {
   const widthTrack = lowerContinuous(
     track(ctx.ir, layerId, "strokeWidth", ctx.queryOptions),
     layerId,
@@ -429,8 +486,43 @@ function lowerStroke(layerId: string, ctx: RenderContext): AttrBundle {
   );
   if (!widthTrack.animated && widthTrack.initial === "0")
     return { attrs: [], anims: [] };
+
+  const style = strokeStyleOf(layer);
+  const trim = trimMetaOf(layerId, ctx);
+  if (options.includeTrim && trim.emptyStatic) return { attrs: [], anims: [] };
+
+  const colorCurve = track(ctx.ir, layerId, "strokeColor", ctx.queryOptions);
+  const capNonButt = style?.cap === "round" || style?.cap === "square";
+  const hasEmptyTrimMoment =
+    options.includeTrim &&
+    trim.active &&
+    capNonButt &&
+    (trim.trimCurve.at(0)[1] - trim.trimCurve.at(0)[0] <= 1e-6 ||
+      (ctx.duration > 0 &&
+        trim.trimCurve.at(ctx.duration)[1] -
+          trim.trimCurve.at(ctx.duration)[0] <=
+          1e-6) ||
+      trim.trimCurve.segments.some(
+        (seg) =>
+          seg.start[1] - seg.start[0] <= 1e-6 ||
+          seg.end[1] - seg.end[0] <= 1e-6,
+      ));
+
+  const effectiveColorCurve = hasEmptyTrimMoment
+    ? combineCurves(
+        colorCurve,
+        trim.trimCurve,
+        ctx.duration,
+        (a, b) =>
+          a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3],
+        sameVec,
+        (c, [s, e]): Color => (e - s <= 1e-6 ? [c[0], c[1], c[2], 0] : c),
+        () => false,
+      )
+    : colorCurve;
+
   const color = bindColor(
-    track(ctx.ir, layerId, "strokeColor", ctx.queryOptions),
+    effectiveColorCurve,
     layerId,
     "strokeColor",
     "stroke",
@@ -442,11 +534,118 @@ function lowerStroke(layerId: string, ctx: RenderContext): AttrBundle {
     color.attrs[0]!,
     attr("stroke-width", widthTrack.initial),
     ...color.attrs.slice(1),
+    ...strokeStyleAttrs(style, options.includeDash, ctx.precision),
   ];
-  const anims = widthTrack.animated
-    ? [...color.anims, renderAnimate("stroke-width", widthTrack, ctx)]
-    : color.anims;
+  const anims: string[] = [...color.anims];
+  if (widthTrack.animated)
+    anims.push(renderAnimate("stroke-width", widthTrack, ctx));
+
+  if (options.includeTrim && trim.active) {
+    const lenCurve = mapCurve(trim.trimCurve, ([s, e]) =>
+      Math.max(0, clamp(e, 0, 1) - clamp(s, 0, 1)),
+    );
+    const startCurve = mapCurve(trim.trimCurve, ([s]) => clamp(s, 0, 1));
+    const dashTrack = lowerContinuous(
+      lenCurve,
+      layerId,
+      "strokeTrim",
+      (len) => `${formatNumber(len, ctx.precision)} 2`,
+      ctx,
+      true,
+    );
+    const offsetTrack = lowerContinuous(
+      startCurve,
+      layerId,
+      "strokeTrim",
+      (start) => formatNumber(-start, ctx.precision),
+      ctx,
+      false,
+    );
+    attrs.push(
+      attr("pathLength", "1"),
+      attr("stroke-dasharray", dashTrack.initial),
+    );
+    if (offsetTrack.animated || offsetTrack.initial !== "0")
+      attrs.push(attr("stroke-dashoffset", offsetTrack.initial));
+    if (dashTrack.animated)
+      anims.push(renderAnimate("stroke-dasharray", dashTrack, ctx));
+    if (offsetTrack.animated)
+      anims.push(renderAnimate("stroke-dashoffset", offsetTrack, ctx));
+  }
+
   return { attrs, anims };
+}
+
+function shapeSegmentsAt(
+  layer: Extract<Layer, { readonly kind: "rect" | "ellipse" | "path" }>,
+  sizeCurve: Curve<Vec>,
+  radiusCurve: Curve<number>,
+  t: number,
+): ReadonlyArray<PathSeg> {
+  if (layer.kind === "path") return layer.segments;
+  const [w, h] = sizeCurve.at(t);
+  return layer.kind === "rect"
+    ? rectSegments(w, h, radiusCurve.at(t))
+    : ellipseSegments(w, h);
+}
+
+function lowerTrimmedDashPath(
+  layerId: string,
+  layer: Extract<Layer, { readonly kind: "rect" | "ellipse" | "path" }>,
+  sizeCurve: Curve<Vec>,
+  ctx: RenderContext,
+): AttrBundle {
+  const trimCurve = track(ctx.ir, layerId, "strokeTrim", ctx.queryOptions);
+  const radiusCurve = track(ctx.ir, layerId, "radius", ctx.queryOptions);
+  const pathAt = (t: number) => {
+    const [s, e] = trimCurve.at(t);
+    return pathDataOf(
+      trimSegments(shapeSegmentsAt(layer, sizeCurve, radiusCurve, t), s, e),
+      ctx.precision,
+    );
+  };
+  const isStatic =
+    ctx.duration <= 0 ||
+    (isStaticCurve(trimCurve, sameVec) &&
+      (layer.kind === "path" ||
+        (isStaticCurve(sizeCurve, sameVec) &&
+          (layer.kind === "ellipse" ||
+            isStaticCurve(radiusCurve, (a, b) => a === b)))));
+  const initial = pathAt(0);
+  if (isStatic) return { attrs: [attr("d", initial)], anims: [] };
+
+  const steps = Math.max(2, Math.ceil(ctx.duration * ctx.fps));
+  const times: string[] = [];
+  const values: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = (ctx.duration * i) / steps;
+    times.push(formatNumber(i / steps, ctx.precision));
+    values.push(pathAt(t));
+  }
+  ctx.notes.push({
+    feature: "stroke.trim",
+    handling: "baked",
+    layer: layerId,
+    property: "strokeTrim",
+    detail: `animated trimmed dashed stroke baked as path geometry at ${ctx.fps} fps`,
+  });
+  return {
+    attrs: [attr("d", initial)],
+    anims: [
+      renderAnimate(
+        "d",
+        {
+          animated: true,
+          mode: "discrete",
+          initial,
+          times,
+          values,
+          splines: [],
+        },
+        ctx,
+      ),
+    ],
+  };
 }
 
 function wrapTransforms(
@@ -680,7 +879,93 @@ function renderLayer(
         sizeCurve: Curve<Vec>,
       ) => {
         const fill = lowerFill(layerId, layer, sizeCurve, ctx);
-        const stroke = lowerStroke(layerId, ctx);
+        const style = strokeStyleOf(layer);
+        const trim = trimMetaOf(layerId, ctx);
+        const hasDash = (style?.dash?.length ?? 0) > 0;
+
+        if (
+          trim.active &&
+          hasDash &&
+          (layer.kind === "rect" ||
+            layer.kind === "ellipse" ||
+            layer.kind === "path")
+        ) {
+          const stroke = lowerStroke(layerId, layer, ctx, {
+            includeDash: true,
+            includeTrim: false,
+          });
+          if (stroke.attrs.length === 0 || trim.emptyStatic) {
+            const fillAnims = [...extraAnims, ...geom.anims, ...fill.anims].map(
+              (a) => indent(a, d + 1, ctx.pretty),
+            );
+            return element(
+              tag,
+              [...baseAttrs, ...geom.attrs, ...fill.attrs],
+              fillAnims,
+              d,
+              ctx.pretty,
+            );
+          }
+          const trimmedGeom = lowerTrimmedDashPath(
+            layerId,
+            layer,
+            sizeCurve,
+            ctx,
+          );
+          const hasVisibleFill = !paintIsTransparent(
+            track(ctx.ir, layerId, "fill", ctx.queryOptions),
+            ctx.duration,
+          );
+          if (!hasVisibleFill) {
+            const pathAnims = [
+              ...extraAnims,
+              ...trimmedGeom.anims,
+              ...stroke.anims,
+            ].map((a) => indent(a, d + 1, ctx.pretty));
+            return element(
+              "path",
+              [
+                ...baseAttrs,
+                ...trimmedGeom.attrs,
+                attr("fill", "none"),
+                ...stroke.attrs,
+              ],
+              pathAnims,
+              d,
+              ctx.pretty,
+            );
+          }
+          const fillElem = element(
+            tag,
+            [...geom.attrs, ...fill.attrs],
+            [...geom.anims, ...fill.anims].map((a) =>
+              indent(a, d + 2, ctx.pretty),
+            ),
+            d + 1,
+            ctx.pretty,
+          );
+          const strokeElem = element(
+            "path",
+            [...trimmedGeom.attrs, attr("fill", "none"), ...stroke.attrs],
+            [...trimmedGeom.anims, ...stroke.anims].map((a) =>
+              indent(a, d + 2, ctx.pretty),
+            ),
+            d + 1,
+            ctx.pretty,
+          );
+          return element(
+            "g",
+            baseAttrs,
+            [...animLines, fillElem, strokeElem],
+            d,
+            ctx.pretty,
+          );
+        }
+
+        const stroke = lowerStroke(layerId, layer, ctx, {
+          includeDash: !trim.active,
+          includeTrim: true,
+        });
         const allAnims = [
           ...extraAnims,
           ...geom.anims,

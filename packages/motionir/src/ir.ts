@@ -7,6 +7,14 @@ export interface Box {
 }
 
 export type Anchor = "start" | "middle" | "end";
+export type StrokeCap = "butt" | "round" | "square";
+export type StrokeJoin = "miter" | "round" | "bevel";
+
+export interface StrokeStyle {
+  readonly cap?: StrokeCap;
+  readonly join?: StrokeJoin;
+  readonly dash?: ReadonlyArray<number>;
+}
 
 export type PaintStop = readonly [at: number, color: Color];
 
@@ -68,6 +76,7 @@ export interface PropertyMap {
   readonly radius: number;
   readonly strokeWidth: number;
   readonly strokeColor: Color;
+  readonly strokeTrim: Vec;
   readonly visible: boolean;
   readonly content: string;
 }
@@ -84,6 +93,7 @@ export const properties = Object.values({
   radius: "radius",
   strokeWidth: "strokeWidth",
   strokeColor: "strokeColor",
+  strokeTrim: "strokeTrim",
   visible: "visible",
   content: "content",
 } satisfies { readonly [P in Property]: P });
@@ -118,9 +128,13 @@ export type Layer =
       readonly children: ReadonlyArray<string>;
       readonly clip?: ClipShape;
     }
-  | { readonly kind: "rect" }
-  | { readonly kind: "ellipse" }
-  | { readonly kind: "path"; readonly segments: ReadonlyArray<PathSeg> }
+  | { readonly kind: "rect"; readonly stroke?: StrokeStyle }
+  | { readonly kind: "ellipse"; readonly stroke?: StrokeStyle }
+  | {
+      readonly kind: "path";
+      readonly segments: ReadonlyArray<PathSeg>;
+      readonly stroke?: StrokeStyle;
+    }
   | {
       readonly kind: "text";
       readonly font: string;

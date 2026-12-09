@@ -36,6 +36,9 @@ export type {
   Property,
   PropertyMap,
   SceneIR,
+  StrokeCap,
+  StrokeJoin,
+  StrokeStyle,
   Trace,
   Vec,
 } from "./ir.ts";

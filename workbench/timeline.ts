@@ -120,6 +120,7 @@ const order: ReadonlyArray<Property> = [
   "radius",
   "strokeWidth",
   "strokeColor",
+  "strokeTrim",
   "visible",
   "content",
 ];

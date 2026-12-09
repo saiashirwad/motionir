@@ -8,6 +8,7 @@ import {
   samplePaintColor,
 } from "./evaluate.ts";
 import type { Ease, Layer, Paint, Property, SceneIR, Vec } from "./ir.ts";
+import { ellipseSegments, rectSegments, trimSegments } from "./path.ts";
 import { pathBounds } from "./space.ts";
 import { clipsOf, isContainer, parentsOf } from "./tree.ts";
 import {
@@ -22,6 +23,7 @@ export {
   clamp,
   clipsOf,
   defaults,
+  ellipseSegments,
   irOf,
   isContainer,
   isOvershoot,
@@ -29,7 +31,9 @@ export {
   paintMaxAlpha,
   parentsOf,
   pathBounds,
+  rectSegments,
   samplePaintColor,
+  trimSegments,
 };
 
 export type Handling = "native" | "baked" | "approximated" | "dropped";

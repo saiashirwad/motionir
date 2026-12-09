@@ -31,6 +31,7 @@ export const defaults: PropertyMap = {
   radius: 0,
   strokeWidth: 0,
   strokeColor: clearColor,
+  strokeTrim: [0, 1],
   visible: true,
   content: "",
 };
@@ -207,6 +208,7 @@ export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   radius: lerp,
   strokeWidth: lerp,
   strokeColor: lerpColor,
+  strokeTrim: lerpVec,
   visible: pick,
   content: pick,
 };
@@ -226,7 +228,10 @@ export const isDiscrete = (
 export const widthOf = (property: Property): number =>
   property === "fill" || property === "strokeColor"
     ? 4
-    : property === "offset" || property === "scale" || property === "size"
+    : property === "offset" ||
+        property === "scale" ||
+        property === "size" ||
+        property === "strokeTrim"
       ? 2
       : isDiscrete(property)
         ? 0

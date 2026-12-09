@@ -16,6 +16,7 @@ import {
   type PaintStop,
   type PathSeg,
   type SceneIR,
+  type StrokeStyle,
   type Vec,
 } from "./ir.ts";
 import {
@@ -393,7 +394,24 @@ function propBindings(props: BindableProps): Bindings {
       : {
           strokeColor: mapBinding(toBinding(props.stroke.color), toColorValue),
         }),
+    ...(props.stroke?.trim === undefined
+      ? {}
+      : { strokeTrim: toBinding(props.stroke.trim) }),
   };
+}
+
+function strokeStyleOf(
+  stroke: StrokeProps | undefined,
+): StrokeStyle | undefined {
+  if (stroke === undefined) return undefined;
+  const style: StrokeStyle = {
+    ...(stroke.cap !== undefined ? { cap: stroke.cap } : {}),
+    ...(stroke.join !== undefined ? { join: stroke.join } : {}),
+    ...(stroke.dash !== undefined && stroke.dash.length > 0
+      ? { dash: [...stroke.dash] }
+      : {}),
+  };
+  return Object.keys(style).length > 0 ? style : undefined;
 }
 
 function resolveStart(
@@ -762,9 +780,12 @@ function makeScope(
       if (Object.keys(bound).length > 0) state.bindings[fullChild] = bound;
       return { ref: "layer", id: fullChild, kind: layer.kind };
     };
+    const boxStroke = strokeStyleOf(props.stroke);
     const box = declareChild(
       "box",
-      { kind: "rect" },
+      boxStroke !== undefined
+        ? { kind: "rect", stroke: boxStroke }
+        : { kind: "rect" },
       {
         size: resolvedSize,
         radius: props.radius ?? defaultRadius,
@@ -836,23 +857,41 @@ function makeScope(
   const self: Scope = {
     layer: { ref: "layer", id: container, kind: "group" },
     group: buildGroup,
-    rect: (id, props = {}) =>
-      declareLayer(id, { kind: "rect" }, props, caller()),
-    ellipse: (id, props = {}) =>
-      declareLayer(id, { kind: "ellipse" }, props, caller()),
-    path: (id, props) =>
-      declareLayer(
+    rect: (id, props = {}) => {
+      const stroke = strokeStyleOf(props.stroke);
+      return declareLayer(
         id,
-        {
-          kind: "path",
-          segments:
-            "segments" in props && props.segments !== undefined
-              ? segmentsOf(props.segments)
-              : pointsToSegments(props.points, props.closed ?? false),
-        },
+        stroke !== undefined ? { kind: "rect", stroke } : { kind: "rect" },
         props,
         caller(),
-      ),
+      );
+    },
+    ellipse: (id, props = {}) => {
+      const stroke = strokeStyleOf(props.stroke);
+      return declareLayer(
+        id,
+        stroke !== undefined
+          ? { kind: "ellipse", stroke }
+          : { kind: "ellipse" },
+        props,
+        caller(),
+      );
+    },
+    path: (id, props) => {
+      const stroke = strokeStyleOf(props.stroke);
+      const segments =
+        "segments" in props && props.segments !== undefined
+          ? segmentsOf(props.segments)
+          : pointsToSegments(props.points, props.closed ?? false);
+      return declareLayer(
+        id,
+        stroke !== undefined
+          ? { kind: "path", segments, stroke }
+          : { kind: "path", segments },
+        props,
+        caller(),
+      );
+    },
     text: (id, props) => declareTextLayer(id, props, caller()),
     image: (id, props) =>
       declareLayer(id, { kind: "image", src: props.src }, props, caller()),

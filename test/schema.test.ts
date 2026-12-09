@@ -56,7 +56,17 @@ const demo = scene({ size: [100, 80], duration: 2 }, (s) => {
       rotate: keyframes(spin, [0, 0], [1, 360]),
       size: keyframes(level, [0, [1, 1]], [5, [5, 5]]),
     });
-    g.path("p", { segments: path().arc([0, 0], 10, 0, 180) });
+    g.path("p", {
+      segments: path().arc([0, 0], 10, 0, 180),
+      stroke: {
+        width: 2,
+        color: "#fff",
+        cap: "round",
+        join: "bevel",
+        dash: [8, 4],
+        trim: keyframes(intro, [0, [0, 0]], [1, [0, 1]]),
+      },
+    });
     g.text("t", { content: mode.match({ a: "A", b: "B" }) });
   });
 });
