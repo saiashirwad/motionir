@@ -1,8 +1,8 @@
 import {
   Prover,
   SceneLoader,
+  SceneLoadError,
   type LoadedScene,
-  type SceneLoadError,
 } from "@motionir/effect";
 import {
   Clock,
@@ -19,7 +19,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import type { SceneIR } from "motionir";
 import type { Counterexample, Outcome } from "motionir/prove";
 import { ChecksFailed, FileError, GitError, InputError } from "./errors.ts";
-import { Git } from "./Git.ts";
+import { Git, type ChangedFile } from "./Git.ts";
 import { budget, json, scene } from "./input.ts";
 import {
   DiffOutput,
@@ -161,8 +161,9 @@ const frameCommandOf = (
 
 export function diffOutcomes(input: {
   readonly file: string;
+  readonly previousFile?: string | undefined;
   readonly scene: string;
-  readonly status: "modified" | "added" | "removed";
+  readonly status: "modified" | "added" | "removed" | "renamed";
   readonly before: ReadonlyArray<Outcome>;
   readonly after: ReadonlyArray<Outcome>;
   readonly headIr?: SceneIR | undefined;
@@ -262,16 +263,35 @@ export function diffOutcomes(input: {
 
   return {
     file: input.file,
+    ...(input.previousFile === undefined
+      ? {}
+      : { previousFile: input.previousFile }),
     scene: input.scene,
     status: input.status,
     checks,
   };
 }
 
-export const isNewErrorFailure = (check: CheckDiff): boolean =>
-  check.after?.severity === "error" &&
-  check.after.status === "fail" &&
-  (check.change === "newlyFailing" || check.change === "added");
+export const isNewErrorFailure = (check: CheckDiff): boolean => {
+  if (check.severity !== "error") return false;
+  if (
+    check.after?.status === "fail" &&
+    (check.change === "newlyFailing" || check.change === "added")
+  ) {
+    return true;
+  }
+  if (
+    check.after?.status === "unknown" &&
+    ((check.change === "newlyUnknown" && check.before?.status === "pass") ||
+      check.change === "added")
+  ) {
+    return true;
+  }
+  if (check.change === "removed" && check.before?.status === "fail") {
+    return true;
+  }
+  return false;
+};
 
 export function summarizeDiff(files: ReadonlyArray<FileDiff>): DiffSummary {
   const all = files.flatMap((file) => file.checks);
@@ -287,19 +307,21 @@ export function summarizeDiff(files: ReadonlyArray<FileDiff>): DiffSummary {
     changedCounterexample: count("changedCounterexample"),
     unchanged: count("unchanged"),
     newErrorFailures: all.filter(isNewErrorFailure).length,
+    errors: files.filter((file) => file.error !== undefined).length,
   };
 }
 
 const displayOrder = (check: CheckDiff): number => {
   if (check.change === "newlyFailing") return 0;
   if (check.change === "added" && check.after?.status === "fail") return 1;
-  if (check.change === "newlyUnknown") return 2;
-  if (check.change === "added" && check.after?.status === "unknown") return 3;
-  if (check.change === "changedCounterexample") return 4;
-  if (check.change === "newlyPassing") return 5;
-  if (check.change === "added") return 6;
-  if (check.change === "removed") return 7;
-  return 8;
+  if (check.change === "removed" && check.before?.status === "fail") return 2;
+  if (check.change === "newlyUnknown") return 3;
+  if (check.change === "added" && check.after?.status === "unknown") return 4;
+  if (check.change === "changedCounterexample") return 5;
+  if (check.change === "newlyPassing") return 6;
+  if (check.change === "added") return 7;
+  if (check.change === "removed") return 8;
+  return 9;
 };
 
 const glyphOf = (check: CheckDiff): string => {
@@ -325,13 +347,35 @@ const glyphOf = (check: CheckDiff): string => {
   }
 };
 
+const fileTagHuman = (file: FileDiff): string => {
+  if (file.error !== undefined) return " [error]";
+  if (file.status === "renamed" && file.previousFile !== undefined) {
+    return ` [renamed from ${file.previousFile}]`;
+  }
+  return file.status === "modified" ? "" : ` [${file.status}]`;
+};
+
+const fileTagMarkdown = (file: FileDiff): string => {
+  if (file.error !== undefined) return " _(load error)_";
+  if (file.status === "renamed" && file.previousFile !== undefined) {
+    return ` _(renamed from \`${file.previousFile}\`)_`;
+  }
+  return file.status === "modified" ? "" : ` _(${file.status})_`;
+};
+
 export function formatDiffHuman(report: DiffOutput): string {
   if (report.files.length === 0) {
     return `No scene files changed between ${report.base} and ${report.head}.`;
   }
   const blocks: string[] = [];
   for (const file of report.files) {
-    const header = `${file.file} (${file.scene})${file.status === "modified" ? "" : ` [${file.status}]`}`;
+    const label =
+      file.scene.length > 0 ? `${file.file} (${file.scene})` : file.file;
+    const header = `${label}${fileTagHuman(file)}`;
+    if (file.error !== undefined) {
+      blocks.push(`${header}\n  ✗ failed to load: ${file.error}`);
+      continue;
+    }
     const changed = file.checks
       .filter((check) => check.change !== "unchanged")
       .toSorted((a, b) => displayOrder(a) - displayOrder(b));
@@ -355,8 +399,10 @@ export function formatDiffHuman(report: DiffOutput): string {
     blocks.push(lines.join("\n"));
   }
   const s = report.summary;
+  const errPart =
+    s.errors > 0 ? `, ${s.errors} load error${s.errors === 1 ? "" : "s"}` : "";
   blocks.push(
-    `diff ${report.base}..${report.head}: ${s.files} file${s.files === 1 ? "" : "s"}, ${s.newlyFailing} newly failing, ${s.newlyPassing} newly passing, ${s.newlyUnknown} newly unknown, ${s.added} added, ${s.removed} removed, ${s.changedCounterexample} changed, ${s.unchanged} unchanged in ${report.ms} ms`,
+    `diff ${report.base}..${report.head}: ${s.files} file${s.files === 1 ? "" : "s"}, ${s.newlyFailing} newly failing, ${s.newlyPassing} newly passing, ${s.newlyUnknown} newly unknown, ${s.added} added, ${s.removed} removed, ${s.changedCounterexample} changed, ${s.unchanged} unchanged${errPart} in ${report.ms} ms`,
   );
   return blocks.join("\n\n");
 }
@@ -397,9 +443,20 @@ export function formatDiffMarkdown(report: DiffOutput): string {
     );
     return lines.join("\n");
   }
+  const problems: string[] = [];
   if (s.newErrorFailures > 0) {
+    problems.push(
+      `**${s.newErrorFailures} new error-severity failure${s.newErrorFailures === 1 ? "" : "s"}**`,
+    );
+  }
+  if (s.errors > 0) {
+    problems.push(
+      `**${s.errors} scene load error${s.errors === 1 ? "" : "s"}**`,
+    );
+  }
+  if (problems.length > 0) {
     lines.push(
-      `**${s.newErrorFailures} new error-severity failure${s.newErrorFailures === 1 ? "" : "s"}** across ${s.files} scene file${s.files === 1 ? "" : "s"}.`,
+      `${joinNatural(problems)} across ${s.files} scene file${s.files === 1 ? "" : "s"}.`,
     );
   } else {
     lines.push(
@@ -408,14 +465,21 @@ export function formatDiffMarkdown(report: DiffOutput): string {
   }
   lines.push(
     "",
-    "| Newly failing | Newly passing | Newly unknown | Added | Removed | Changed counterexamples | Unchanged |",
-    "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    `| ${s.newlyFailing} | ${s.newlyPassing} | ${s.newlyUnknown} | ${s.added} | ${s.removed} | ${s.changedCounterexample} | ${s.unchanged} |`,
+    "| Newly failing | Newly passing | Newly unknown | Added | Removed | Changed counterexamples | Unchanged | Load errors |",
+    "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    `| ${s.newlyFailing} | ${s.newlyPassing} | ${s.newlyUnknown} | ${s.added} | ${s.removed} | ${s.changedCounterexample} | ${s.unchanged} | ${s.errors} |`,
   );
 
   for (const file of report.files) {
-    const tag = file.status === "modified" ? "" : ` _(${file.status})_`;
-    lines.push("", `### \`${file.file}\` (\`${file.scene}\`)${tag}`, "");
+    const label =
+      file.scene.length > 0
+        ? `\`${file.file}\` (\`${file.scene}\`)`
+        : `\`${file.file}\``;
+    lines.push("", `### ${label}${fileTagMarkdown(file)}`, "");
+    if (file.error !== undefined) {
+      lines.push(`- \`✗\` **Failed to load:** \`${file.error}\``);
+      continue;
+    }
     const changed = file.checks
       .filter((check) => check.change !== "unchanged")
       .toSorted((a, b) => displayOrder(a) - displayOrder(b));
@@ -464,7 +528,9 @@ const isCandidatePath = (file: string): boolean =>
   !file.endsWith(".test.ts");
 
 const looksLikeSceneSource = (source: string): boolean =>
-  /from\s+["']motionir["']/.test(source) &&
+  /import\s+(?!type\s)[^;]*?\bscene\b[^;]*?from\s+["']motionir["']/.test(
+    source,
+  ) &&
   /\bscene\s*\(/.test(source) &&
   /\bexport\b/.test(source);
 
@@ -488,45 +554,86 @@ const findNodeModules = Effect.fn("findNodeModules")(function* (
   return Option.none<string>();
 });
 
-const materialize = Effect.fn("materialize")(function* (
-  dir: string,
-  slot: "base" | "head",
-  file: string,
-  source: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const target = path.join(dir, slot, file);
-  yield* fs.makeDirectory(path.dirname(target), { recursive: true }).pipe(
-    Effect.andThen(fs.writeFileString(target, source)),
-    Effect.mapError(({ message }) => new FileError({ path: target, message })),
-  );
-  return target;
-});
+const rebaseFilePath = (
+  raw: string,
+  treeDir: string,
+  written: string,
+  repoFile: string,
+  path: Path.Path,
+): string => {
+  const cwd = path.resolve();
+  const absTree = path.resolve(treeDir);
+  const absWritten = path.resolve(written);
+  const relTree = path.relative(cwd, absTree);
+  const relWritten = path.relative(cwd, absWritten);
+  const normalized = raw.replaceAll("\\", "/");
+  if (
+    normalized === absWritten ||
+    normalized === `/private${absWritten}` ||
+    normalized === relWritten ||
+    normalized === written
+  ) {
+    return repoFile;
+  }
+  for (const prefix of [
+    `/private${absTree}/`,
+    `${absTree}/`,
+    ...(relTree.length > 0 ? [`${relTree}/`] : []),
+  ]) {
+    if (normalized.startsWith(prefix)) {
+      return normalized.slice(prefix.length);
+    }
+  }
+  return raw;
+};
+
+const rebaseMessage = (
+  message: string,
+  treeDir: string,
+  path: Path.Path,
+): string => {
+  const cwd = path.resolve();
+  const absTree = path.resolve(treeDir);
+  const relTree = path.relative(cwd, absTree);
+  let out = message.replace(/\?v=\d+\b/g, "");
+  for (const prefix of [
+    `/private${absTree}/`,
+    `${absTree}/`,
+    ...(relTree.length > 0 ? [`${relTree}/`] : []),
+  ]) {
+    out = out.replaceAll(prefix, "");
+  }
+  return out;
+};
 
 const rebaseLoaded = (
   loaded: LoadedScene,
+  treeDir: string,
   written: string,
   repoFile: string,
   path: Path.Path,
 ): LoadedScene => {
-  const relWritten = path.relative(path.resolve(), written);
-  const needsRebase = (file: string) => file === relWritten || file === written;
   const fix = (location: {
     readonly file: string;
     readonly line: number;
     readonly column: number;
-  }) =>
-    needsRebase(location.file) ? { ...location, file: repoFile } : location;
-  const rebasedSources = Object.values(loaded.scene.sources).some((loc) =>
-    needsRebase(loc.file),
-  )
-    ? { ...loaded.scene, sources: Record.map(loaded.scene.sources, fix) }
-    : loaded.scene;
+  }) => {
+    const file = rebaseFilePath(
+      location.file,
+      treeDir,
+      written,
+      repoFile,
+      path,
+    );
+    return file === location.file ? location : { ...location, file };
+  };
   return {
     ...loaded,
     file: repoFile,
-    scene: rebasedSources,
+    scene: {
+      ...loaded.scene,
+      sources: Record.map(loaded.scene.sources, fix),
+    },
     checks: loaded.checks.map((entry) =>
       entry.source === undefined
         ? entry
@@ -535,21 +642,63 @@ const rebaseLoaded = (
   };
 };
 
-const loadOptional = (
+const rebaseLoadError = (
+  error: SceneLoadError,
+  treeDir: string,
+  written: string,
+  repoFile: string,
+  path: Path.Path,
+): SceneLoadError =>
+  new SceneLoadError({
+    file: rebaseFilePath(error.file, treeDir, written, repoFile, path),
+    message: rebaseMessage(error.message, treeDir, path),
+    ...(error.location === undefined
+      ? {}
+      : {
+          location: {
+            ...error.location,
+            file: rebaseFilePath(
+              error.location.file,
+              treeDir,
+              written,
+              repoFile,
+              path,
+            ),
+          },
+        }),
+  });
+
+const formatLoadError = (error: SceneLoadError): string =>
+  error.location === undefined
+    ? `${error.file}: ${error.message}`
+    : `${error.location.file}:${error.location.line}:${error.location.column}: ${error.message}`;
+
+type SideResult =
+  | { readonly kind: "none" }
+  | { readonly kind: "loaded"; readonly loaded: LoadedScene }
+  | { readonly kind: "error"; readonly error: SceneLoadError };
+
+const loadSide = (
   loader: SceneLoader["Service"],
+  treeDir: string,
   target: string,
   repoFile: string,
   wanted: Option.Option<string>,
   strict: boolean,
   path: Path.Path,
-): Effect.Effect<Option.Option<LoadedScene>, SceneLoadError> =>
+): Effect.Effect<SideResult> =>
   loader.load(target, wanted).pipe(
-    Effect.map((loaded) =>
-      Option.some(rebaseLoaded(loaded, target, repoFile, path)),
-    ),
-    Effect.catchIf(
-      (error) => !strict && error.message.startsWith("exports no scene"),
-      () => Effect.succeed(Option.none<LoadedScene>()),
+    Effect.map((loaded): SideResult => ({
+      kind: "loaded",
+      loaded: rebaseLoaded(loaded, treeDir, target, repoFile, path),
+    })),
+    Effect.catch((error: SceneLoadError) =>
+      !strict && error.message.startsWith("exports no scene")
+        ? Effect.succeed<SideResult>({ kind: "none" })
+        : Effect.succeed<SideResult>({
+            kind: "error",
+            error: rebaseLoadError(error, treeDir, target, repoFile, path),
+          }),
     ),
   );
 
@@ -569,6 +718,13 @@ export const diff = Command.make(
     json,
     markdown: Flag.Boolean("markdown").pipe(
       Flag.withDescription("Print a PR-ready Markdown report"),
+      Flag.withDefault(false),
+    ),
+    workingTree: Flag.Boolean("working-tree").pipe(
+      Flag.withAlias("w"),
+      Flag.withDescription(
+        "Compare base-ref against the local working tree instead of a head revision",
+      ),
       Flag.withDefault(false),
     ),
     budget,
@@ -595,12 +751,16 @@ export const diff = Command.make(
 
       const root = yield* git.repoRoot();
 
-      let headRef = "HEAD";
+      let headRef: Option.Option<string> = input.workingTree
+        ? Option.none()
+        : Option.some("HEAD");
       let explicitFiles: ReadonlyArray<string> = [];
-      if (input.rest.length > 0) {
+      if (input.workingTree) {
+        explicitFiles = input.rest;
+      } else if (input.rest.length > 0) {
         const first = input.rest[0]!;
         if (yield* git.isRef(first)) {
-          headRef = first;
+          headRef = Option.some(first);
           explicitFiles = input.rest.slice(1);
         } else if (
           first.endsWith(".ts") ||
@@ -619,11 +779,13 @@ export const diff = Command.make(
         }
       }
 
-      if (!(yield* git.isRef(headRef))) {
+      if (Option.isSome(headRef) && !(yield* git.isRef(headRef.value))) {
         return yield* new GitError({
-          message: `unknown revision: ${headRef}`,
+          message: `unknown revision: ${headRef.value}`,
         });
       }
+
+      const headLabel = Option.getOrElse(headRef, () => "working-tree");
 
       const normalizeFile = (raw: string): string => {
         const absolute = path.isAbsolute(raw) ? raw : path.resolve(raw);
@@ -635,13 +797,25 @@ export const diff = Command.make(
       };
 
       const explicit = explicitFiles.length > 0;
-      const candidates = explicit
-        ? explicitFiles.map(normalizeFile)
+      const candidates: ReadonlyArray<ChangedFile> = explicit
+        ? explicitFiles.map((raw) => {
+            const normalized = normalizeFile(raw);
+            return { basePath: normalized, headPath: normalized };
+          })
         : (yield* git.changedFiles(input.base, headRef)).filter(
-            isCandidatePath,
+            (entry) =>
+              (entry.basePath !== undefined &&
+                isCandidatePath(entry.basePath)) ||
+              (entry.headPath !== undefined && isCandidatePath(entry.headPath)),
           );
 
       const started = yield* Clock.currentTimeMillis;
+
+      const readWorkingFile = (file: string) =>
+        fs.readFileString(path.join(root, file)).pipe(
+          Effect.map(Option.some),
+          Effect.catch(() => Effect.succeed(Option.none<string>())),
+        );
 
       const fileDiffs = yield* Effect.scoped(
         Effect.gen(function* () {
@@ -667,18 +841,98 @@ export const diff = Command.make(
               );
           }
 
+          const rootHasNodeModules = Option.isSome(
+            yield* findNodeModules([root]),
+          );
+          const baseDir = path.join(tmp, "base");
+          const headDir = path.join(tmp, "head");
+          let baseExtracted = false;
+          let headExtracted = false;
+
+          const ensureTree = Effect.fn("ensureTree")(function* (
+            ref: string,
+            dir: string,
+            isBase: boolean,
+          ) {
+            if (isBase ? baseExtracted : headExtracted) return;
+            yield* fs
+              .makeDirectory(dir, { recursive: true })
+              .pipe(
+                Effect.mapError(
+                  ({ message }) => new FileError({ path: dir, message }),
+                ),
+              );
+            yield* git.extractTree(ref, dir);
+            if (isBase) baseExtracted = true;
+            else headExtracted = true;
+          });
+
+          const ensureWorkingMirror = Effect.fn("ensureWorkingMirror")(
+            function* () {
+              if (headExtracted) return;
+              yield* fs
+                .makeDirectory(headDir, { recursive: true })
+                .pipe(
+                  Effect.mapError(
+                    ({ message }) => new FileError({ path: headDir, message }),
+                  ),
+                );
+              const entries = yield* fs
+                .readDirectory(root)
+                .pipe(
+                  Effect.mapError(
+                    ({ message }) => new FileError({ path: root, message }),
+                  ),
+                );
+              for (const name of entries) {
+                if (name === ".git" || name === "node_modules") continue;
+                yield* fs
+                  .copy(path.join(root, name), path.join(headDir, name))
+                  .pipe(
+                    Effect.mapError(
+                      ({ message }) =>
+                        new FileError({
+                          path: path.join(headDir, name),
+                          message,
+                        }),
+                    ),
+                  );
+              }
+              headExtracted = true;
+            },
+          );
+
           const results: FileDiff[] = [];
           const perCheckBudget = Duration.seconds(input.budget);
 
-          for (const file of candidates) {
+          for (const entry of candidates) {
+            const basePath =
+              entry.basePath !== undefined &&
+              (explicit || isCandidatePath(entry.basePath))
+                ? entry.basePath
+                : undefined;
+            const headPath =
+              entry.headPath !== undefined &&
+              (explicit || isCandidatePath(entry.headPath))
+                ? entry.headPath
+                : undefined;
+
             const [baseSource, headSource] = yield* Effect.all([
-              git.show(input.base, file),
-              git.show(headRef, file),
+              basePath === undefined
+                ? Effect.succeed(Option.none<string>())
+                : git.show(input.base, basePath),
+              headPath === undefined
+                ? Effect.succeed(Option.none<string>())
+                : Option.match(headRef, {
+                    onSome: (ref) => git.show(ref, headPath),
+                    onNone: () => readWorkingFile(headPath),
+                  }),
             ]);
+
             if (Option.isNone(baseSource) && Option.isNone(headSource)) {
               if (explicit) {
                 return yield* new InputError({
-                  message: `${file}: not found at ${input.base} or ${headRef}`,
+                  message: `${headPath ?? basePath}: not found at ${input.base} or ${headLabel}`,
                 });
               }
               continue;
@@ -695,43 +949,95 @@ export const diff = Command.make(
               continue;
             }
 
-            const baseLoaded = yield* Option.match(baseSource, {
-              onNone: () => Effect.succeed(Option.none<LoadedScene>()),
-              onSome: (source) =>
-                Effect.flatMap(
-                  materialize(tmp, "base", file, source),
-                  (written) =>
-                    loadOptional(
-                      loader,
-                      written,
-                      file,
-                      input.scene,
-                      explicit,
-                      path,
-                    ),
-                ),
-            });
+            if (Option.isSome(baseSource)) {
+              yield* ensureTree(input.base, baseDir, true);
+            }
+            if (Option.isSome(headSource)) {
+              if (Option.isSome(headRef)) {
+                yield* ensureTree(headRef.value, headDir, false);
+              } else if (!rootHasNodeModules) {
+                yield* ensureWorkingMirror();
+              }
+            }
 
-            const headLoaded = yield* Option.match(headSource, {
-              onNone: () => Effect.succeed(Option.none<LoadedScene>()),
-              onSome: (source) =>
-                Effect.flatMap(
-                  materialize(tmp, "head", file, source),
-                  (written) =>
-                    loadOptional(
-                      loader,
-                      written,
-                      file,
-                      input.scene,
-                      explicit,
-                      path,
-                    ),
-                ),
-            });
+            const baseSide: SideResult =
+              Option.isSome(baseSource) && basePath !== undefined
+                ? yield* loadSide(
+                    loader,
+                    baseDir,
+                    path.join(baseDir, basePath),
+                    basePath,
+                    input.scene,
+                    explicit,
+                    path,
+                  )
+                : { kind: "none" };
 
-            if (Option.isNone(baseLoaded) && Option.isNone(headLoaded)) {
+            const headTreeDir =
+              Option.isSome(headRef) || !rootHasNodeModules ? headDir : root;
+            const headSide: SideResult =
+              Option.isSome(headSource) && headPath !== undefined
+                ? yield* loadSide(
+                    loader,
+                    headTreeDir,
+                    path.join(headTreeDir, headPath),
+                    headPath,
+                    input.scene,
+                    explicit,
+                    path,
+                  )
+                : { kind: "none" };
+
+            const renamed =
+              basePath !== undefined &&
+              headPath !== undefined &&
+              basePath !== headPath;
+            const displayFile = headPath ?? basePath!;
+            const previousFile = renamed ? basePath : undefined;
+
+            if (headSide.kind === "error") {
+              results.push({
+                file: displayFile,
+                ...(previousFile === undefined ? {} : { previousFile }),
+                scene: baseSide.kind === "loaded" ? baseSide.loaded.name : "",
+                status:
+                  basePath === undefined
+                    ? "added"
+                    : renamed
+                      ? "renamed"
+                      : "modified",
+                checks: [],
+                error: formatLoadError(headSide.error),
+              });
               continue;
             }
+
+            if (baseSide.kind === "none" && headSide.kind === "none") {
+              continue;
+            }
+
+            if (baseSide.kind === "error" && headSide.kind === "none") {
+              if (explicit) {
+                results.push({
+                  file: displayFile,
+                  ...(previousFile === undefined ? {} : { previousFile }),
+                  scene: "",
+                  status: "removed",
+                  checks: [],
+                  error: formatLoadError(baseSide.error),
+                });
+              }
+              continue;
+            }
+
+            const baseLoaded =
+              baseSide.kind === "loaded"
+                ? Option.some(baseSide.loaded)
+                : Option.none<LoadedScene>();
+            const headLoaded =
+              headSide.kind === "loaded"
+                ? Option.some(headSide.loaded)
+                : Option.none<LoadedScene>();
 
             const proveLoaded = (loaded: Option.Option<LoadedScene>) =>
               Option.match(loaded, {
@@ -750,7 +1056,9 @@ export const diff = Command.make(
 
             const status =
               Option.isSome(baseLoaded) && Option.isSome(headLoaded)
-                ? "modified"
+                ? renamed
+                  ? "renamed"
+                  : "modified"
                 : Option.isSome(headLoaded)
                   ? "added"
                   : "removed";
@@ -761,7 +1069,8 @@ export const diff = Command.make(
 
             results.push(
               diffOutcomes({
-                file,
+                file: displayFile,
+                previousFile,
                 scene: sceneName,
                 status,
                 before: beforeOutcomes,
@@ -781,9 +1090,9 @@ export const diff = Command.make(
       const ms = (yield* Clock.currentTimeMillis) - started;
       const summary = summarizeDiff(fileDiffs);
       const report: DiffOutput = {
-        ok: summary.newErrorFailures === 0,
+        ok: summary.newErrorFailures === 0 && summary.errors === 0,
         base: input.base,
-        head: headRef,
+        head: headLabel,
         ms,
         summary,
         files: fileDiffs,
@@ -799,7 +1108,7 @@ export const diff = Command.make(
 
       if (!report.ok) {
         return yield* new ChecksFailed({
-          failed: summary.newErrorFailures,
+          failed: summary.newErrorFailures + summary.errors,
           unknown: summary.newlyUnknown,
         });
       }
@@ -811,12 +1120,16 @@ export const diff = Command.make(
     "Diff proved behaviour between two git revisions",
   ),
   Command.withDescription(
-    "Prove changed scene files at two git revisions and report newly failing, newly passing, newly unknown, added, removed and changed counterexamples. Exits 1 when new error-severity failures appear.",
+    "Prove changed scene files between two git revisions (or a revision and the local working tree) and report newly failing, newly passing, newly unknown, added, removed, renamed, changed counterexamples, and scene load errors. Exits 1 when error-severity regressions or broken scenes appear.",
   ),
   Command.withExamples([
     {
       command: "motionir diff origin/main HEAD",
       description: "Compare changed scene files on this branch against main",
+    },
+    {
+      command: "motionir diff HEAD --working-tree",
+      description: "Compare uncommitted working tree changes against HEAD",
     },
     {
       command: "motionir diff origin/main HEAD --markdown",

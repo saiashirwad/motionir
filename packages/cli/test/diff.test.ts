@@ -127,7 +127,13 @@ const stubSceneSource = `import { scene } from "motionir"; export const s = scen
 
 const makeFakeLayer = (config: {
   readonly refs: ReadonlyArray<string>;
-  readonly changed: ReadonlyArray<string>;
+  readonly changed: ReadonlyArray<
+    | string
+    | {
+        readonly basePath: string | undefined;
+        readonly headPath: string | undefined;
+      }
+  >;
   readonly files: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly revisions: Readonly<
     Record<
@@ -148,9 +154,17 @@ const makeFakeLayer = (config: {
   const fakeGit = Layer.succeed(Git, {
     repoRoot: () => Effect.succeed("/fake/repo"),
     isRef: (ref) => Effect.succeed(config.refs.includes(ref)),
-    changedFiles: () => Effect.succeed(config.changed),
+    changedFiles: () =>
+      Effect.succeed(
+        config.changed.map((entry) =>
+          typeof entry === "string"
+            ? { basePath: entry, headPath: entry }
+            : entry,
+        ),
+      ),
     show: (ref, file) =>
       Effect.succeed(Option.fromUndefinedOr(config.files[ref]?.[file])),
+    extractTree: () => Effect.void,
   });
 
   const fakeLoader = Layer.succeed(SceneLoader, {
@@ -374,7 +388,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       const error = yield* Effect.flip(run(["diff", "main", "HEAD", "--json"]));
       expect(error).toMatchObject({
         _tag: "ChecksFailed",
-        failed: 1,
+        failed: 2,
         unknown: 1,
       });
 
@@ -391,7 +405,8 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         removed: 1,
         changedCounterexample: 1,
         unchanged: 1,
-        newErrorFailures: 1,
+        newErrorFailures: 2,
+        errors: 0,
       });
 
       const [file] = report.files;
@@ -441,7 +456,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
 
       const md = formatDiffMarkdown(report);
       expect(md).toStartWith("<!-- motionir-diff -->");
-      expect(md).toContain("**1 new error-severity failure**");
+      expect(md).toContain("**2 new error-severity failures**");
       expect(md).toContain(
         "Inspect: `motionir frame examples/toasts.ts --check 1`",
       );
@@ -453,7 +468,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
       const error = yield* Effect.flip(
         run(["diff", "main", "HEAD", "--markdown"]),
       );
-      expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 1 });
+      expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 2 });
       const output = String((yield* TestConsole.logLines)[0]);
       expect(output).toStartWith("<!-- motionir-diff -->");
       expect(output).toContain(
@@ -531,6 +546,123 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
         [Runtime.errorExitCode]: 2,
       });
     }).pipe(Effect.provide(layer), Effect.runPromise);
+  });
+
+  test("treats pass -> unknown and removed failing error checks as regressions, but not warnings or removed passing checks", () => {
+    const passToUnknown = makeFakeLayer({
+      refs: ["main", "HEAD"],
+      changed: ["examples/toasts.ts"],
+      files: {
+        main: { "examples/toasts.ts": stubSceneSource },
+        HEAD: { "examples/toasts.ts": stubSceneSource },
+      },
+      revisions: {
+        "/base/examples/toasts.ts": {
+          scene: baseScene,
+          outcomes: [
+            passOutcome("must stay proved"),
+            passOutcome("warn only", "warning"),
+          ],
+        },
+        "/head/examples/toasts.ts": {
+          scene: headScene,
+          outcomes: [
+            unknownOutcome("must stay proved", "budget exceeded"),
+            unknownOutcome("warn only", "budget exceeded", "warning"),
+          ],
+        },
+      },
+    });
+
+    const removedFailing = makeFakeLayer({
+      refs: ["main", "HEAD"],
+      changed: ["examples/toasts.ts"],
+      files: {
+        main: { "examples/toasts.ts": stubSceneSource },
+        HEAD: { "examples/toasts.ts": stubSceneSource },
+      },
+      revisions: {
+        "/base/examples/toasts.ts": {
+          scene: baseScene,
+          outcomes: [
+            failOutcome("deleted bug", {
+              trace: { time: 0.5, params: {}, events: [] },
+              during: [{ from: 0, to: 1 }],
+              precision: 0.001,
+            }),
+            passOutcome("deleted green"),
+          ],
+        },
+        "/head/examples/toasts.ts": {
+          scene: headScene,
+          outcomes: [],
+        },
+      },
+    });
+
+    const warningOnly = makeFakeLayer({
+      refs: ["main", "HEAD"],
+      changed: ["examples/toasts.ts"],
+      files: {
+        main: { "examples/toasts.ts": stubSceneSource },
+        HEAD: { "examples/toasts.ts": stubSceneSource },
+      },
+      revisions: {
+        "/base/examples/toasts.ts": {
+          scene: baseScene,
+          outcomes: [
+            passOutcome("soft unknown", "warning"),
+            failOutcome(
+              "soft removed",
+              {
+                trace: { time: 0.5, params: {}, events: [] },
+                during: [{ from: 0, to: 1 }],
+                precision: 0.001,
+              },
+              { severity: "warning" },
+            ),
+            passOutcome("removed green"),
+          ],
+        },
+        "/head/examples/toasts.ts": {
+          scene: headScene,
+          outcomes: [unknownOutcome("soft unknown", "budget", "warning")],
+        },
+      },
+    });
+
+    return Effect.gen(function* () {
+      const unk = yield* Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          run(["diff", "main", "HEAD", "--json"]),
+        );
+        const report = yield* printed(DiffOutput);
+        return { error, report };
+      }).pipe(Effect.provide(passToUnknown));
+      expect(unk.error).toMatchObject({ _tag: "ChecksFailed", failed: 1 });
+      expect(unk.report.ok).toBe(false);
+      expect(unk.report.summary.newlyUnknown).toBe(2);
+      expect(unk.report.summary.newErrorFailures).toBe(1);
+
+      const rem = yield* Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          run(["diff", "main", "HEAD", "--json"]),
+        );
+        const report = yield* printed(DiffOutput);
+        return { error, report };
+      }).pipe(Effect.provide(removedFailing));
+      expect(rem.error).toMatchObject({ _tag: "ChecksFailed", failed: 1 });
+      expect(rem.report.ok).toBe(false);
+      expect(rem.report.summary.removed).toBe(2);
+      expect(rem.report.summary.newErrorFailures).toBe(1);
+
+      const warn = yield* Effect.gen(function* () {
+        yield* run(["diff", "main", "HEAD", "--json"]);
+        return yield* printed(DiffOutput);
+      }).pipe(Effect.provide(warningOnly));
+      expect(warn.ok).toBe(true);
+      expect(warn.summary.newErrorFailures).toBe(0);
+    }).pipe(Effect.runPromise);
   });
 });
 
@@ -644,6 +776,7 @@ export const checks = [
           changedCounterexample: 0,
           unchanged: 1,
           newErrorFailures: 1,
+          errors: 0,
         });
         const failing = forward.report.files[0]!.checks.find(
           (entry) => entry.label === "label fits box",
@@ -671,7 +804,194 @@ export const checks = [
           removed: 1,
           unchanged: 1,
           newErrorFailures: 0,
+          errors: 0,
         });
+      }),
+    ).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
+
+  test("handles renames, removed failing checks, pass->unknown regressions, relative imports, non-scene files, broken scenes, and --working-tree", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const repo = yield* fs.makeTempDirectoryScoped({
+          prefix: "motionir-diff-cases-",
+        });
+
+        yield* execGit(repo, ["init"]);
+        yield* execGit(repo, ["config", "user.name", "MotionIR Test"]);
+        yield* execGit(repo, ["config", "user.email", "test@motionir.dev"]);
+
+        const passing = `import { scene } from "motionir";
+import { onStage } from "motionir/expr";
+import { check } from "motionir/prove";
+export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
+  const b = s.rect("b", { size: [40, 40], offset: [100, 50], fill: "#fff" });
+  return { b };
+});
+export const checks = [check("b on stage", onStage(demo.refs.b))];
+`;
+        const failing = passing.replace("[100, 50]", "[300, 50]");
+
+        yield* fs.writeFileString(path.join(repo, "failing.ts"), failing);
+        yield* fs.writeFileString(path.join(repo, "good.ts"), passing);
+        yield* execGit(repo, ["add", "failing.ts", "good.ts"]);
+        yield* execGit(repo, ["commit", "-m", "base"]);
+
+        const repoLayer = Layer.mergeAll(
+          SceneLoader.layer,
+          Prover.layer,
+          unusedRenderer,
+          Git.layerAt(repo),
+          TestConsole.layer,
+        ).pipe(Layer.provideMerge(BunServices.layer));
+
+        yield* execGit(repo, ["mv", "failing.ts", "renamed-failing.ts"]);
+        yield* execGit(repo, ["commit", "-m", "rename failing scene"]);
+        const renameReport = yield* Effect.gen(function* () {
+          yield* run(["diff", "HEAD~1", "HEAD", "--json"]);
+          return yield* printed(DiffOutput);
+        }).pipe(Effect.provide(repoLayer));
+        expect(renameReport.ok).toBe(true);
+        expect(renameReport.summary.newErrorFailures).toBe(0);
+        expect(renameReport.files[0]).toMatchObject({
+          file: "renamed-failing.ts",
+          previousFile: "failing.ts",
+          status: "renamed",
+        });
+        expect(renameReport.files[0]!.checks[0]!.change).toBe("unchanged");
+        expect(formatDiffHuman(renameReport)).toContain(
+          "[renamed from failing.ts]",
+        );
+        expect(formatDiffMarkdown(renameReport)).toContain(
+          "_(renamed from `failing.ts`)_",
+        );
+
+        yield* fs.writeFileString(
+          path.join(repo, "renamed-failing.ts"),
+          failing.replace(
+            `export const checks = [check("b on stage", onStage(demo.refs.b))];`,
+            `export const checks = [];`,
+          ),
+        );
+        yield* execGit(repo, ["add", "renamed-failing.ts"]);
+        yield* execGit(repo, ["commit", "-m", "remove failing check"]);
+        const removedFail = yield* Effect.gen(function* () {
+          const error = yield* Effect.flip(
+            run(["diff", "HEAD~1", "HEAD", "--json"]),
+          );
+          const report = yield* printed(DiffOutput);
+          return { error, report };
+        }).pipe(Effect.provide(repoLayer));
+        expect(removedFail.error).toMatchObject({
+          _tag: "ChecksFailed",
+          failed: 1,
+        });
+        expect(removedFail.report.ok).toBe(false);
+        expect(removedFail.report.summary.removed).toBe(1);
+        expect(removedFail.report.summary.newErrorFailures).toBe(1);
+
+        yield* fs.writeFileString(
+          path.join(repo, "tokens.ts"),
+          `export const bg = "#111111";\n`,
+        );
+        yield* fs.writeFileString(
+          path.join(repo, "with-import.ts"),
+          `import { scene } from "motionir";
+import { onStage } from "motionir/expr";
+import { check } from "motionir/prove";
+import { bg } from "./tokens.ts";
+export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
+  const b = s.rect("b", { size: [40, 40], offset: [100, 50], fill: bg });
+  return { b };
+});
+export const checks = [check("b on stage", onStage(demo.refs.b))];
+`,
+        );
+        yield* fs.writeFileString(
+          path.join(repo, "util.ts"),
+          `export const x = 1;\n`,
+        );
+        yield* fs.writeFileString(
+          path.join(repo, "helper-not-scene.ts"),
+          `import { scene } from "motionir";
+import { x } from "./util.ts";
+const dummy = scene({ size: [10, 10], duration: 0 }, () => ({}));
+export const value = x + dummy.ir.size[0];
+`,
+        );
+        yield* execGit(repo, [
+          "add",
+          "tokens.ts",
+          "with-import.ts",
+          "util.ts",
+          "helper-not-scene.ts",
+        ]);
+        yield* execGit(repo, [
+          "commit",
+          "-m",
+          "relative imports and non-scene",
+        ]);
+        const relReport = yield* Effect.gen(function* () {
+          yield* run(["diff", "HEAD~1", "HEAD", "--json"]);
+          return yield* printed(DiffOutput);
+        }).pipe(Effect.provide(repoLayer));
+        expect(relReport.ok).toBe(true);
+        expect(relReport.files.map((f) => f.file)).toEqual(["with-import.ts"]);
+
+        yield* fs.writeFileString(
+          path.join(repo, "broken.ts"),
+          `import { scene } from "motionir";\nexport const s = scene({ size: [-1, 10] }, () => {});\n`,
+        );
+        yield* fs.writeFileString(
+          path.join(repo, "good.ts"),
+          passing.replace("#fff", "#eee"),
+        );
+        yield* execGit(repo, ["add", "broken.ts", "good.ts"]);
+        yield* execGit(repo, ["commit", "-m", "broken alongside valid"]);
+        const brokenRun = yield* Effect.gen(function* () {
+          const error = yield* Effect.flip(
+            run(["diff", "HEAD~1", "HEAD", "--json"]),
+          );
+          const report = yield* printed(DiffOutput);
+          return { error, report };
+        }).pipe(Effect.provide(repoLayer));
+        expect(brokenRun.error).toMatchObject({ _tag: "ChecksFailed" });
+        expect(brokenRun.report.ok).toBe(false);
+        expect(brokenRun.report.summary.errors).toBe(1);
+        expect(brokenRun.report.files.map((f) => f.file)).toEqual([
+          "broken.ts",
+          "good.ts",
+        ]);
+        const brokenEntry = brokenRun.report.files[0]!;
+        expect(brokenEntry.error).toContain("broken.ts:2:18");
+        expect(brokenEntry.error).not.toContain("motionir-diff-");
+        const brokenMd = formatDiffMarkdown(brokenRun.report);
+        expect(brokenMd).toContain("1 scene load error");
+        expect(brokenMd).toContain("Failed to load");
+        expect(brokenMd).toContain("good.ts");
+
+        yield* fs.writeFileString(path.join(repo, "good.ts"), failing);
+        yield* fs.writeFileString(path.join(repo, "untracked.ts"), passing);
+        const workingRun = yield* Effect.gen(function* () {
+          const error = yield* Effect.flip(
+            run(["diff", "HEAD", "--working-tree", "--json"]),
+          );
+          const report = yield* printed(DiffOutput);
+          return { error, report };
+        }).pipe(Effect.provide(repoLayer));
+        expect(workingRun.error).toMatchObject({
+          _tag: "ChecksFailed",
+          failed: 1,
+        });
+        expect(workingRun.report.ok).toBe(false);
+        expect(workingRun.report.head).toBe("working-tree");
+        expect(workingRun.report.files.map((f) => f.file).toSorted()).toEqual([
+          "good.ts",
+          "untracked.ts",
+        ]);
+        expect(workingRun.report.summary.newlyFailing).toBe(1);
+        expect(workingRun.report.summary.added).toBe(1);
       }),
     ).pipe(Effect.provide(BunServices.layer), Effect.runPromise));
 });
