@@ -1,5 +1,6 @@
 import { caller } from "./caller.ts";
 import { resolveConnectGeometry } from "./connect.ts";
+import { defaultChecks } from "./defaults.ts";
 import { own, stringsOf } from "./evaluate.ts";
 import { inter } from "./fonts/inter.ts";
 import {
@@ -1371,7 +1372,13 @@ export function scene<R>(
   if (issues.length > 0) throw new SceneError(issues);
   const ir: SceneIR = JSON.parse(JSON.stringify(draft));
   const base = mkScene({ ir, refs, sources: state.sources, checks: [] });
-  if (checks === undefined) return base;
+  if (checks === undefined)
+    return mkScene({
+      ir,
+      refs,
+      sources: state.sources,
+      checks: defaultChecks(base),
+    });
   const list = typeof checks === "function" ? checks(refs, base) : checks;
   return mkScene({ ir, refs, sources: state.sources, checks: [...list] });
 }

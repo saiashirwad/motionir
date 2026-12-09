@@ -79,7 +79,8 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 ## `motionir/prove`
 
 - `check`: `check(label, predicate, { severity?: "error" | "warning" }?) => Check` — captures source location.
-- `prove`: `prove(scene, checks?) => Report` — verifies all checks across timelines and param states (defaults to `scene.checks` when omitted); returns `{ ok, pass, fail, outcomes }`.
+- `defaultChecks`: `defaultChecks(scene) => Check[]` — built-in spatial rule pack (text non-overlap, legibility, readableSize warning, container fit, stage bounds) honoring layer `{ allowOverlap, decorative, bleed }` opt-outs; applied automatically when `scene()` omits `checks` (pass `[]` to opt out, or compose `[...defaultChecks(s), ...]`).
+- `prove`: `prove(scene, checks?) => Report` — verifies all checks across timelines and param states (defaults to `scene.checks` for `Scene`, or `defaultChecks(scene)` for raw `SceneIR`); returns `{ ok, pass, fail, outcomes }`.
 - `proveCheck`: `proveCheck(scene, check) => Outcome` — verifies a single check (`status: "pass" | "fail"`).
 - `summarize`: `summarize(outcomes) => Summary` (`{ ok, pass, fail }`).
 

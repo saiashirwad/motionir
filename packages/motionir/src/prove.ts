@@ -1,5 +1,6 @@
 import { reads, type Predicate } from "./ast.ts";
 import { caller } from "./caller.ts";
+import { defaultChecks } from "./defaults.ts";
 import { own, rangeDriver } from "./evaluate.ts";
 import type { Binding, SceneIR } from "./ir.ts";
 import { motionOf, type Motion } from "./motion.ts";
@@ -27,6 +28,7 @@ export type {
   Summary,
 } from "./types.ts";
 export type { Predicate } from "./ast.ts";
+export { defaultChecks } from "./defaults.ts";
 
 export function check(
   label: string,
@@ -346,7 +348,9 @@ export function summarize(outcomes: ReadonlyArray<Outcome>): Summary {
 
 export function prove(
   scene: SceneLike,
-  checks: ReadonlyArray<Check> = "checks" in scene ? scene.checks : [],
+  checks: ReadonlyArray<Check> = "checks" in scene
+    ? scene.checks
+    : defaultChecks(scene),
 ): Report {
   const outcomes = checks.map((item) => proveCheck(scene, item));
   return { ...summarize(outcomes), outcomes };
