@@ -73,7 +73,15 @@ export interface PathBuilder {
 export type PathInput = ReadonlyArray<PathSeg> | PathBuilder;
 
 export type UnwrapValue<T> =
-  T extends Binding<infer U> ? U : Exclude<T, undefined>;
+  T extends Binding<infer U>
+    ? U
+    : T extends readonly [Value<number>, Value<number>]
+      ? Vec
+      : Exclude<T, undefined>;
+
+export type ChoiceValues<T extends ReadonlyArray<ChoiceRef<string>>> = {
+  readonly [K in keyof T]: T[K] extends ChoiceRef<infer V> ? V : never;
+};
 
 export interface ChoiceRef<V extends string = string> {
   readonly ref: "choice";

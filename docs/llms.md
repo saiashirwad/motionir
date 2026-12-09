@@ -13,6 +13,7 @@ Every module section below lists its exact runtime exports.
   - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
 - `keyframes`: `keyframes(driver, [at, value, ease?], ...)` — binds a property to a `ClockRef` (including `time`) or `RangeRef`; `ease` applies to the segment leaving that keyframe (default `easing.linear`). `Vec` props (`offset`, `scale`, `size`, `stroke.trim`) also accept per-channel `[xBinding, yBinding]` tuples.
 - `add`: `add(a, b, ...)` — combines two or more `number` or `Vec` values/bindings additively (folds constants at build time).
+- `match`: `match([a, b, ...], (va, vb, ...) => value)` — multi-param choice matching lowered at build time to nested `match` bindings.
 - `time`: global root `ClockRef` (`id: "time"`).
 - `easing`: presets `{ linear, step, in, out, inOut, back }`.
 - `cubic`: `cubic(x1, y1, x2, y2) => Ease` — cubic-bezier easing (`y1`/`y2` may overshoot outside `[0, 1]`).

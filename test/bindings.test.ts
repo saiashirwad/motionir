@@ -5,6 +5,7 @@ import {
   easing,
   hex,
   keyframes,
+  match,
   scene,
   time,
   type SceneIR,
@@ -186,5 +187,90 @@ describe("per-channel and additive bindings", () => {
     expect(issues.some((i) => i.message.includes("at least one term"))).toBe(
       true,
     );
+  });
+});
+
+describe("multi-param match", () => {
+  test("lowers multi-param match to nested IR match bindings with typed values", () => {
+    const s = scene({ size: [400, 300], duration: 1 }, (sc) => {
+      const theme = sc.choice("theme", ["light", "dark"] as const);
+      const mood = sc.choice("mood", ["calm", "alert", "idle"] as const);
+      const pill = sc.rect("pill", {
+        size: [120, 40],
+        offset: match([theme, mood], (t, m) => {
+          const x = t === "light" ? 100 : 300;
+          const y = m === "calm" ? 80 : m === "alert" ? 150 : 220;
+          return [x, y] as const;
+        }),
+        fill: match([theme, mood], (t, m) => {
+          if (m === "alert") return "#ef4444";
+          return t === "dark" ? "#1e293b" : "#f8fafc";
+        }),
+      });
+      return { pill };
+    });
+
+    const offsetBinding = s.ir.bindings.pill?.offset;
+    expect(offsetBinding?.kind).toBe("match");
+    if (offsetBinding?.kind === "match") {
+      expect(offsetBinding.param).toBe("theme");
+      expect(offsetBinding.cases.light?.kind).toBe("match");
+    }
+
+    expect(
+      at(s, { time: 0, params: { theme: "light", mood: "calm" } }).value(
+        "pill",
+        "offset",
+      ),
+    ).toEqual([100, 80]);
+    expect(
+      at(s, { time: 0, params: { theme: "dark", mood: "idle" } }).value(
+        "pill",
+        "offset",
+      ),
+    ).toEqual([300, 220]);
+    expect(
+      at(s, { time: 0, params: { theme: "dark", mood: "alert" } }).value(
+        "pill",
+        "fill",
+      ),
+    ).toEqual({ kind: "solid", color: hex("#ef4444") });
+  });
+
+  test("supports animated bindings and 3+ choice params", () => {
+    const s = scene({ size: [300, 200], duration: 1 }, (sc) => {
+      const a = sc.choice("a", ["x", "y"] as const);
+      const b = sc.choice("b", ["on", "off"] as const);
+      const c = sc.choice("c", ["hi", "lo"] as const);
+      const dot = sc.ellipse("dot", {
+        size: [20, 20],
+        offset: [150, 100],
+        opacity: match([a, b, c], (va, vb, vc) => {
+          if (vb === "off") return 0;
+          const target = va === "x" && vc === "hi" ? 1 : 0.5;
+          return keyframes(time, [0, 0.2], [1, target]);
+        }),
+      });
+      return { dot };
+    });
+
+    expect(
+      at(s, { time: 1, params: { a: "x", b: "on", c: "hi" } }).value(
+        "dot",
+        "opacity",
+      ),
+    ).toBeCloseTo(1, 6);
+    expect(
+      at(s, { time: 1, params: { a: "y", b: "on", c: "hi" } }).value(
+        "dot",
+        "opacity",
+      ),
+    ).toBeCloseTo(0.5, 6);
+    expect(
+      at(s, { time: 1, params: { a: "x", b: "off", c: "hi" } }).value(
+        "dot",
+        "opacity",
+      ),
+    ).toBe(0);
   });
 });

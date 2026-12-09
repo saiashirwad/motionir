@@ -38,6 +38,7 @@ import {
   type CameraProps,
   type Check,
   type ChoiceRef,
+  type ChoiceValues,
   type ClipProps,
   type ClockRef,
   type ColorInput,
@@ -339,6 +340,44 @@ function isVecInput(value: Value<number> | VecValue): value is VecValue {
         isVecInput(binding.terms[0]! as Value<number> | VecValue)
       );
   }
+}
+
+export function match<
+  const P extends readonly [ChoiceRef<string>, ...ChoiceRef<string>[]],
+  const R,
+>(params: P, fn: (...values: ChoiceValues<P>) => R): Binding<UnwrapValue<R>> {
+  if (params.length === 0) {
+    throw new SceneError([
+      { path: "match", message: "match requires at least one choice param" },
+    ]);
+  }
+  const toLeaf = (value: unknown): Binding<unknown> => {
+    if (
+      Array.isArray(value) &&
+      value.length === 2 &&
+      (isBindingValue(value[0] as Value<BuilderScalar>) ||
+        isBindingValue(value[1] as Value<BuilderScalar>))
+    ) {
+      return toVecBinding(value as unknown as VecValue);
+    }
+    return toBinding(value as Value<BuilderScalar>);
+  };
+  const build = (
+    index: number,
+    picked: ReadonlyArray<string>,
+  ): Binding<unknown> => {
+    if (index === params.length)
+      return toLeaf(fn(...(picked as unknown as ChoiceValues<P>)));
+    const current = params[index]!;
+    return {
+      kind: "match",
+      param: current.id,
+      cases: Object.fromEntries(
+        current.values.map((val) => [val, build(index + 1, [...picked, val])]),
+      ),
+    };
+  };
+  return build(0, []) as Binding<UnwrapValue<R>>;
 }
 
 export function add(

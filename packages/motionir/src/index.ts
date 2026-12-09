@@ -6,6 +6,7 @@ export {
   hex,
   keyframes,
   linear,
+  match,
   measureText,
   path,
   radial,
