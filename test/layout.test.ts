@@ -284,6 +284,6 @@ describe("align and attach", () => {
 test("rewritten requestFlow example proves all checks cleanly", () => {
   const report = prove(requestFlow);
   expect(report.ok).toBe(true);
-  expect(report.pass).toBe(6);
+  expect(report.pass).toBe(5);
   expect(report.fail).toBe(0);
 });

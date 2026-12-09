@@ -19,11 +19,14 @@ test("oracle passes every check in examples/request-flow.ts", () => {
 test("oracle catches every bug in examples/bug-diagram-overlap.ts and passes clean checks", () => {
   const results = oracleChecks(bugDiagramOverlap, bugDiagramOverlap.checks);
   expect(results.length).toBe(bugDiagramOverlap.checks.length);
+  const expectedFails = new Set([
+    "Text layers do not overlap",
+    "Text fits inside its container",
+  ]);
   for (let i = 0; i < bugDiagramOverlap.checks.length; i++) {
     const chk = bugDiagramOverlap.checks[i]!;
     const res = results[i]!;
-    const isBug = chk.label.startsWith("BUG:");
-    if (isBug) {
+    if (expectedFails.has(chk.label)) {
       expect(res.status).toBe("fail");
       expect(res.violation).toBeDefined();
       expect(at(bugDiagramOverlap, res.violation!).holds(chk.holds)).toBe(

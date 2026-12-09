@@ -1,7 +1,5 @@
 import { easing, keyframes, scene } from "motionir";
-import { apart, fits, legible, onStage, readableSize } from "motionir/expr";
 import { inter, notoSansJP } from "motionir/fonts";
-import { check } from "motionir/prove";
 
 export const requestFlow = scene(
   { size: [560, 280], duration: 4, fonts: [...inter, ...notoSansJP] },
@@ -117,34 +115,4 @@ export const requestFlow = scene(
       packet,
     };
   },
-  ({ backdrop, title, gateway, worker, storage, packet }) => [
-    check(
-      "Service nodes and packet stay on stage",
-      onStage(gateway.box)
-        .and(onStage(worker.box))
-        .and(onStage(storage.box))
-        .and(onStage(packet)),
-    ),
-    check(
-      "Node labels fit inside their boxes in both locales",
-      fits(gateway.label, gateway.box)
-        .and(fits(worker.label, worker.box))
-        .and(fits(storage.label, storage.box)),
-    ),
-    check(
-      "Service node boxes stay apart",
-      apart(gateway.box, worker.box, storage.box),
-    ),
-    check(
-      "Title is legible against backdrop in both themes",
-      legible({ layers: [title], background: backdrop }),
-    ),
-    check(
-      "Node labels are legible against their boxes in both themes",
-      legible({ layers: [gateway.label], background: gateway.box })
-        .and(legible({ layers: [worker.label], background: worker.box }))
-        .and(legible({ layers: [storage.label], background: storage.box })),
-    ),
-    check("All text is at least 12px", readableSize()),
-  ],
 );

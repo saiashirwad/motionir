@@ -95,14 +95,13 @@ describe("prove", () => {
       expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 2 });
       expect(String((yield* TestConsole.logLines)[0]).split("\n")).toEqual([
         expect.stringMatching(
-          /^✗ 1 BUG: packet badge never overlaps callout box  \(apart, [\d.]+ ms\)$/,
+          /^✗ 1 Text layers do not overlap  \(apart, [\d.]+ ms\)$/,
         ),
-        "    at     examples/bug-diagram-overlap.ts:90:5",
-        "    why    packet overlaps callout/box",
-        "    layer  callout/box at examples/bug-diagram-overlap.ts:59:9",
-        "    layer  packet at examples/bug-diagram-overlap.ts:69:22",
+        "    why    callout/label overlaps packet/label",
+        "    layer  callout/label at examples/bug-diagram-overlap.ts:57:9",
+        "    layer  packet/label at examples/bug-diagram-overlap.ts:67:22",
         "    when   --at 2",
-        "    fails  0.994s to 3.006s",
+        "    fails  1.345s to 2.655s",
         "    see    motionir frame examples/bug-diagram-overlap.ts --check 1",
       ]);
     }),
@@ -117,16 +116,15 @@ describe("prove", () => {
       expect(report).toMatchObject({ ok: false, file: diagram });
       expect(report.outcomes.map(({ outcome }) => outcome.status)).toEqual([
         "fail",
+        "pass",
+        "pass",
         "fail",
         "pass",
-        "pass",
-        "pass",
-        "pass",
       ]);
-      expect(report.outcomes[1]).toMatchObject({
-        index: 2,
+      expect(report.outcomes[3]).toMatchObject({
+        index: 4,
         outcome: {
-          check: { source: { file: diagram, line: 94 } },
+          label: "Text fits inside its container",
           counterexample: { trace: { params: { density: "verbose" } } },
         },
         sources: { "nodes/worker/label": { file: diagram } },
@@ -231,12 +229,12 @@ describe("frame", () => {
         size: [520, 260],
         cells: [
           {
-            trace: { time: 2 },
-            marks: ["packet", "callout/box"],
+            marks: ["callout/label", "packet/label"],
             box: [0, 0, 520, 260],
           },
         ],
       });
+      expect(sheet?.cells[0]?.trace.time).toBeCloseTo(2, 6);
     }).pipe(Effect.scoped),
   );
 
@@ -263,10 +261,10 @@ describe("frame", () => {
           "params.volume: unknown param volume; the params are theme, density",
       });
       expect(
-        yield* Effect.flip(run(["frame", diagram, "--check", "4"])),
+        yield* Effect.flip(run(["frame", diagram, "--check", "2"])),
       ).toMatchObject({
         _tag: "InputError",
-        message: "check 4 is pass: it has no counterexample to draw",
+        message: "check 2 is pass: it has no counterexample to draw",
       });
       expect(yield* Ref.get(yield* Rendered)).toEqual([]);
     }),
@@ -286,8 +284,8 @@ describe("sheet", () => {
         "t=4s",
         "theme=light",
         "density=verbose",
-        "✗ 1 BUG: packet badge never overlaps callout box",
-        "✗ 2 BUG: worker label fits inside worker box",
+        "✗ 1 Text layers do not overlap",
+        "✗ 4 Text fits inside its container",
       ]);
       expect(sheet?.size).toEqual([16 + 4 * 536, 16 + 2 * 300]);
     }).pipe(Effect.scoped),

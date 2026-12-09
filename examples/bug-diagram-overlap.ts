@@ -1,6 +1,4 @@
 import { keyframes, scene, time } from "motionir";
-import { apart, fits, legible, onStage, readableSize } from "motionir/expr";
-import { check } from "motionir/prove";
 
 export const bugDiagramOverlap = scene(
   { size: [520, 260], duration: 4 },
@@ -66,11 +64,14 @@ export const bugDiagramOverlap = scene(
       { side: "bottom", gap: 48 },
     );
 
-    const packet = s.rect("packet", {
-      size: [28, 16],
-      radius: 8,
+    const packet = s.badge("packet", {
+      label: "REQ",
+      padding: [10, 4],
       offset: keyframes(time, [0, [96, 0]], [4, [424, 0]]),
-      fill: theme.match({ dark: "#38bdf8", light: "#0284c7" }),
+      fill: theme.match({ dark: "#38bdf8", light: "#0369a1" }),
+      labelFill: theme.match({ dark: "#09090b", light: "#f8fafc" }),
+      fontSize: 12,
+      weight: 700,
     });
     s.align([packet], { y: "center", to: callout });
 
@@ -86,35 +87,4 @@ export const bugDiagramOverlap = scene(
       packet,
     };
   },
-  ({ backdrop, title, gateway, worker, storage, callout, packet }) => [
-    check(
-      "BUG: packet badge never overlaps callout box",
-      apart(packet, callout.box),
-    ),
-    check(
-      "BUG: worker label fits inside worker box",
-      fits(worker.label, worker.box),
-    ),
-    check(
-      "All diagram nodes and packet stay on stage",
-      onStage(gateway.box)
-        .and(onStage(worker.box))
-        .and(onStage(storage.box))
-        .and(onStage(callout.box))
-        .and(onStage(packet)),
-    ),
-    check(
-      "All diagram text is legible in both themes",
-      legible({ layers: [title], background: backdrop })
-        .and(legible({ layers: [gateway.label], background: gateway.box }))
-        .and(legible({ layers: [worker.label], background: worker.box }))
-        .and(legible({ layers: [storage.label], background: storage.box }))
-        .and(legible({ layers: [callout.label], background: callout.box })),
-    ),
-    check(
-      "Service nodes and callout box never collide",
-      apart(gateway.box, worker.box, storage.box, callout.box),
-    ),
-    check("All text is at least 12px", readableSize()),
-  ],
 );

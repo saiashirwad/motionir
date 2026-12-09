@@ -108,16 +108,20 @@ describe("decoded predicates keep their operators", () => {
   });
 });
 
-describe("examples prove except for their BUG checks", () => {
+describe("examples prove cleanly and bug-* examples surface failing checks", () => {
   for (const { name, scene, checks } of examples.filter(
     ({ dir }) => dir === showcase,
   ))
     test(name, () => {
-      for (const outcome of prove(scene, checks).outcomes) {
-        expect([outcome.label, outcome.status]).toEqual([
-          outcome.label,
-          outcome.label.startsWith("BUG:") ? "fail" : "pass",
-        ]);
+      const report = prove(scene, checks);
+      if (name.startsWith("bug-")) {
+        expect(report.ok).toBe(false);
+        expect(report.fail).toBeGreaterThan(0);
+      } else {
+        expect(report.ok).toBe(true);
+        expect(report.fail).toBe(0);
+      }
+      for (const outcome of report.outcomes) {
         if (outcome.status === "fail")
           expect(
             verdict(scene, outcome.check, outcome.counterexample.trace),
