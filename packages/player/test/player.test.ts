@@ -15,9 +15,7 @@ import { serializeScene } from "@motionir/player/serialize";
 import { Effect, Schema } from "effect";
 import { keyframes, scene } from "motionir";
 import { inter, notoSansJP } from "motionir/fonts";
-import { bugLocaleOverflow } from "../../../examples/bug-locale-overflow.ts";
-import { lamp } from "../../../examples/lamp.ts";
-import { submitButton } from "../../../examples/submit-button.ts";
+import { requestFlow } from "../../../examples/request-flow.ts";
 import {
   chrome,
   comparePlayer,
@@ -224,43 +222,16 @@ describe("Chrome-backed player pixel fidelity", () => {
     },
   );
   test.skipIf(chrome === undefined)(
-    "submitButton matches core canvas render pixel-for-pixel after interactive set() and since trigger",
+    "requestFlow matches core canvas render after advancing timeline and switching theme",
     async () => {
-      const serialized = serializeScene(submitButton, { fontUrl: fontFileUrl });
+      const serialized = serializeScene(requestFlow, { fontUrl: fontFileUrl });
       const result = await comparePlayer({
         scene: serialized,
         autoplay: true,
         steps: [
           { op: "advance", seconds: 0.8 },
-          { op: "set", param: "action", value: "send" },
-          { op: "advance", seconds: 0.12 },
-          { op: "set", param: "state", value: "error" },
-          { op: "set", param: "roundness", value: 10 },
-          { op: "advance", seconds: 0.16 },
-          { op: "pause" },
-        ],
-      });
-      expect(result.mae).toBe(0);
-      expect(result.max).toBe(0);
-      expect(result.diffFraction).toBe(0);
-      expect(result.trace.events.length).toBe(3);
-    },
-  );
-
-  test.skipIf(chrome === undefined)(
-    "lamp matches core canvas render after interrupted choice toggle and range updates",
-    async () => {
-      const serialized = serializeScene(lamp, { fontUrl: fontFileUrl });
-      const result = await comparePlayer({
-        scene: serialized,
-        autoplay: true,
-        steps: [
-          { op: "advance", seconds: 0.5 },
-          { op: "set", param: "brightness", value: 25 },
-          { op: "set", param: "power", value: "off" },
-          { op: "advance", seconds: 0.15 },
-          { op: "set", param: "power", value: "on" },
-          { op: "advance", seconds: 0.1 },
+          { op: "set", param: "theme", value: "light" },
+          { op: "advance", seconds: 0.4 },
           { op: "pause" },
         ],
       });
@@ -271,23 +242,20 @@ describe("Chrome-backed player pixel fidelity", () => {
   );
 
   test.skipIf(chrome === undefined)(
-    "Japanese scene loads bundled Noto Sans JP before first draw and matches at devicePixelRatio=2",
+    "Japanese requestFlow variant loads bundled Noto Sans JP before first draw and matches at devicePixelRatio=2",
     async () => {
-      const serialized = serializeScene(bugLocaleOverflow, {
+      const serialized = serializeScene(requestFlow, {
         fontUrl: fontFileUrl,
       });
       const result = await comparePlayer({
         scene: serialized,
         autoplay: false,
-        params: { locale: "ja", billing: "yearly", discount: 100 },
+        params: { locale: "ja", theme: "dark" },
         dpr: 2,
-        steps: [
-          { op: "seek", time: 1.0 },
-          { op: "set", param: "layout", value: "compact" },
-        ],
+        steps: [{ op: "seek", time: 1.0 }],
       });
-      expect(result.canvasWidth).toBe(bugLocaleOverflow.ir.size[0] * 2);
-      expect(result.canvasHeight).toBe(bugLocaleOverflow.ir.size[1] * 2);
+      expect(result.canvasWidth).toBe(requestFlow.ir.size[0] * 2);
+      expect(result.canvasHeight).toBe(requestFlow.ir.size[1] * 2);
       expect(result.mae).toBe(0);
       expect(result.max).toBe(0);
       expect(result.diffFraction).toBe(0);
@@ -297,20 +265,20 @@ describe("Chrome-backed player pixel fidelity", () => {
   test.skipIf(chrome === undefined)(
     "loop: true wraps past duration preserving settled params and matches core canvas render",
     async () => {
-      const serialized = serializeScene(submitButton, { fontUrl: fontFileUrl });
+      const serialized = serializeScene(requestFlow, { fontUrl: fontFileUrl });
       const result = await comparePlayer({
         scene: serialized,
         autoplay: true,
         loop: true,
         steps: [
           { op: "advance", seconds: 0.5 },
-          { op: "set", param: "state", value: "success" },
+          { op: "set", param: "theme", value: "light" },
           { op: "advance", seconds: 4.1 },
           { op: "pause" },
         ],
       });
       expect(result.trace.time).toBeCloseTo(0.6, 5);
-      expect(result.trace.params).toEqual({ state: "success" });
+      expect(result.trace.params).toEqual({ theme: "light" });
       expect(result.trace.events).toEqual([]);
       expect(result.mae).toBe(0);
       expect(result.max).toBe(0);

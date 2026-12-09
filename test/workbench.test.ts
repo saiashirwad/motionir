@@ -53,9 +53,9 @@ test("loading finds the scene and its checks among the module's exports", async 
   expect(loaded.scene.ir).toEqual(checkout.ir);
   expect(loaded.scene.refs).toEqual({});
   expect(loaded.scene.sources.phone?.file).toBe("test/fixtures/checkout.ts");
-  expect((await load("examples/lamp.ts")).facts[0]).toEqual([
+  expect((await load("examples/request-flow.ts")).facts[0]).toEqual([
     "File",
-    "examples/lamp.ts",
+    "examples/request-flow.ts",
   ]);
 });
 
@@ -316,7 +316,7 @@ test("routes parse examples, redirect the index and catch the rest", () => {
     Option.some(WorkbenchRoute.Example({ params: { name: "solar" } })),
   );
   expect(WorkbenchRoute.parse("/")).toEqual(
-    Option.some(WorkbenchRoute.Example({ params: { name: "now-playing" } })),
+    Option.some(WorkbenchRoute.Example({ params: { name: "request-flow" } })),
   );
   expect(
     Option.map(WorkbenchRoute.parse("/a/b"), (route) => route._tag),

@@ -18,7 +18,7 @@ export const AppMessage = UiSchema.TaggedEnum({
 });
 export type AppMessage = typeof AppMessage.Type;
 
-const fallback = "now-playing";
+const fallback = "request-flow";
 
 const currentOf = (route: typeof WorkbenchRoute.Type) =>
   route._tag === "Example" ? route.params.name : "";

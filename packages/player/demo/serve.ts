@@ -41,7 +41,7 @@ const setup = Effect.gen(function* () {
       ? path.basename(customFile, ".ts")
       : requestedArg !== undefined && available.includes(requestedArg)
         ? requestedArg
-        : (available.find((name) => name === "submit-button") ?? available[0]!);
+        : (available.find((name) => name === "request-flow") ?? available[0]!);
   const catalogNames =
     customFile !== undefined && !available.includes(initialName)
       ? [initialName, ...available]

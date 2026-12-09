@@ -72,7 +72,7 @@ const printed = <S extends Schema.Codec<any, any>>(schema: S) =>
     Schema.decodeUnknownSync(Schema.fromJsonString(schema))(lines.at(-1)),
   );
 
-const toasts = "examples/bug-toast-overlap.ts";
+const diagram = "examples/bug-diagram-overlap.ts";
 const launch = "test/fixtures/launch.ts";
 const springy = "packages/cli/test/fixtures/springy.ts";
 
@@ -92,19 +92,19 @@ describe("prove", () => {
   effect(
     "fails with ChecksFailed and says where, why and when a check fails",
     Effect.gen(function* () {
-      const error = yield* Effect.flip(run(["prove", toasts]));
-      expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 3 });
+      const error = yield* Effect.flip(run(["prove", diagram]));
+      expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 2 });
       expect(String((yield* TestConsole.logLines)[0]).split("\n")).toEqual([
         expect.stringMatching(
-          /^✗ 1 BUG: the two toasts never overlap, even when one arrives mid-flight  \(apart, [\d.]+ ms\)$/,
+          /^✗ 1 BUG: packet badge never overlaps callout box  \(apart, [\d.]+ ms\)$/,
         ),
-        "    at     examples/bug-toast-overlap.ts:146:3",
-        "    why    transfer/surface overlaps syncing/surface",
-        "    layer  transfer/surface at examples/bug-toast-overlap.ts:53:27",
-        "    layer  syncing/surface at examples/bug-toast-overlap.ts:87:27",
-        "    when   --param sync=shown --param upload=hidden --event upload=done@6 --at 6.25",
-        "    fails  6.08s to 6.29s",
-        "    see    motionir frame examples/bug-toast-overlap.ts --check 1",
+        "    at     examples/bug-diagram-overlap.ts:138:3",
+        "    why    packet overlaps callout/box",
+        "    layer  callout/box at examples/bug-diagram-overlap.ts:98:21",
+        "    layer  packet at examples/bug-diagram-overlap.ts:113:22",
+        "    when   --at 2",
+        "    fails  1s to 3s",
+        "    see    motionir frame examples/bug-diagram-overlap.ts --check 1",
       ]);
     }),
   );
@@ -112,16 +112,13 @@ describe("prove", () => {
   effect(
     "--json prints one document that decodes with ProveOutput",
     Effect.gen(function* () {
-      yield* Effect.flip(run(["prove", toasts, "--json"]));
+      yield* Effect.flip(run(["prove", diagram, "--json"]));
       expect(yield* TestConsole.logLines).toHaveLength(1);
       const report = yield* printed(ProveOutput);
-      expect(report).toMatchObject({ ok: false, proved: false, file: toasts });
+      expect(report).toMatchObject({ ok: false, proved: false, file: diagram });
       expect(report.outcomes.map(({ outcome }) => outcome.status)).toEqual([
         "fail",
         "fail",
-        "fail",
-        "pass",
-        "pass",
         "pass",
         "pass",
         "pass",
@@ -130,10 +127,10 @@ describe("prove", () => {
       expect(report.outcomes[1]).toMatchObject({
         index: 2,
         outcome: {
-          check: { source: { file: toasts, line: 150 } },
-          counterexample: { trace: { params: { upload: "uploading" } } },
+          check: { source: { file: diagram, line: 142 } },
+          counterexample: { trace: { params: { density: "verbose" } } },
         },
-        sources: { "transfer/label": { file: toasts } },
+        sources: { "worker/label": { file: diagram } },
       });
     }),
   );
@@ -236,17 +233,17 @@ describe("frame", () => {
       const out = path.join(yield* fs.makeTempDirectoryScoped(), "a/strip.png");
       yield* run([
         "frame",
-        toasts,
+        diagram,
         "--at",
-        "6",
+        "1",
         "--at",
-        "6.2",
+        "2",
         "--param",
-        "sync=shown",
+        "theme=light",
         "--event",
-        "upload=done@6",
+        "density=verbose@1",
         "--mark",
-        "transfer/surface",
+        "worker/box",
         "--out",
         out,
         "--json",
@@ -254,22 +251,24 @@ describe("frame", () => {
       const [sheet] = yield* Ref.get(yield* Rendered);
       expect(sheet?.cells).toEqual([
         {
-          label: "t=6s",
+          label: "t=1s",
           trace: {
-            time: 6,
-            params: { sync: "shown" },
-            events: [{ kind: "choose", at: 6, param: "upload", value: "done" }],
+            time: 1,
+            params: { theme: "light" },
+            events: [
+              { kind: "choose", at: 1, param: "density", value: "verbose" },
+            ],
           },
-          marks: ["transfer/surface"],
-          box: [16, 16, 360, 300],
+          marks: ["worker/box"],
+          box: [16, 16, 520, 260],
         },
-        expect.objectContaining({ label: "t=6.2s", box: [392, 16, 360, 300] }),
+        expect.objectContaining({ label: "t=2s", box: [552, 16, 520, 260] }),
       ]);
       expect(yield* fs.readFile(out)).toEqual(png);
       expect(yield* printed(FrameOutput)).toMatchObject({
         out,
         scale: 2,
-        size: [768, 356],
+        size: [1088, 316],
         cells: sheet?.cells,
       });
     }).pipe(Effect.scoped),
@@ -280,15 +279,15 @@ describe("frame", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const out = `${yield* fs.makeTempDirectoryScoped()}/frame.png`;
-      yield* run(["frame", toasts, "--check", "1", "--out", out]);
+      yield* run(["frame", diagram, "--check", "1", "--out", out]);
       const [sheet] = yield* Ref.get(yield* Rendered);
       expect(sheet).toMatchObject({
-        size: [360, 300],
+        size: [520, 260],
         cells: [
           {
-            trace: { time: 6.25, params: { sync: "shown", upload: "hidden" } },
-            marks: ["transfer/surface", "syncing/surface"],
-            box: [0, 0, 360, 300],
+            trace: { time: 2 },
+            marks: ["packet", "callout/box"],
+            box: [0, 0, 520, 260],
           },
         ],
       });
@@ -299,26 +298,26 @@ describe("frame", () => {
     "rejects values a param cannot take, naming what it can",
     Effect.gen(function* () {
       expect(
-        yield* Effect.flip(run(["frame", toasts, "--param", "sync=maybe"])),
+        yield* Effect.flip(run(["frame", diagram, "--param", "theme=maybe"])),
       ).toMatchObject({
         _tag: "InputError",
-        message: "params.sync: maybe is not a value of sync (hidden | shown)",
+        message: "params.theme: maybe is not a value of theme (dark | light)",
         issues: [
           {
-            path: "params.sync",
-            message: "maybe is not a value of sync (hidden | shown)",
+            path: "params.theme",
+            message: "maybe is not a value of theme (dark | light)",
           },
         ],
       });
       expect(
-        yield* Effect.flip(run(["frame", toasts, "--event", "volume=3@1"])),
+        yield* Effect.flip(run(["frame", diagram, "--event", "volume=3@1"])),
       ).toMatchObject({
         _tag: "InputError",
         message:
-          "events.0: unknown param volume; the params are upload, sync, theme",
+          "events.0: unknown param volume; the params are theme, density",
       });
       expect(
-        yield* Effect.flip(run(["frame", toasts, "--check", "4"])),
+        yield* Effect.flip(run(["frame", diagram, "--check", "4"])),
       ).toMatchObject({
         _tag: "InputError",
         message: "check 4 is pass: it has no counterexample to draw",
@@ -334,20 +333,17 @@ describe("sheet", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const out = `${yield* fs.makeTempDirectoryScoped()}/sheet.png`;
-      yield* run(["sheet", toasts, "--moments", "2", "--out", out]);
+      yield* run(["sheet", diagram, "--moments", "2", "--out", out]);
       const [sheet] = yield* Ref.get(yield* Rendered);
       expect(sheet?.cells.map(({ label }) => label)).toEqual([
         "t=0s",
-        "t=12s",
-        "upload=uploading",
-        "upload=done",
-        "sync=shown",
+        "t=4s",
         "theme=light",
-        "✗ 1 BUG: the two toasts never overlap, even when one arrives mid-flight",
-        "✗ 2 BUG: upload label stays inside its toast while the toast resizes",
-        "✗ 3 BUG: the two spinner dots never run into each other while the toast is up",
+        "density=verbose",
+        "✗ 1 BUG: packet badge never overlaps callout box",
+        "✗ 2 BUG: worker label fits inside worker box",
       ]);
-      expect(sheet?.size).toEqual([16 + 4 * 376, 16 + 3 * 340]);
+      expect(sheet?.size).toEqual([16 + 4 * 536, 16 + 2 * 300]);
     }).pipe(Effect.scoped),
   );
 });

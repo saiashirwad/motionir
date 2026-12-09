@@ -38,10 +38,10 @@ const runWithLayer = <A, E>(
 
 const emptyScene = scene({ size: [1, 1], duration: 0 }, () => ({}));
 
-test("benchmark defines 20 authoring tasks and 7 bug-fixing tasks with unique IDs and well-formed hidden graders", () => {
-  expect(authorTasks.length).toBe(20);
-  expect(fixTasks.length).toBe(7);
-  expect(tasks.length).toBe(27);
+test("benchmark defines 1 authoring task and 1 bug-fixing task with unique IDs and well-formed hidden graders", () => {
+  expect(authorTasks.length).toBe(1);
+  expect(fixTasks.length).toBe(1);
+  expect(tasks.length).toBe(2);
   const ids = new Set(tasks.map((task) => task.id));
   expect(ids.size).toBe(tasks.length);
   for (const task of tasks) {
@@ -158,7 +158,7 @@ test("findBlockedArg blocks prove, diff, and frame --check while allowing frame,
 });
 
 test("workspaces give baseline query, frame/sheet, and equal docs while withholding only proving", async () => {
-  const task = taskById("morph-button")!;
+  const task = taskById("arch-pipeline")!;
   let baselineDir = "";
   let loopDir = "";
 
@@ -292,7 +292,7 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
           );
           expect(checkFlagBlocked.exitCode).toBe(1);
 
-          yield* fs.writeFileString(base.sceneFile, validStackedToasts);
+          yield* fs.writeFileString(base.sceneFile, validArchPipeline);
           const emitOk = Bun.spawnSync(
             ["motionir", "emit", "scene.ts", "-t", "svg", "--json"],
             { cwd: base.dir, env: baseEnv },
@@ -339,39 +339,85 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
   );
 });
 
-const validStackedToasts = `
-import { cubic, scene } from "motionir";
+const validArchPipeline = `
+import { cubic, keyframes, scene } from "motionir";
+import { inter, notoSansJP } from "motionir/fonts";
 
 const ease = cubic(0.2, 0.7, 0.2, 1);
 
-export const stacked = scene({ size: [360, 280], duration: 4 }, (s) => {
-  const topToast = s.choice("topToast", ["hidden", "shown"], { transition: 0.4, ease });
-  const bottomToast = s.choice("bottomToast", ["hidden", "shown"], { transition: 0.4, ease });
-  s.rect("backdrop", { size: [360, 280], offset: [180, 140], fill: "#0f172a" });
-  s.group("upper", { offset: topToast.match({ hidden: [540, 100], shown: [180, 100] }) }, (g) => {
-    g.rect("upperSurface", { size: [260, 48], radius: 14, fill: "#1e293b" });
-    g.text("upperLabel", { content: "Sync complete", fontSize: 14, weight: 600, fill: "#f8fafc" });
-  });
-  s.group("lower", { offset: bottomToast.match({ hidden: [180, 320], shown: [180, 180] }) }, (g) => {
-    g.rect("lowerSurface", { size: [260, 48], radius: 14, fill: "#1e293b" });
-    g.text("lowerLabel", { content: "Backup uploaded", fontSize: 14, weight: 600, fill: "#f8fafc" });
-  });
-  return { topToast, bottomToast };
-});
+export const pipeline = scene(
+  { size: [560, 280], duration: 4, fonts: [...inter, ...notoSansJP] },
+  (s) => {
+    const theme = s.choice("theme", ["dark", "light"]);
+    const locale = s.choice("locale", ["en", "ja"]);
+    const pulse = s.loop("pulse", { period: 2 });
+
+    const backdropFill = theme.match({ dark: "#0f172a", light: "#f1f5f9" });
+    const cardFill = theme.match({ dark: "#1e293b", light: "#ffffff" });
+    const ink = theme.match({ dark: "#f8fafc", light: "#0f172a" });
+
+    s.rect("backdrop", { size: [560, 280], offset: [280, 140], fill: backdropFill });
+    s.text("title", {
+      content: locale.match({ en: "Request Pipeline", ja: "リクエスト経路" }),
+      offset: [280, 48],
+      fontSize: 20,
+      weight: 700,
+      fill: ink,
+    });
+
+    s.group("gateway", { offset: [104, 136] }, (g) => {
+      g.rect("gatewayBox", { size: [124, 52], radius: 12, fill: cardFill });
+      g.text("gatewayLabel", {
+        content: locale.match({ en: "Gateway", ja: "ゲートウェイ" }),
+        fontSize: 14,
+        weight: 600,
+        fill: ink,
+      });
+    });
+
+    s.group("worker", { offset: [280, 136] }, (g) => {
+      g.rect("workerBox", { size: [124, 52], radius: 12, fill: cardFill });
+      g.text("workerLabel", {
+        content: locale.match({ en: "Worker", ja: "ワーカー" }),
+        fontSize: 14,
+        weight: 600,
+        fill: ink,
+      });
+    });
+
+    s.group("storage", { offset: [456, 136] }, (g) => {
+      g.rect("storageBox", { size: [124, 52], radius: 12, fill: cardFill });
+      g.text("storageLabel", {
+        content: locale.match({ en: "Storage", ja: "ストレージ" }),
+        fontSize: 14,
+        weight: 600,
+        fill: ink,
+      });
+    });
+
+    s.ellipse("packet", {
+      size: [14, 14],
+      offset: keyframes(pulse, [0, [104, 212], ease], [2, [456, 212]]),
+      fill: theme.match({ dark: "#38bdf8", light: "#0284c7" }),
+    });
+
+    return { theme, locale, pulse };
+  },
+);
 `;
 
-const validSpringStackedToasts = validStackedToasts.replace(
+const validEasedArchPipeline = validArchPipeline.replace(
   "const ease = cubic(0.2, 0.7, 0.2, 1);",
   "const ease = cubic(0.34, 1.56, 0.64, 1);",
 );
 
-const collidingStackedToasts = validStackedToasts.replace(
-  "hidden: [180, 320]",
-  "hidden: [180, -40]",
+const collidingArchPipeline = validArchPipeline.replace(
+  "[0, [104, 212], ease], [2, [456, 212]]",
+  "[0, [104, 212]], [1, [280, 136]], [2, [580, 136]]",
 );
 
 test("grader passes valid scenes (even with prover unknowns), catches oracle violations, and handles missing scenes", async () => {
-  const task = taskById("stacked-toasts")!;
+  const task = taskById("arch-pipeline")!;
 
   await runWithLayer(
     Effect.scoped(
@@ -393,7 +439,7 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
         expect(missing.oracleViolations).toBe(0);
         expect(missing.checksTotal).toBeGreaterThan(8);
 
-        yield* fs.writeFileString(ws.sceneFile, validStackedToasts);
+        yield* fs.writeFileString(ws.sceneFile, validArchPipeline);
         const first = yield* grader.grade(
           task,
           ws.sceneFile,
@@ -410,7 +456,7 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
         expect(first.checksPassed).toBe(first.checksTotal);
         expect(first.checks).toEqual(second.checks);
 
-        yield* fs.writeFileString(ws.sceneFile, validSpringStackedToasts);
+        yield* fs.writeFileString(ws.sceneFile, validEasedArchPipeline);
         const springy = yield* grader.grade(
           task,
           ws.sceneFile,
@@ -421,7 +467,7 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
         expect(springy.oracleViolations).toBe(0);
         expect(springy.passed).toBe(true);
 
-        yield* fs.writeFileString(ws.sceneFile, collidingStackedToasts);
+        yield* fs.writeFileString(ws.sceneFile, collidingArchPipeline);
         const buggy = yield* grader.grade(
           task,
           ws.sceneFile,
@@ -444,7 +490,7 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
 }, 15_000);
 
 test("grader passes oracle-clean scenes even when the prover reports unknown", async () => {
-  const task = taskById("stacked-toasts")!;
+  const task = taskById("arch-pipeline")!;
   const unknownProverLayer = Layer.provideMerge(
     Layer.mergeAll(
       WorkspaceManager.layer,
@@ -495,7 +541,7 @@ test("grader passes oracle-clean scenes even when the prover reports unknown", a
         const fs = yield* FileSystem.FileSystem;
 
         const ws = yield* workspaces.prepare(task, "baseline");
-        yield* fs.writeFileString(ws.sceneFile, validStackedToasts);
+        yield* fs.writeFileString(ws.sceneFile, validArchPipeline);
         const graded = yield* grader.grade(
           task,
           ws.sceneFile,
@@ -520,7 +566,7 @@ test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, ti
     std: Math.sqrt(200 / 3),
   });
 
-  const task = taskById("stacked-toasts")!;
+  const task = taskById("arch-pipeline")!;
 
   await runWithLayer(
     Effect.scoped(
@@ -540,7 +586,7 @@ test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, ti
             `const isLoop = existsSync("skills/motionir/SKILL.md");`,
             `const n = Number(readFileSync(${JSON.stringify(counterFile)}, "utf8")) + 1;`,
             `writeFileSync(${JSON.stringify(counterFile)}, String(n));`,
-            `const code = isLoop ? ${JSON.stringify(validStackedToasts)} : n === 1 ? ${JSON.stringify(validSpringStackedToasts)} : ${JSON.stringify(collidingStackedToasts)};`,
+            `const code = isLoop ? ${JSON.stringify(validArchPipeline)} : n === 1 ? ${JSON.stringify(validEasedArchPipeline)} : ${JSON.stringify(collidingArchPipeline)};`,
             `writeFileSync("scene.ts", code);`,
             `console.log(JSON.stringify({ num_turns: isLoop ? 3 : 1, usage: { input_tokens: 500 + n * 10, output_tokens: 200, total_tokens: 700 + n * 10 } }));`,
           ].join("\n"),
@@ -577,15 +623,15 @@ test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, ti
         );
 
         const baseTaskStat = report.taskStats.find(
-          (s) => s.taskId === "stacked-toasts" && s.condition === "baseline",
+          (s) => s.taskId === "arch-pipeline" && s.condition === "baseline",
         )!;
         expect(baseTaskStat.runsPassed).toBe(1);
         expect(baseTaskStat.runsTotal).toBe(3);
         expect(baseTaskStat.oracleViolationsTotal).toBe(4);
         expect(baseTaskStat.oracleViolations.min).toBe(0);
         expect(baseTaskStat.oracleViolations.max).toBe(2);
-        expect(baseTaskStat.checksPassed.min).toBe(14);
-        expect(baseTaskStat.checksPassed.max).toBe(16);
+        expect(baseTaskStat.checksPassed.min).toBe(18);
+        expect(baseTaskStat.checksPassed.max).toBe(20);
 
         const rawJson = yield* fs.readFileString(
           path.join(tmpOut, "results.json"),
@@ -606,7 +652,7 @@ test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, ti
         expect(md).toContain("| baseline | 1/3 (33%) |");
         expect(md).toContain("| loop | 3/3 (100%) |");
         expect(md).toContain("## By Track");
-        expect(md).toContain("`stacked-toasts`");
+        expect(md).toContain("`arch-pipeline`");
 
         const reportWithUnknown = {
           ...report,

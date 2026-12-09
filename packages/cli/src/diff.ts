@@ -1136,7 +1136,7 @@ export const diff = Command.make(
       description: "Render a sticky PR comment in Markdown",
     },
     {
-      command: "motionir diff main HEAD examples/submit-button.ts --json",
+      command: "motionir diff main HEAD examples/request-flow.ts --json",
       description: "Diff one scene file as JSON",
     },
   ]),

@@ -184,12 +184,12 @@ export const emit = Command.make(
   ),
   Command.withExamples([
     {
-      command: "motionir emit examples/now-playing.ts",
-      description: "Write out/now-playing/nowPlaying.svg and .json",
+      command: "motionir emit examples/request-flow.ts",
+      description: "Write out/request-flow/requestFlow.svg and .json",
     },
     {
       command:
-        "motionir emit examples/lamp.ts --target lottie --param power=off --strict --json",
+        "motionir emit examples/request-flow.ts --target lottie --param theme=light --strict --json",
       description:
         "Lottie only, from another state, failing on dropped features",
     },

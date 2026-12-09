@@ -4,68 +4,34 @@ import { apart, clock, fits, is, onStage, says, shown } from "motionir/expr";
 import { check } from "motionir/prove";
 import { at } from "motionir/query";
 import {
-  bugLocaleOverflow,
-  bugLocaleOverflowChecks,
-} from "../../examples/bug-locale-overflow.ts";
-import {
-  bugThemeFade,
-  bugThemeFadeChecks,
-} from "../../examples/bug-theme-fade.ts";
-import {
-  bugToastOverlap,
-  bugToastOverlapChecks,
-} from "../../examples/bug-toast-overlap.ts";
+  bugDiagramOverlap,
+  bugDiagramOverlapChecks,
+} from "../../examples/bug-diagram-overlap.ts";
+import { requestFlow, requestFlowChecks } from "../../examples/request-flow.ts";
 import { oracleCheck, oracleChecks } from "./oracle.ts";
 
-test("oracle catches every bug in examples/bug-locale-overflow.ts and passes clean checks", () => {
-  const results = oracleChecks(bugLocaleOverflow, bugLocaleOverflowChecks);
-  expect(results.length).toBe(bugLocaleOverflowChecks.length);
-  for (let i = 0; i < bugLocaleOverflowChecks.length; i++) {
-    const chk = bugLocaleOverflowChecks[i]!;
+test("oracle passes every check in examples/request-flow.ts", () => {
+  const results = oracleChecks(requestFlow, requestFlowChecks);
+  expect(results.length).toBe(requestFlowChecks.length);
+  for (const res of results) {
+    expect(res.status).toBe("pass");
+    expect(res.violation).toBeUndefined();
+  }
+});
+
+test("oracle catches every bug in examples/bug-diagram-overlap.ts and passes clean checks", () => {
+  const results = oracleChecks(bugDiagramOverlap, bugDiagramOverlapChecks);
+  expect(results.length).toBe(bugDiagramOverlapChecks.length);
+  for (let i = 0; i < bugDiagramOverlapChecks.length; i++) {
+    const chk = bugDiagramOverlapChecks[i]!;
     const res = results[i]!;
     const isBug = chk.label.startsWith("BUG:");
     if (isBug) {
       expect(res.status).toBe("fail");
       expect(res.violation).toBeDefined();
-      expect(at(bugLocaleOverflow, res.violation!).holds(chk.holds)).toBe(
+      expect(at(bugDiagramOverlap, res.violation!).holds(chk.holds)).toBe(
         false,
       );
-    } else {
-      expect(res.status).toBe("pass");
-      expect(res.violation).toBeUndefined();
-    }
-  }
-});
-
-test("oracle catches every bug in examples/bug-theme-fade.ts and passes clean checks", () => {
-  const results = oracleChecks(bugThemeFade, bugThemeFadeChecks);
-  expect(results.length).toBe(bugThemeFadeChecks.length);
-  for (let i = 0; i < bugThemeFadeChecks.length; i++) {
-    const chk = bugThemeFadeChecks[i]!;
-    const res = results[i]!;
-    const isBug = chk.label.startsWith("BUG:");
-    if (isBug) {
-      expect(res.status).toBe("fail");
-      expect(res.violation).toBeDefined();
-      expect(at(bugThemeFade, res.violation!).holds(chk.holds)).toBe(false);
-    } else {
-      expect(res.status).toBe("pass");
-      expect(res.violation).toBeUndefined();
-    }
-  }
-});
-
-test("oracle catches every bug in examples/bug-toast-overlap.ts and passes clean checks", () => {
-  const results = oracleChecks(bugToastOverlap, bugToastOverlapChecks);
-  expect(results.length).toBe(bugToastOverlapChecks.length);
-  for (let i = 0; i < bugToastOverlapChecks.length; i++) {
-    const chk = bugToastOverlapChecks[i]!;
-    const res = results[i]!;
-    const isBug = chk.label.startsWith("BUG:");
-    if (isBug) {
-      expect(res.status).toBe("fail");
-      expect(res.violation).toBeDefined();
-      expect(at(bugToastOverlap, res.violation!).holds(chk.holds)).toBe(false);
     } else {
       expect(res.status).toBe("pass");
       expect(res.violation).toBeUndefined();
