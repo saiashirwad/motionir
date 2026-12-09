@@ -221,6 +221,41 @@ export interface AttachOptions {
   readonly gap?: number;
 }
 
+export type ConnectSide = Side | "auto";
+export type ConnectRoute = "straight" | "orthogonal" | "curved";
+export type ConnectArrow = "none" | "end" | "start" | "both";
+
+export interface ConnectLabelProps {
+  readonly content: Prop<"content">;
+  readonly fill?: Prop<"fill">;
+  readonly fontSize?: number;
+  readonly weight?: number;
+  readonly offset?: Vec;
+}
+
+export interface ConnectDrawOptions {
+  readonly clock: ClockRef;
+  readonly ease?: Ease;
+}
+
+export interface ConnectProps extends TransformProps {
+  readonly fromSide?: ConnectSide;
+  readonly toSide?: ConnectSide;
+  readonly route?: ConnectRoute;
+  readonly arrow?: ConnectArrow;
+  readonly arrowSize?: number;
+  readonly stroke?: StrokeProps;
+  readonly draw?: ClockRef | ConnectDrawOptions;
+  readonly label?: Prop<"content"> | ConnectLabelProps;
+}
+
+export type ConnectRef = LayerRef<"group"> & {
+  readonly line: LayerRef<"path">;
+  readonly arrowStart?: LayerRef<"path">;
+  readonly arrowEnd?: LayerRef<"path">;
+  readonly label?: LayerRef<"text">;
+};
+
 export interface ImageProps extends TransformProps {
   readonly src: string;
   readonly size?: Prop<"size">;
@@ -281,6 +316,12 @@ export interface Scope {
     anchor: LayerRef,
     options: AttachOptions,
   ): L;
+  connect(
+    id: string,
+    from: LayerRef | Vec,
+    to: LayerRef | Vec,
+    props?: ConnectProps,
+  ): ConnectRef;
   span(id: string, options: SpanOptions): ClockRef;
   stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
   loop(

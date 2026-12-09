@@ -75,6 +75,15 @@ export const requestFlow = scene(
       },
     );
 
+    s.connect("linkGw", nodes.gateway, nodes.worker, {
+      stroke: { width: 2, color: lineColor },
+      draw: reveal[1]!,
+    });
+    s.connect("linkWs", nodes.worker, nodes.storage, {
+      stroke: { width: 2, color: lineColor },
+      draw: reveal[2]!,
+    });
+
     const bus = s.attach(
       s.path("bus", {
         points: [

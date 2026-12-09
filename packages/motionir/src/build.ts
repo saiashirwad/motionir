@@ -1,5 +1,6 @@
 import { caller } from "./caller.ts";
-import { stringsOf } from "./evaluate.ts";
+import { resolveConnectGeometry } from "./connect.ts";
+import { own, stringsOf } from "./evaluate.ts";
 import { inter } from "./fonts/inter.ts";
 import {
   freeze,
@@ -38,6 +39,9 @@ import {
   type ClipProps,
   type ClockRef,
   type ColorInput,
+  type ConnectLabelProps,
+  type ConnectProps,
+  type ConnectRef,
   type Driver,
   type GridProps,
   type GroupMembers,
@@ -854,6 +858,197 @@ function makeScope(
       : LayerRef<"group"> & T;
   }
 
+  function buildConnect(
+    id: string,
+    from: LayerRef | Vec,
+    to: LayerRef | Vec,
+    props: ConnectProps = {},
+    source: Location,
+  ): ConnectRef {
+    const geom = resolveConnectGeometry(
+      state,
+      container,
+      from,
+      to,
+      props.fromSide ?? "auto",
+      props.toSide ?? "auto",
+      props.route ?? "straight",
+      props.arrow ?? "end",
+      props.arrowSize ?? 8,
+      `layers.${full(id)}`,
+    );
+
+    const drawClock =
+      props.draw === undefined
+        ? undefined
+        : "ref" in props.draw
+          ? props.draw
+          : props.draw.clock;
+    const drawEase =
+      props.draw === undefined || "ref" in props.draw
+        ? easing.out
+        : (props.draw.ease ?? easing.out);
+    const drawDuration =
+      drawClock === undefined
+        ? 0
+        : (() => {
+            const def = own(state.clocks, drawClock.id);
+            if (def?.kind === "span")
+              return def.duration > 0 ? def.duration : 1;
+            if (def?.kind === "loop") return def.period;
+            return state.duration > 0 ? state.duration : 1;
+          })();
+
+    const strokeColor = props.stroke?.color ?? "#64748b";
+    const strokeProps: StrokeProps = {
+      ...props.stroke,
+      width: props.stroke?.width ?? 2,
+      color: strokeColor,
+      ...(props.stroke?.trim === undefined && drawClock !== undefined
+        ? {
+            trim: keyframes(
+              drawClock,
+              [0, [0, 0] as const, drawEase],
+              [drawDuration, [0, 1] as const],
+            ),
+          }
+        : {}),
+    };
+    const lineStroke = strokeStyleOf(strokeProps);
+
+    const ref = declareGroupLayer(
+      id,
+      {
+        ...(props.offset !== undefined ? { offset: props.offset } : {}),
+        ...(props.rotate !== undefined ? { rotate: props.rotate } : {}),
+        ...(props.scale !== undefined ? { scale: props.scale } : {}),
+        ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
+        ...(props.visible !== undefined ? { visible: props.visible } : {}),
+      },
+      source,
+    );
+
+    const childPrefix = `${ref.id}/`;
+    const declareChild = <K extends Layer["kind"]>(
+      childId: string,
+      layer: Extract<Layer, { kind: K }>,
+      childProps: BindableProps,
+    ): LayerRef<K> => {
+      const fullChild = `${childPrefix}${childId}`;
+      claim(state, "layers", fullChild, source);
+      state.layers[fullChild] = layer;
+      state.children.get(ref.id)!.push(fullChild);
+      state.parents.set(fullChild, ref.id);
+      const bound = propBindings(childProps);
+      if (Object.keys(bound).length > 0) state.bindings[fullChild] = bound;
+      return { ref: "layer", id: fullChild, kind: layer.kind };
+    };
+
+    const line = declareChild(
+      "line",
+      lineStroke !== undefined
+        ? { kind: "path", segments: geom.lineSegments, stroke: lineStroke }
+        : { kind: "path", segments: geom.lineSegments },
+      { stroke: strokeProps },
+    );
+
+    const arrowStart =
+      geom.arrowStartSegments === undefined
+        ? undefined
+        : declareChild(
+            "arrowStart",
+            { kind: "path", segments: geom.arrowStartSegments },
+            {
+              fill: strokeColor,
+              ...(drawClock !== undefined
+                ? { visible: drawClock.started }
+                : {}),
+            },
+          );
+
+    const arrowEnd =
+      geom.arrowEndSegments === undefined
+        ? undefined
+        : declareChild(
+            "arrowEnd",
+            { kind: "path", segments: geom.arrowEndSegments },
+            {
+              fill: strokeColor,
+              ...(drawClock !== undefined
+                ? {
+                    opacity: keyframes(
+                      drawClock,
+                      [0, 0, easing.step],
+                      [drawDuration * 0.85, 0, easing.out],
+                      [drawDuration, 1],
+                    ),
+                  }
+                : {}),
+            },
+          );
+
+    let label: LayerRef<"text"> | undefined;
+    if (props.label !== undefined) {
+      const labelSpec: ConnectLabelProps =
+        typeof props.label === "object" && "content" in props.label
+          ? props.label
+          : { content: props.label };
+      const fontSize = labelSpec.fontSize ?? 12;
+      const weight = labelSpec.weight ?? 500;
+      const stack = stackOf(state.fonts, weight);
+      if (stack.length === 0) {
+        throw new SceneError([
+          {
+            path: `layers.${ref.id}/label`,
+            message:
+              "text layer requires at least one font in scene options.fonts",
+          },
+        ]);
+      }
+      const font = stack.map((face) => face.family).join(", ");
+      const strings = stringsOf(state.params, toBinding(labelSpec.content));
+      const missing = strings.flatMap((text) =>
+        uncovered(stack, text).map((char) => ({
+          path: `layers.${ref.id}/label`,
+          message: `${font} has no glyph for ${JSON.stringify(char)}`,
+        })),
+      );
+      if (missing.length > 0) throw new SceneError(missing);
+      const dx = labelSpec.offset?.[0] ?? 0;
+      const dy = labelSpec.offset?.[1] ?? -12;
+      label = declareChild(
+        "label",
+        {
+          kind: "text",
+          font,
+          fontSize,
+          weight,
+          anchor: "middle",
+          baseline: baselineOf(stack, fontSize),
+          metrics: Object.fromEntries(
+            strings.map((text) => [
+              text,
+              boxOf(stack, fontSize, "middle", text),
+            ]),
+          ),
+        },
+        {
+          content: labelSpec.content,
+          offset: [geom.midpoint[0] + dx, geom.midpoint[1] + dy],
+          fill: labelSpec.fill ?? strokeColor,
+        },
+      );
+    }
+
+    return {
+      ...ref,
+      line,
+      ...(arrowStart !== undefined ? { arrowStart } : {}),
+      ...(arrowEnd !== undefined ? { arrowEnd } : {}),
+      ...(label !== undefined ? { label } : {}),
+    };
+  }
+
   const self: Scope = {
     layer: { ref: "layer", id: container, kind: "group" },
     group: buildGroup,
@@ -904,6 +1099,8 @@ function makeScope(
       attachLayer(state, target, anchor, options);
       return target;
     },
+    connect: (id, from, to, props) =>
+      buildConnect(id, from, to, props, caller()),
     span(id, options) {
       const source = caller();
       const clockId = full(id);
