@@ -46,6 +46,7 @@ import {
   type ConnectProps,
   type ConnectRef,
   type Driver,
+  type FormatOptions,
   type GridProps,
   type GroupMembers,
   type GroupProps,
@@ -355,6 +356,62 @@ function isVecInput(value: Value<number> | VecValue): value is VecValue {
         isVecInput(binding.terms[0]! as Value<number> | VecValue)
       );
   }
+}
+
+export function format(
+  driver: Driver,
+  fn: (value: number) => string,
+  options: FormatOptions,
+): Binding<string> {
+  const { step } = options;
+  if (!Number.isFinite(step) || step <= 0) {
+    throw new SceneError([
+      {
+        path: "format",
+        message: "format step must be a positive finite number",
+      },
+    ]);
+  }
+  const from = options.from ?? (driver.ref === "range" ? driver.min : 0);
+  const to =
+    options.to ??
+    (driver.ref === "range" ? driver.max : (driver.duration ?? driver.period));
+  if (to === undefined) {
+    throw new SceneError([
+      {
+        path: "format",
+        message: "format() requires options.to when driven by time",
+      },
+    ]);
+  }
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from > to) {
+    throw new SceneError([
+      {
+        path: "format",
+        message: "format domain must have finite bounds with from <= to",
+      },
+    ]);
+  }
+  const count = Math.floor((to - from) / step + 1e-9);
+  const entries: Array<{ readonly at: number; readonly value: string }> = [];
+  const push = (at: number) => {
+    const value = fn(at);
+    const prev = entries[entries.length - 1];
+    if (prev !== undefined && prev.value === value) return;
+    entries.push({ at, value });
+  };
+  for (let i = 0; i <= count; i++) push(Math.min(to, from + i * step));
+  if (to - (from + count * step) > 1e-9) push(to);
+  if (entries.length === 1) return { kind: "const", value: entries[0]!.value };
+  return {
+    kind: "keyframes",
+    clock: driver.id,
+    keyframes: entries.map(({ at, value }) => ({
+      at,
+      value,
+      ease: easing.step,
+    })),
+  };
 }
 
 export function match<
@@ -878,7 +935,9 @@ function makeScope(
       clock.kind === "span"
         ? spanBindings(clock.parent, clock.start, clock.duration)
         : { started: alwaysTrue, active: alwaysTrue };
-    return { ref: "clock", id, ...flags };
+    return clock.kind === "span"
+      ? { ref: "clock", id, ...flags, duration: clock.duration }
+      : { ref: "clock", id, ...flags, period: clock.period };
   };
 
   function buildGroup<T extends GroupMembers | void = void>(
@@ -1428,6 +1487,9 @@ function makeScope(
           kind: "loop",
           parent: parentId(options.parent),
           period: options.period,
+          ...(options.phase !== undefined && options.phase !== 0
+            ? { phase: options.phase }
+            : {}),
         },
         caller(),
       );

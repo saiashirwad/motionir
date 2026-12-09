@@ -189,7 +189,12 @@ export type Clock =
       readonly start: number;
       readonly duration: number;
     }
-  | { readonly kind: "loop"; readonly parent: string; readonly period: number };
+  | {
+      readonly kind: "loop";
+      readonly parent: string;
+      readonly period: number;
+      readonly phase?: number;
+    };
 
 export type Param =
   | {

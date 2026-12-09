@@ -232,7 +232,7 @@ function clockAt(src: Source, id: string, t: number): number {
   const parent = clockAt(src, clock.parent, t);
   if (clock.kind === "span")
     return clamp(parent - clock.start, 0, clock.duration);
-  return wrap(parent, clock.period);
+  return wrap(parent + (clock.phase ?? 0), clock.period);
 }
 
 interface Step {
@@ -254,18 +254,22 @@ function step(clock: Clock): Step {
     };
   }
   const { period } = clock;
+  const phase = clock.phase ?? 0;
   return {
     cuts: (low, high) => {
-      const first = Math.ceil(low / period);
+      const first = Math.ceil((low + phase) / period);
       return Array.from(
-        { length: Math.max(0, Math.floor(high / period) - first + 1) },
-        (_, i) => (first + i) * period,
+        {
+          length: Math.max(0, Math.floor((high + phase) / period) - first + 1),
+        },
+        (_, i) => (first + i) * period - phase,
       );
     },
     branch: (middle) => {
-      const rem = wrap(middle, period);
-      const base = Math.round((middle - rem) / period) * period;
-      return (u) => (u === middle ? rem : clamp(u - base, 0, period));
+      const shifted = middle + phase;
+      const rem = wrap(shifted, period);
+      const base = Math.round((shifted - rem) / period) * period;
+      return (u) => (u === middle ? rem : clamp(u + phase - base, 0, period));
     },
   };
 }

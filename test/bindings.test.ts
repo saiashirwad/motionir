@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import {
   add,
   easing,
+  format,
   hex,
   keyframes,
   match,
@@ -397,5 +398,93 @@ describe("same-topology path morphing", () => {
         });
       }),
     ).toThrow(SceneError);
+  });
+});
+
+describe("loop phase and format()", () => {
+  test("loop phase shifts wrap phase and round-trips through effect schema", async () => {
+    const s = scene({ size: [200, 200], duration: 4 }, (sc) => {
+      const wave = sc.loop("wave", { period: 2, phase: 0.5 });
+      const neg = sc.loop("neg", { period: 2, phase: -0.5 });
+      const dot = sc.ellipse("dot", {
+        size: [20, 20],
+        offset: [keyframes(wave, [0, 0], [2, 200]), 100],
+      });
+      const dot2 = sc.ellipse("dot2", {
+        size: [20, 20],
+        offset: [keyframes(neg, [0, 0], [2, 200]), 140],
+      });
+      return { wave, neg, dot, dot2 };
+    });
+
+    expect(at(s, 0).clock("wave")).toBeCloseTo(0.5, 6);
+    expect(at(s, 1).clock("wave")).toBeCloseTo(1.5, 6);
+    expect(at(s, 1.5).clock("wave")).toBeCloseTo(0, 6);
+    expect(at(s, 2).clock("wave")).toBeCloseTo(0.5, 6);
+    expect(at(s, 0).value("dot", "offset")[0]).toBeCloseTo(50, 6);
+    expect(at(s, 1.49).value("dot", "offset")[0]).toBeCloseTo(199, 6);
+    expect(at(s, 1.5).value("dot", "offset")[0]).toBeCloseTo(0, 6);
+
+    expect(at(s, 0).clock("neg")).toBeCloseTo(1.5, 6);
+    expect(at(s, 0.5).clock("neg")).toBeCloseTo(0, 6);
+
+    const decoded = await Effect.runPromise(
+      decodeIR(JSON.parse(JSON.stringify(s.ir))),
+    );
+    expect(decoded).toEqual(s.ir);
+  });
+
+  test("format() lowers counters on span, loop, range, and time to deduplicated step keyframes", () => {
+    const s = scene({ size: [400, 200], duration: 2 }, (sc) => {
+      const intro = sc.span("intro", { start: 0, duration: 2 });
+      const pct = sc.range("pct", { min: 0, max: 100, initial: 0 });
+      const timer = sc.text("timer", {
+        offset: [100, 60],
+        fill: hex("#ffffff"),
+        content: format(intro, (v) => `${Math.round(v * 50)}%`, { step: 0.5 }),
+      });
+      const gauge = sc.text("gauge", {
+        offset: [100, 110],
+        fill: hex("#ffffff"),
+        content: format(pct, (v) => `${Math.floor(v / 25) * 25}%`, { step: 5 }),
+      });
+      const clockLabel = sc.text("clockLabel", {
+        offset: [100, 160],
+        fill: hex("#ffffff"),
+        content: format(time, (v) => `${v.toFixed(1)}s`, { step: 1, to: 2 }),
+      });
+      return { timer, gauge, clockLabel };
+    });
+
+    expect(at(s, 0).value("timer", "content")).toBe("0%");
+    expect(at(s, 0.49).value("timer", "content")).toBe("0%");
+    expect(at(s, 0.5).value("timer", "content")).toBe("25%");
+    expect(at(s, 1.0).value("timer", "content")).toBe("50%");
+    expect(at(s, 2.0).value("timer", "content")).toBe("100%");
+
+    const gaugeBinding = s.ir.bindings.gauge?.content;
+    expect(gaugeBinding?.kind).toBe("keyframes");
+    if (gaugeBinding?.kind === "keyframes") {
+      expect(gaugeBinding.keyframes.map((k) => k.value)).toEqual([
+        "0%",
+        "25%",
+        "50%",
+        "75%",
+        "100%",
+      ]);
+    }
+    expect(
+      at(s, { time: 0, params: { pct: 60 } }).value("gauge", "content"),
+    ).toBe("50%");
+    expect(at(s, 1.2).value("clockLabel", "content")).toBe("1.0s");
+  });
+
+  test("format() rejects invalid step or missing to on time", () => {
+    expect(() => format(time, (v) => String(v), { step: 1 })).toThrow(
+      SceneError,
+    );
+    expect(() => format(time, (v) => String(v), { step: 0, to: 1 })).toThrow(
+      SceneError,
+    );
   });
 });

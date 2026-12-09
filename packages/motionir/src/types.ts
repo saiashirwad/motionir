@@ -42,6 +42,8 @@ export interface ClockRef {
   readonly id: string;
   readonly started: Binding<boolean>;
   readonly active: Binding<boolean>;
+  readonly duration?: number;
+  readonly period?: number;
 }
 
 export interface RangeRef {
@@ -300,6 +302,12 @@ export interface SpanOptions {
   readonly parent?: Driver;
 }
 
+export interface FormatOptions {
+  readonly step: number;
+  readonly from?: number;
+  readonly to?: number;
+}
+
 export interface StaggerOptions extends SpanOptions {
   readonly count: number;
   readonly step: number;
@@ -362,7 +370,11 @@ export interface Scope {
   stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
   loop(
     id: string,
-    options: { readonly period: number; readonly parent?: Driver },
+    options: {
+      readonly period: number;
+      readonly phase?: number;
+      readonly parent?: Driver;
+    },
   ): ClockRef;
   choice<const V extends string>(
     id: string,

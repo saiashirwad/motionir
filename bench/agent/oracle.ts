@@ -197,13 +197,14 @@ function sampleTimesFor(
 
   for (const [id, clk] of Object.entries(ir.clocks)) {
     if (clk.kind !== "loop" || clk.period <= 0) continue;
-    const totalCycles = Math.ceil(end / clk.period) + 1;
+    const phase = clk.phase ?? 0;
+    const totalCycles = Math.ceil((end + Math.abs(phase)) / clk.period) + 2;
     const cycles = denseUniform
       ? Math.min(totalCycles, 16)
       : Math.min(totalCycles, 2);
     const localKnots = signals.loopKnots.get(id) ?? [];
-    for (let k = 0; k < cycles; k++) {
-      const base = k * clk.period;
+    for (let k = -1; k < cycles; k++) {
+      const base = k * clk.period - phase;
       pushClamped(base);
       pushClamped(base - EPS_MED);
       pushClamped(base - EPS_SMALL);

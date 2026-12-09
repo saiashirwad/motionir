@@ -228,7 +228,8 @@ export function clockTime(env: Env, id: string, t: number): number {
   const parent = clockTime(env, clock.parent, t);
   if (clock.kind === "span")
     return clamp(parent - clock.start, 0, clock.duration);
-  return ((parent % clock.period) + clock.period) % clock.period;
+  const shifted = parent + (clock.phase ?? 0);
+  return ((shifted % clock.period) + clock.period) % clock.period;
 }
 
 const segmentOf = <T>(

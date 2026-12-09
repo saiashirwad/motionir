@@ -81,12 +81,13 @@ function collectRangeBreaks(
           ...vals.map((v) => clk.start + v),
         ];
       } else {
-        const minK = Math.floor(param.min / clk.period);
-        const maxK = Math.ceil(param.max / clk.period);
+        const phase = clk.phase ?? 0;
+        const minK = Math.floor((param.min + phase) / clk.period);
+        const maxK = Math.ceil((param.max + phase) / clk.period);
         const next: number[] = [];
         for (let k = minK; k <= maxK && next.length < 64; k++) {
-          next.push(k * clk.period);
-          for (const v of vals) next.push(k * clk.period + v);
+          next.push(k * clk.period - phase);
+          for (const v of vals) next.push(k * clk.period + v - phase);
         }
         vals = next;
       }

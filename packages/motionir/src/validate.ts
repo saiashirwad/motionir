@@ -441,8 +441,12 @@ function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
         out.push(issue(path, "start must be a finite number"));
       if (!finite(clock.duration) || clock.duration < 0)
         out.push(issue(path, "duration must be a finite number >= 0"));
-    } else if (!finite(clock.period) || clock.period <= 0)
-      out.push(issue(path, "period must be a finite number > 0"));
+    } else {
+      if (!finite(clock.period) || clock.period <= 0)
+        out.push(issue(path, "period must be a finite number > 0"));
+      if (clock.phase !== undefined && !finite(clock.phase))
+        out.push(issue(path, "phase must be a finite number"));
+    }
     const seen = new Set<string>([id]);
     for (
       let at = ir.clocks[clock.parent];

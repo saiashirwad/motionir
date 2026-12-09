@@ -273,6 +273,7 @@ const Clock: Schema.Codec<Clock> = Schema.Union([
     kind: Schema.Literal("loop"),
     parent: Schema.String,
     period: Schema.Finite,
+    phase: Schema.optionalKey(Schema.Finite),
   }),
 ]);
 
