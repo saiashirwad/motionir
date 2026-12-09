@@ -11,13 +11,13 @@ Nothing here is decided.
 - The file format, and where fonts and images live.
 - What holes can contain, and which targets support them.
 
-## Ideas
+## Ideas (tracked in #25)
 
-- Zero-authoring default spatial checks (#10).
-- Build-time `measureText` + content-hugging layout & connectors (#14).
-- Stroke trim, caps, joins, dash, `pivot` & path morphing (#24).
-- Additive & per-channel bindings (#22).
+- Zero-authoring default spatial checks.
+- Build-time `measureText` + content-hugging layout & connectors.
+- Stroke trim, caps, joins, dash, `pivot` & path morphing.
+- Additive & per-channel bindings, and multi-param `match`.
 - `format()` numeric text helper.
 - Merge `group` & `clip`.
-- Lottie importer to check existing animations (#16).
+- Lottie importer to check existing animations.
 - WebGPU / 3D surface host targets.

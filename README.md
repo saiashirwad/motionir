@@ -52,18 +52,18 @@ bun run motionir prove examples/bug-diagram-overlap.ts
 | ✅  | Pixel-identical across targets on fading groups, pills, gradients, animated text                        |
 | ✅  | Browser player, 16 KB gzipped, live inputs                                                              |
 | ⬜  | iOS / Android runtimes                                                                                  |
-| ⬜  | Lottie importer to check existing animations ([#16](https://github.com/saiashirwad/motionir/issues/16)) |
+| ⬜  | Lottie importer to check existing animations ([#25](https://github.com/saiashirwad/motionir/issues/25)) |
 
 ### Tooling
 
-|     |                                                                                                                                                                 |
-| :-: | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✅  | CLI: `prove` `frame` `sheet` `emit` `diff`, all with `--json`                                                                                                   |
-| ✅  | Workbench and player demo                                                                                                                                       |
-| ✅  | PR behaviour diffs with a sticky comment                                                                                                                        |
-| ⬜  | Zero-authoring default checks ([#10](https://github.com/saiashirwad/motionir/issues/10))                                                                        |
-| ⬜  | Build-time layout & measurement ([#14](https://github.com/saiashirwad/motionir/issues/14))                                                                      |
-| ⬜  | Stroke trim, connectors, pivot, path morph ([#22](https://github.com/saiashirwad/motionir/issues/22), [#24](https://github.com/saiashirwad/motionir/issues/24)) |
+|     |                                                                                                       |
+| :-: | ----------------------------------------------------------------------------------------------------- |
+| ✅  | CLI: `prove` `frame` `sheet` `emit` `diff`, all with `--json`                                         |
+| ✅  | Workbench and player demo                                                                             |
+| ✅  | PR behaviour diffs with a sticky comment                                                              |
+| ⬜  | Zero-authoring default checks ([#25](https://github.com/saiashirwad/motionir/issues/25))              |
+| ⬜  | Build-time layout & measurement ([#25](https://github.com/saiashirwad/motionir/issues/25))            |
+| ⬜  | Stroke trim, connectors, pivot, path morph ([#25](https://github.com/saiashirwad/motionir/issues/25)) |
 
 ### Agents
 
