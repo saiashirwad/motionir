@@ -9,14 +9,20 @@ export type Condition = typeof ConditionSchema.Type;
 export const TrackSchema = Schema.Literals(["author", "fix"]);
 export type Track = typeof TrackSchema.Type;
 
-export const CheckStatusSchema = Schema.Literals(["pass", "fail", "unknown"]);
-export type CheckStatus = typeof CheckStatusSchema.Type;
+export const OracleStatusSchema = Schema.Literals(["pass", "fail"]);
+export type OracleStatus = typeof OracleStatusSchema.Type;
+
+export const ProverStatusSchema = Schema.Literals(["pass", "fail", "unknown"]);
+export type ProverStatus = typeof ProverStatusSchema.Type;
 
 export const CheckOutcomeSchema = Schema.Struct({
   label: Schema.String,
-  kind: Schema.Literals(["shape", "prove"]),
-  status: CheckStatusSchema,
+  kind: Schema.Literals(["shape", "behavior"]),
+  status: OracleStatusSchema,
   message: Schema.optionalKey(Schema.String),
+  proverStatus: Schema.optionalKey(ProverStatusSchema),
+  proverMessage: Schema.optionalKey(Schema.String),
+  checkedTraces: Schema.optionalKey(Schema.Int),
 });
 export type CheckOutcome = typeof CheckOutcomeSchema.Type;
 
@@ -46,9 +52,18 @@ export const TaskRunResultSchema = Schema.Struct({
   passed: Schema.Boolean,
   sceneLoaded: Schema.Boolean,
   loadError: Schema.optionalKey(Schema.String),
+  shapePassed: Schema.Int,
+  shapeFailed: Schema.Int,
+  shapeTotal: Schema.Int,
+  oraclePassed: Schema.Int,
+  oracleViolations: Schema.Int,
+  oracleTotal: Schema.Int,
+  proverPassed: Schema.Int,
+  proverFailed: Schema.Int,
+  proverUnknown: Schema.Int,
+  proverTotal: Schema.Int,
   checksPassed: Schema.Int,
   checksFailed: Schema.Int,
-  checksUnknown: Schema.Int,
   checksTotal: Schema.Int,
   durationMs: Schema.Finite,
   gradeMs: Schema.Finite,
@@ -68,6 +83,13 @@ export const ConditionSummarySchema = Schema.Struct({
   checksPassed: Schema.Int,
   checksTotal: Schema.Int,
   checkPassRate: Schema.Finite,
+  oracleViolationsTotal: Schema.Int,
+  oracleViolations: SpreadStatsSchema,
+  proverPassed: Schema.Int,
+  proverFailed: Schema.Int,
+  proverUnknownTotal: Schema.Int,
+  proverUnknown: SpreadStatsSchema,
+  proverTotal: Schema.Int,
   totalDurationMs: Schema.Finite,
   durationMs: SpreadStatsSchema,
   totalTokens: Schema.optionalKey(Schema.Int),
@@ -84,6 +106,13 @@ export const TrackSummarySchema = Schema.Struct({
   passRate: Schema.Finite,
   checksPassed: Schema.Int,
   checksTotal: Schema.Int,
+  oracleViolationsTotal: Schema.Int,
+  oracleViolations: SpreadStatsSchema,
+  proverPassed: Schema.Int,
+  proverFailed: Schema.Int,
+  proverUnknownTotal: Schema.Int,
+  proverUnknown: SpreadStatsSchema,
+  proverTotal: Schema.Int,
   durationMs: SpreadStatsSchema,
   tokens: Schema.optionalKey(SpreadStatsSchema),
 });
@@ -98,6 +127,13 @@ export const TaskConditionStatsSchema = Schema.Struct({
   passRate: Schema.Finite,
   checksTotalPerRun: Schema.Int,
   checksPassed: SpreadStatsSchema,
+  oracleViolationsTotal: Schema.Int,
+  oracleViolations: SpreadStatsSchema,
+  proverPassed: Schema.Int,
+  proverFailed: Schema.Int,
+  proverUnknownTotal: Schema.Int,
+  proverUnknown: SpreadStatsSchema,
+  proverTotal: Schema.Int,
   durationMs: SpreadStatsSchema,
   tokens: Schema.optionalKey(SpreadStatsSchema),
 });

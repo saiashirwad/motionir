@@ -101,7 +101,7 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
               ? "FAIL"
               : "ERR";
           yield* Console.log(
-            `[${tag}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}) in ${(run.durationMs / 1000).toFixed(1)}s`,
+            `[${tag}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}, ${graded.oracleViolations} bugs, prover ${graded.proverPassed}p/${graded.proverFailed}f/${graded.proverUnknown}u) in ${(run.durationMs / 1000).toFixed(1)}s`,
           );
           return {
             taskId: task.id,
@@ -114,9 +114,18 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
             ...(graded.loadError === undefined
               ? {}
               : { loadError: graded.loadError }),
+            shapePassed: graded.shapePassed,
+            shapeFailed: graded.shapeFailed,
+            shapeTotal: graded.shapeTotal,
+            oraclePassed: graded.oraclePassed,
+            oracleViolations: graded.oracleViolations,
+            oracleTotal: graded.oracleTotal,
+            proverPassed: graded.proverPassed,
+            proverFailed: graded.proverFailed,
+            proverUnknown: graded.proverUnknown,
+            proverTotal: graded.proverTotal,
             checksPassed: graded.checksPassed,
             checksFailed: graded.checksFailed,
-            checksUnknown: graded.checksUnknown,
             checksTotal: graded.checksTotal,
             durationMs: run.durationMs,
             gradeMs: graded.gradeMs,
