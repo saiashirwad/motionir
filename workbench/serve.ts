@@ -1,28 +1,40 @@
 import { BunServices } from "@effect/platform-bun";
 import { Prover, SceneLoader } from "@motionir/effect";
-import { Effect, Layer, ManagedRuntime, Option, Schema, Stream } from "effect";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import {
+  Effect,
+  FileSystem,
+  Layer,
+  ManagedRuntime,
+  Option,
+  Path,
+  Schema,
+  Stream,
+} from "effect";
 import index from "./index.html";
 import { Loaded, loadedOf } from "./load.ts";
 
-const examplesDir = join(import.meta.dir, "..", "examples");
-
-const examples = () =>
-  readdirSync(examplesDir)
-    .filter((file) => file.endsWith(".ts"))
-    .map((file) => file.slice(0, -3))
-    .sort();
-
 const runtime = ManagedRuntime.make(
   Layer.mergeAll(SceneLoader.layer, Prover.layer).pipe(
-    Layer.provide(BunServices.layer),
+    Layer.provideMerge(BunServices.layer),
   ),
 );
 
+const listExamples = Effect.fn("listExamples")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const examplesDir = path.join(import.meta.dir, "..", "examples");
+  const entries = yield* fs.readDirectory(examplesDir);
+  return entries
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => file.slice(0, -3))
+    .sort();
+});
+
 const example = Effect.fn("example")(function* (name: string) {
+  const path = yield* Path.Path;
+  const examplesDir = path.join(import.meta.dir, "..", "examples");
   const loaded = yield* (yield* SceneLoader).load(
-    join(examplesDir, `${name}.ts`),
+    path.join(examplesDir, `${name}.ts`),
     Option.none(),
   );
   const timed = yield* Stream.runCollect(
@@ -41,10 +53,12 @@ const server = Bun.serve({
   port: Number(Bun.env.PORT ?? 4321),
   development: true,
   routes: {
-    "/api/examples": () => Response.json(examples()),
+    "/api/examples": async () =>
+      Response.json(await runtime.runPromise(listExamples())),
     "/api/examples/:name": async (request) => {
       const { name } = request.params;
-      if (!examples().includes(name))
+      const available = await runtime.runPromise(listExamples());
+      if (!available.includes(name))
         return Response.json(
           { error: `no example named ${name}` },
           { status: 404 },

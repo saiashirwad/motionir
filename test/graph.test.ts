@@ -367,3 +367,29 @@ test("source files contain no hand-written structural type guards", () => {
   );
   expect(offenders).toEqual([]);
 });
+
+const bannedNodeToolingModules = new Set([
+  "node:fs",
+  "node:fs/promises",
+  "node:path",
+  "node:os",
+  "node:child_process",
+]);
+
+test("Effect tooling uses Effect FileSystem/Path/ChildProcess instead of node:* IO", () => {
+  const effectTooling = [
+    ...sources(join(packagesDir, "cli", "src")),
+    ...sources(join(packagesDir, "effect", "src")),
+    ...playerDemo,
+    ...workbench,
+  ];
+  const offenders = effectTooling.flatMap((path) =>
+    specifiersOf(path, true)
+      .filter((s) => bannedNodeToolingModules.has(s))
+      .map(
+        (s) =>
+          `${rel(path)}: ${s} — use Effect FileSystem, Path, or ChildProcess services from "effect" with BunServices.layer`,
+      ),
+  );
+  expect(offenders).toEqual([]);
+});
