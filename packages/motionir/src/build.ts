@@ -1,6 +1,5 @@
 import { caller } from "./caller.ts";
 import { stringsOf } from "./evaluate.ts";
-import type { Face } from "./font.ts";
 import { inter } from "./fonts/inter.ts";
 import {
   freeze,
@@ -15,21 +14,31 @@ import {
   type Location,
   type Paint,
   type PaintStop,
-  type Param,
   type PathSeg,
   type SceneIR,
   type Vec,
 } from "./ir.ts";
+import {
+  alignLayers,
+  attachLayer,
+  layoutGrid,
+  layoutStack,
+  normalizePadding,
+  type BuildState,
+} from "./layout.ts";
 import { baselineOf, boxOf, stackOf, uncovered } from "./text.ts";
 import {
   mkScene,
   SceneError,
+  type BoxProps,
+  type BoxRef,
   type Check,
   type ChoiceRef,
   type ClipProps,
   type ClockRef,
   type ColorInput,
   type Driver,
+  type GridProps,
   type GroupMembers,
   type GroupProps,
   type LayerRef,
@@ -42,9 +51,11 @@ import {
   type SceneOptions,
   type Scope,
   type SpanOptions,
+  type StackProps,
   type StaggerOptions,
   type StrokeProps,
   type TextMetrics,
+  type TextProps,
   type TextStyle,
   type UnwrapValue,
   type Value,
@@ -326,21 +337,10 @@ function mapBinding<A, B>(
   }
 }
 
-interface State {
-  readonly layers: Record<string, Layer>;
-  readonly children: Map<string, string[]>;
-  readonly bindings: Record<string, Bindings>;
-  readonly clocks: Record<string, Clock>;
-  readonly params: Record<string, Param>;
-  readonly sources: Record<string, Location>;
-  readonly taken: Set<string>;
-  readonly fonts: ReadonlyArray<Face>;
-}
-
 const reservedKeys = ["ref", "id", "kind"] as const;
 
 function claim(
-  state: State,
+  state: BuildState,
   table: string,
   id: string,
   source: Location,
@@ -397,7 +397,7 @@ function propBindings(props: BindableProps): Bindings {
 }
 
 function resolveStart(
-  state: State,
+  state: BuildState,
   id: string,
   options: SpanOptions,
   parent: string,
@@ -547,7 +547,11 @@ function attachMembers(
   return { ...members, ...ref };
 }
 
-function makeScope(state: State, prefix: string, container: string): Scope {
+function makeScope(
+  state: BuildState,
+  prefix: string,
+  container: string,
+): Scope {
   const full = (id: string) => `${prefix}${id}`;
   const parentId = (driver: Driver | undefined) => driver?.id ?? rootClock;
 
@@ -561,10 +565,76 @@ function makeScope(state: State, prefix: string, container: string): Scope {
     claim(state, "layers", layerId, source);
     state.layers[layerId] = layer;
     state.children.get(container)!.push(layerId);
+    state.parents.set(layerId, container);
     if (layer.kind === "group") state.children.set(layerId, []);
     const bound = propBindings(props);
     if (Object.keys(bound).length > 0) state.bindings[layerId] = bound;
     return { ref: "layer", id: layerId, kind: layer.kind };
+  };
+
+  const declareGroupLayer = (
+    id: string,
+    props: GroupProps,
+    source: Location,
+  ): LayerRef<"group"> =>
+    declareLayer(
+      id,
+      props.clip !== undefined
+        ? { kind: "group", children: [], clip: clipShapeOf(props.clip.shape) }
+        : { kind: "group", children: [] },
+      props.clip !== undefined
+        ? {
+            ...props,
+            ...(props.clip.size !== undefined ? { size: props.clip.size } : {}),
+            ...(props.clip.radius !== undefined
+              ? { radius: props.clip.radius }
+              : {}),
+          }
+        : props,
+      source,
+    );
+
+  const declareTextLayer = (
+    id: string,
+    props: TextProps,
+    source: Location,
+  ): LayerRef<"text"> => {
+    const { fontSize = 16, weight = 400, anchor = "middle" } = props;
+    const stack = stackOf(state.fonts, weight);
+    if (stack.length === 0) {
+      throw new SceneError([
+        {
+          path: `layers.${full(id)}`,
+          message:
+            "text layer requires at least one font in scene options.fonts",
+        },
+      ]);
+    }
+    const font = stack.map((face) => face.family).join(", ");
+    const strings = stringsOf(state.params, toBinding(props.content));
+    const issues = strings.flatMap((text) =>
+      uncovered(stack, text).map((char) => ({
+        path: `layers.${full(id)}`,
+        message: `${font} has no glyph for ${JSON.stringify(char)}`,
+      })),
+    );
+    if (issues.length > 0) throw new SceneError(issues);
+    return declareLayer(
+      id,
+      {
+        kind: "text",
+        font,
+        fontSize,
+        weight,
+        anchor,
+        baseline: baselineOf(stack, fontSize),
+        metrics: Object.fromEntries(
+          strings.map((text) => [text, boxOf(stack, fontSize, anchor, text)]),
+        ),
+      },
+      props,
+      source,
+    );
   };
 
   const declareClock = (
@@ -598,24 +668,169 @@ function makeScope(state: State, prefix: string, container: string): Scope {
     const source = caller();
     const props = typeof second === "function" ? {} : second;
     const body = typeof second === "function" ? second : third!;
-    const ref = declareLayer(
-      id,
-      props.clip !== undefined
-        ? { kind: "group", children: [], clip: clipShapeOf(props.clip.shape) }
-        : { kind: "group", children: [] },
-      props.clip !== undefined
-        ? {
-            ...props,
-            ...(props.clip.size !== undefined ? { size: props.clip.size } : {}),
-            ...(props.clip.radius !== undefined
-              ? { radius: props.clip.radius }
-              : {}),
-          }
-        : props,
-      source,
-    );
+    const ref = declareGroupLayer(id, props, source);
     const result = body(makeScope(state, `${ref.id}/`, ref.id));
     return attachMembers(ref, result);
+  }
+
+  const buildBox = (
+    id: string,
+    props: BoxProps,
+    kind: "box" | "badge",
+    source: Location,
+  ): BoxRef => {
+    const defaultPadding: Vec = kind === "badge" ? [12, 6] : [18, 12];
+    const [px, py] = normalizePadding(
+      props.padding,
+      defaultPadding,
+      `layers.${full(id)}.padding`,
+    );
+    if (
+      props.minSize !== undefined &&
+      (!Number.isFinite(props.minSize[0]) ||
+        !Number.isFinite(props.minSize[1]) ||
+        props.minSize[0] < 0 ||
+        props.minSize[1] < 0)
+    ) {
+      throw new SceneError([
+        {
+          path: `layers.${full(id)}.minSize`,
+          message: "minSize must be non-negative finite numbers",
+        },
+      ]);
+    }
+    const fontSize = props.fontSize ?? (kind === "badge" ? 12 : 14);
+    const weight = props.weight ?? 600;
+    const stack = stackOf(state.fonts, weight);
+    if (stack.length === 0) {
+      throw new SceneError([
+        {
+          path: `layers.${full(id)}`,
+          message:
+            "text layer requires at least one font in scene options.fonts",
+        },
+      ]);
+    }
+    const font = stack.map((face) => face.family).join(", ");
+    const strings = stringsOf(state.params, toBinding(props.label));
+    const missing = strings.flatMap((text) =>
+      uncovered(stack, text).map((char) => ({
+        path: `layers.${full(id)}/label`,
+        message: `${font} has no glyph for ${JSON.stringify(char)}`,
+      })),
+    );
+    if (missing.length > 0) throw new SceneError(missing);
+    let maxW = 0;
+    let maxH = 0;
+    for (const text of strings) {
+      const m = boxOf(stack, fontSize, "middle", text);
+      maxW = Math.max(maxW, m.max[0] - m.min[0]);
+      maxH = Math.max(maxH, m.max[1] - m.min[1]);
+    }
+    const autoSize: Vec = [
+      Math.max(props.minSize?.[0] ?? 0, Math.ceil(maxW + px * 2)),
+      Math.max(props.minSize?.[1] ?? 0, Math.ceil(maxH + py * 2)),
+    ];
+    const resolvedSize = props.size ?? autoSize;
+    const defaultRadius =
+      kind === "badge"
+        ? (Array.isArray(resolvedSize) ? resolvedSize[1] : autoSize[1]) / 2
+        : 10;
+    const ref = declareGroupLayer(
+      id,
+      {
+        ...(props.offset !== undefined ? { offset: props.offset } : {}),
+        ...(props.rotate !== undefined ? { rotate: props.rotate } : {}),
+        ...(props.scale !== undefined ? { scale: props.scale } : {}),
+        ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
+        ...(props.visible !== undefined ? { visible: props.visible } : {}),
+      },
+      source,
+    );
+    const childPrefix = `${ref.id}/`;
+    const declareChild = <K extends Layer["kind"]>(
+      childId: string,
+      layer: Extract<Layer, { kind: K }>,
+      childProps: BindableProps,
+    ): LayerRef<K> => {
+      const fullChild = `${childPrefix}${childId}`;
+      claim(state, "layers", fullChild, source);
+      state.layers[fullChild] = layer;
+      state.children.get(ref.id)!.push(fullChild);
+      state.parents.set(fullChild, ref.id);
+      const bound = propBindings(childProps);
+      if (Object.keys(bound).length > 0) state.bindings[fullChild] = bound;
+      return { ref: "layer", id: fullChild, kind: layer.kind };
+    };
+    const box = declareChild(
+      "box",
+      { kind: "rect" },
+      {
+        size: resolvedSize,
+        radius: props.radius ?? defaultRadius,
+        ...(props.fill !== undefined ? { fill: props.fill } : {}),
+        ...(props.stroke !== undefined ? { stroke: props.stroke } : {}),
+      },
+    );
+    const label = declareChild(
+      "label",
+      {
+        kind: "text",
+        font,
+        fontSize,
+        weight,
+        anchor: "middle",
+        baseline: baselineOf(stack, fontSize),
+        metrics: Object.fromEntries(
+          strings.map((text) => [text, boxOf(stack, fontSize, "middle", text)]),
+        ),
+      },
+      {
+        content: props.label,
+        ...(props.labelFill !== undefined ? { fill: props.labelFill } : {}),
+      },
+    );
+    return { ...ref, box, label };
+  };
+
+  function buildStack<T = void>(
+    id: string,
+    props: StackProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T {
+    const source = caller();
+    const ref = declareGroupLayer(id, props, source);
+    const result = body(makeScope(state, `${ref.id}/`, ref.id));
+    layoutStack(
+      state,
+      ref.id,
+      props.direction,
+      props.gap ?? 0,
+      props.align ?? "center",
+    );
+    return attachMembers(ref, result) as [T] extends [void]
+      ? LayerRef<"group">
+      : LayerRef<"group"> & T;
+  }
+
+  function buildGrid<T = void>(
+    id: string,
+    props: GridProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T {
+    const source = caller();
+    const ref = declareGroupLayer(id, props, source);
+    const result = body(makeScope(state, `${ref.id}/`, ref.id));
+    layoutGrid(
+      state,
+      ref.id,
+      props.columns,
+      props.gap ?? 0,
+      props.align ?? "center",
+    );
+    return attachMembers(ref, result) as [T] extends [void]
+      ? LayerRef<"group">
+      : LayerRef<"group"> & T;
   }
 
   const self: Scope = {
@@ -638,47 +853,18 @@ function makeScope(state: State, prefix: string, container: string): Scope {
         props,
         caller(),
       ),
-    text(id, props) {
-      const source = caller();
-      const { fontSize = 16, weight = 400, anchor = "middle" } = props;
-      const stack = stackOf(state.fonts, weight);
-      if (stack.length === 0) {
-        throw new SceneError([
-          {
-            path: `layers.${full(id)}`,
-            message:
-              "text layer requires at least one font in scene options.fonts",
-          },
-        ]);
-      }
-      const font = stack.map((face) => face.family).join(", ");
-      const strings = stringsOf(state.params, toBinding(props.content));
-      const issues = strings.flatMap((text) =>
-        uncovered(stack, text).map((char) => ({
-          path: `layers.${full(id)}`,
-          message: `${font} has no glyph for ${JSON.stringify(char)}`,
-        })),
-      );
-      if (issues.length > 0) throw new SceneError(issues);
-      return declareLayer(
-        id,
-        {
-          kind: "text",
-          font,
-          fontSize,
-          weight,
-          anchor,
-          baseline: baselineOf(stack, fontSize),
-          metrics: Object.fromEntries(
-            strings.map((text) => [text, boxOf(stack, fontSize, anchor, text)]),
-          ),
-        },
-        props,
-        source,
-      );
-    },
+    text: (id, props) => declareTextLayer(id, props, caller()),
     image: (id, props) =>
       declareLayer(id, { kind: "image", src: props.src }, props, caller()),
+    box: (id, props) => buildBox(id, props, "box", caller()),
+    badge: (id, props) => buildBox(id, props, "badge", caller()),
+    stack: buildStack,
+    grid: buildGrid,
+    align: (targets, options) => alignLayers(state, targets, options),
+    attach: (target, anchor, options) => {
+      attachLayer(state, target, anchor, options);
+      return target;
+    },
     span(id, options) {
       const source = caller();
       const clockId = full(id);
@@ -812,9 +998,12 @@ export function scene<R>(
     | ((refs: R, scene: Scene<R>) => ReadonlyArray<Check>)
     | ReadonlyArray<Check>,
 ): Scene<R> {
-  const state: State = {
+  const state: BuildState = {
+    size: options.size,
+    duration: options.duration ?? 0,
     layers: { [rootId]: { kind: "group", children: [] } },
     children: new Map([[rootId, []]]),
+    parents: new Map(),
     bindings: {},
     clocks: {},
     params: {},

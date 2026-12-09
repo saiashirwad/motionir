@@ -166,6 +166,55 @@ export interface TextMetrics {
   readonly baseline: number;
 }
 
+export type Padding = number | Vec;
+export type StackDirection = "row" | "col";
+export type CrossAlign = "start" | "center" | "end";
+export type AlignX = "left" | "center" | "right";
+export type AlignY = "top" | "center" | "bottom";
+export type Side = "top" | "bottom" | "left" | "right";
+
+export interface BoxProps extends TransformProps {
+  readonly label: Prop<"content">;
+  readonly padding?: Padding;
+  readonly minSize?: Vec;
+  readonly size?: Prop<"size">;
+  readonly radius?: Prop<"radius">;
+  readonly fill?: Prop<"fill">;
+  readonly stroke?: StrokeProps;
+  readonly labelFill?: Prop<"fill">;
+  readonly fontSize?: number;
+  readonly weight?: number;
+}
+
+export type BoxRef = LayerRef<"group"> & {
+  readonly box: LayerRef<"rect">;
+  readonly label: LayerRef<"text">;
+};
+
+export interface StackProps extends GroupProps {
+  readonly direction: StackDirection;
+  readonly gap?: number;
+  readonly align?: CrossAlign;
+}
+
+export interface GridProps extends GroupProps {
+  readonly columns: number;
+  readonly gap?: number | Vec;
+  readonly align?: CrossAlign;
+}
+
+export interface AlignOptions {
+  readonly x?: AlignX;
+  readonly y?: AlignY;
+  readonly to?: LayerRef | Vec;
+}
+
+export interface AttachOptions {
+  readonly side: Side;
+  readonly align?: CrossAlign;
+  readonly gap?: number;
+}
+
 export interface ImageProps extends TransformProps {
   readonly src: string;
   readonly size?: Prop<"size">;
@@ -208,6 +257,24 @@ export interface Scope {
   path(id: string, props: PathProps): LayerRef<"path">;
   text(id: string, props: TextProps): LayerRef<"text">;
   image(id: string, props: ImageProps): LayerRef<"image">;
+  box(id: string, props: BoxProps): BoxRef;
+  badge(id: string, props: BoxProps): BoxRef;
+  stack<T = void>(
+    id: string,
+    props: StackProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
+  grid<T = void>(
+    id: string,
+    props: GridProps,
+    body: (g: Scope) => T,
+  ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
+  align(targets: ReadonlyArray<LayerRef>, options: AlignOptions): void;
+  attach<L extends LayerRef>(
+    target: L,
+    anchor: LayerRef,
+    options: AttachOptions,
+  ): L;
   span(id: string, options: SpanOptions): ClockRef;
   stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
   loop(

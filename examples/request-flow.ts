@@ -34,94 +34,65 @@ export const requestFlow = scene(
         en: "Request Pipeline",
         ja: "リクエスト経路",
       }),
-      offset: keyframes(intro, [0, [280, 56], easing.out], [0.5, [280, 48]]),
+      offset: keyframes(intro, [0, [0, 56], easing.out], [0.5, [0, 48]]),
       fontSize: 20,
       weight: 700,
       fill: ink,
     });
+    s.align([title], { x: "center" });
 
-    const makeNode = (
-      id: string,
-      x: number,
-      clock: (typeof reveal)[number],
-      en: string,
-      ja: string,
-    ) =>
-      s.group(
-        id,
-        {
-          offset: keyframes(clock, [0, [x, 150], easing.out], [0.4, [x, 136]]),
-          visible: clock.started,
-        },
-        (g) => {
-          const box = g.rect("box", {
-            size: [124, 52],
-            radius: 12,
-            fill: cardFill,
-            stroke: { width: 1.5, color: borderFill },
-          });
-          const label = g.text("label", {
-            content: locale.match({ en, ja }),
-            fontSize: 14,
-            weight: 600,
-            fill: ink,
-          });
-          return { box, label };
-        },
-      );
+    const cardStyle = {
+      padding: [20, 14] as const,
+      radius: 12,
+      fill: cardFill,
+      stroke: { width: 1.5, color: borderFill },
+      labelFill: ink,
+      fontSize: 14,
+      weight: 600,
+    };
 
-    const gateway = makeNode(
-      "gateway",
-      104,
-      reveal[0]!,
-      "Gateway",
-      "ゲートウェイ",
-    );
-    const worker = makeNode("worker", 280, reveal[1]!, "Worker", "ワーカー");
-    const storage = makeNode(
-      "storage",
-      456,
-      reveal[2]!,
-      "Storage",
-      "ストレージ",
+    const nodes = s.stack(
+      "nodes",
+      { direction: "row", gap: 48, offset: [280, 136] },
+      (row) => {
+        const makeNode = (
+          id: string,
+          clock: (typeof reveal)[number],
+          en: string,
+          ja: string,
+        ) =>
+          row.box(id, {
+            ...cardStyle,
+            label: locale.match({ en, ja }),
+            offset: keyframes(clock, [0, [0, 14], easing.out], [0.4, [0, 0]]),
+            visible: clock.started,
+          });
+        return {
+          gateway: makeNode("gateway", reveal[0]!, "Gateway", "ゲートウェイ"),
+          worker: makeNode("worker", reveal[1]!, "Worker", "ワーカー"),
+          storage: makeNode("storage", reveal[2]!, "Storage", "ストレージ"),
+        };
+      },
     );
 
-    s.path("linkGw", {
-      points: [
-        [166, 136],
-        [218, 136],
-      ],
-      stroke: { width: 2, color: lineColor },
-    });
-    s.path("linkWs", {
-      points: [
-        [342, 136],
-        [394, 136],
-      ],
-      stroke: { width: 2, color: lineColor },
-    });
-    s.path("bus", {
-      points: [
-        [104, 162],
-        [104, 212],
-        [456, 212],
-        [456, 162],
-      ],
-      stroke: { width: 2, color: lineColor },
-    });
-    s.path("busTap", {
-      points: [
-        [280, 162],
-        [280, 212],
-      ],
-      stroke: { width: 2, color: lineColor },
-    });
+    const bus = s.attach(
+      s.path("bus", {
+        points: [
+          [-160, 0],
+          [160, 0],
+        ],
+        stroke: { width: 2, color: lineColor },
+      }),
+      nodes,
+      { side: "bottom", gap: 44 },
+    );
 
     const packet = s.ellipse("packet", {
       size: [14, 14],
-      offset: keyframes(pulse, [0, [104, 212]], [2, [456, 212]]),
+      offset: keyframes(pulse, [0, [120, 0]], [2, [440, 0]]),
       fill: theme.match({ dark: "#38bdf8", light: "#0284c7" }),
     });
+    s.align([packet], { y: "center", to: bus });
 
     return {
       theme,
@@ -131,9 +102,9 @@ export const requestFlow = scene(
       pulse,
       backdrop,
       title,
-      gateway,
-      worker,
-      storage,
+      gateway: nodes.gateway,
+      worker: nodes.worker,
+      storage: nodes.storage,
       packet,
     };
   },

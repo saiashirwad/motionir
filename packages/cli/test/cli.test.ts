@@ -97,12 +97,12 @@ describe("prove", () => {
         expect.stringMatching(
           /^✗ 1 BUG: packet badge never overlaps callout box  \(apart, [\d.]+ ms\)$/,
         ),
-        "    at     examples/bug-diagram-overlap.ts:133:5",
+        "    at     examples/bug-diagram-overlap.ts:90:5",
         "    why    packet overlaps callout/box",
-        "    layer  callout/box at examples/bug-diagram-overlap.ts:98:21",
-        "    layer  packet at examples/bug-diagram-overlap.ts:113:22",
+        "    layer  callout/box at examples/bug-diagram-overlap.ts:59:9",
+        "    layer  packet at examples/bug-diagram-overlap.ts:69:22",
         "    when   --at 2",
-        "    fails  1s to 3s",
+        "    fails  0.994s to 3.006s",
         "    see    motionir frame examples/bug-diagram-overlap.ts --check 1",
       ]);
     }),
@@ -126,10 +126,10 @@ describe("prove", () => {
       expect(report.outcomes[1]).toMatchObject({
         index: 2,
         outcome: {
-          check: { source: { file: diagram, line: 137 } },
+          check: { source: { file: diagram, line: 94 } },
           counterexample: { trace: { params: { density: "verbose" } } },
         },
-        sources: { "worker/label": { file: diagram } },
+        sources: { "nodes/worker/label": { file: diagram } },
       });
     }),
   );
@@ -192,7 +192,7 @@ describe("frame", () => {
         "--param",
         "density=verbose",
         "--mark",
-        "worker/box",
+        "nodes/worker/box",
         "--out",
         out,
         "--json",
@@ -205,7 +205,7 @@ describe("frame", () => {
             time: 1,
             params: { theme: "light", density: "verbose" },
           },
-          marks: ["worker/box"],
+          marks: ["nodes/worker/box"],
           box: [16, 16, 520, 260],
         },
         expect.objectContaining({ label: "t=2s", box: [552, 16, 520, 260] }),
