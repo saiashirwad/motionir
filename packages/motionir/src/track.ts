@@ -4,7 +4,6 @@ import {
   defaults,
   ease,
   isDiscrete,
-  isPaint,
   mix,
   own,
   paintChannelRange,
@@ -18,6 +17,7 @@ import { time as global } from "./ir.ts";
 import type {
   Binding,
   Clock,
+  Color,
   Ease,
   Event,
   Keyframe,
@@ -25,6 +25,7 @@ import type {
   Property,
   PropertyMap,
   SceneIR,
+  Vec,
 } from "./ir.ts";
 import {
   add,
@@ -203,19 +204,36 @@ function copy<T>(
     );
 }
 
-const same = (a: unknown, b: unknown): boolean =>
-  a === b ||
-  (Array.isArray(a) &&
-    Array.isArray(b) &&
-    a.length === b.length &&
-    a.every((x, i) => x === b[i])) ||
-  (isPaint(a) &&
-    isPaint(b) &&
-    a.kind === "solid" &&
-    b.kind === "solid" &&
-    a.color.every((x, i) => x === b.color[i]));
+type PropertyValue = PropertyMap[Property];
 
-function simplify<T>(line: Builder<T>): Line<T> {
+const isTuple = (value: PropertyValue): value is Vec | Color =>
+  Array.isArray(value);
+
+const asPaint = (value: PropertyValue): Paint | undefined =>
+  typeof value === "number" ||
+  typeof value === "string" ||
+  typeof value === "boolean" ||
+  isTuple(value)
+    ? undefined
+    : value;
+
+const same = (a: PropertyValue, b: PropertyValue): boolean => {
+  if (a === b) return true;
+  if (isTuple(a) && isTuple(b)) {
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  }
+  const pa = asPaint(a);
+  const pb = asPaint(b);
+  return (
+    pa !== undefined &&
+    pb !== undefined &&
+    pa.kind === "solid" &&
+    pb.kind === "solid" &&
+    pa.color.every((x, i) => x === pb.color[i])
+  );
+};
+
+function simplify<T extends PropertyValue>(line: Builder<T>): Line<T> {
   const out = start(line.points[0]!, line.shapes[0]!);
   for (let i = 1; i < line.knots.length; i++) {
     const before = out.shapes[out.shapes.length - 1]!;
@@ -224,7 +242,7 @@ function simplify<T>(line: Builder<T>): Line<T> {
       before.kind === "hold" &&
       after.kind === "hold" &&
       same(before.value, after.value) &&
-      same(before.value, line.points[i])
+      same(before.value, line.points[i]!)
     )
       continue;
     knot(out, line.knots[i]!, line.points[i]!, after);
@@ -722,9 +740,11 @@ export function componentRange(
   i: number,
 ): readonly [number, number] {
   if (typeof value === "number") return [value, value];
-  if (isPaint(value)) return paintChannelRange(value, i);
-  const n = (value as ReadonlyArray<number>)[i]!;
-  return [n, n];
+  if (Array.isArray(value)) {
+    const n = (value as ReadonlyArray<number>)[i]!;
+    return [n, n];
+  }
+  return paintChannelRange(value as Paint, i);
 }
 
 export function componentLin(value: unknown, i: number): Lin {
@@ -742,7 +762,7 @@ function clip(x: Lin, a: number, b: number): Lin {
   };
 }
 
-function shapeLin<T>(
+function shapeLin<T extends PropertyValue>(
   shape: Shape<T>,
   cell: Cell,
   a: number,
@@ -781,7 +801,8 @@ function shapeLin<T>(
       const target = shapeLin(shape.to, cell, a, b, i);
       const p = progressLin(shape.t0, shape.t1, shape.ease, cell, a, b);
       const mixed = add(from, mul(cell, sub(target, from), p));
-      return isPaint(shape.from) && shape.from.kind !== "solid"
+      const fromPaint = asPaint(shape.from);
+      return fromPaint !== undefined && fromPaint.kind !== "solid"
         ? hull(cell, hull(cell, from, target), mixed)
         : mixed;
     }
@@ -852,7 +873,7 @@ function seal<P extends Property>(
         if (!(
           s.kind === "hold" &&
           same(s.value, value) &&
-          same(points[j], value)
+          same(points[j]!, value)
         ))
           throw new Error("a discrete track changes inside the cell");
       }

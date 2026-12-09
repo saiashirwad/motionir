@@ -54,9 +54,15 @@ export async function loadFonts(
           weight: String(weight),
         })
           .load()
-          .then((face) => {
-            document.fonts.add(face);
-          });
+          .then(
+            (face) => {
+              document.fonts.add(face);
+            },
+            (error) => {
+              if (loadedFaces.get(key) === pending) loadedFaces.delete(key);
+              throw error;
+            },
+          );
         loadedFaces.set(key, pending);
       }
       return pending;

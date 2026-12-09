@@ -276,12 +276,12 @@ describe("match and is", () => {
   test("match without default omits it", () => {
     const s = scene({ size: [10, 10] }, (r) => {
       const c = r.choice("c", ["a", "b"]);
-      r.rect("x", { opacity: c.match({ a: 1 }) });
+      r.rect("x", { opacity: c.match({ a: 1, b: 0 }) });
     });
     expect(s.ir.bindings.x?.opacity).toEqual({
       kind: "match",
       param: "c",
-      cases: { a: { kind: "const", value: 1 } },
+      cases: { a: { kind: "const", value: 1 }, b: { kind: "const", value: 0 } },
     });
   });
 
@@ -554,6 +554,34 @@ describe("errors", () => {
         }),
       )[0]?.path,
     ).toBe("params.c");
+  });
+
+  test("hex rejects malformed inputs with SceneError", () => {
+    for (const bad of [
+      "",
+      "#",
+      "#12",
+      "#12345",
+      "#1234567",
+      "#123456789",
+      "red",
+      "fff",
+      "##fff",
+      "#gggggg",
+    ]) {
+      expect(issues(() => hex(bad))[0]?.path).toBe("color");
+    }
+    expect(hex("#0f8f")).toEqual([0, 1, 0x88 / 255, 1]);
+  });
+
+  test("empty fonts with text throws SceneError", () => {
+    expect(
+      issues(() =>
+        scene({ size: [200, 100], fonts: [] }, (s) => {
+          s.text("t", { content: "" });
+        }),
+      )[0]?.path,
+    ).toBe("layers.t");
   });
 });
 

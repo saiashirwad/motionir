@@ -177,3 +177,82 @@ test("text metrics are well-formed boxes for every reachable content", () => {
     { path: "layers.t.metrics", message: 'no metrics for content "B"' },
   ]);
 });
+
+test("validateIR rejects out-of-range opacity, negative radius/strokeWidth, out-of-range colors, non-positive weight, and duplicate keyframe times", () => {
+  expect(
+    issuesOf(() =>
+      scene({ size: [100, 100] }, (s) => void s.rect("r", { opacity: -0.1 })),
+    )[0]?.message,
+  ).toBe("opacity must be within [0, 1]");
+  expect(
+    issuesOf(() =>
+      scene({ size: [100, 100] }, (s) => void s.rect("r", { opacity: 1.5 })),
+    )[0]?.message,
+  ).toBe("opacity must be within [0, 1]");
+  expect(
+    issuesOf(() =>
+      scene({ size: [100, 100] }, (s) => void s.rect("r", { radius: -5 })),
+    )[0]?.message,
+  ).toBe("radius must not be negative");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) => void s.rect("r", { stroke: { width: -2, color: "#fff" } }),
+      ),
+    )[0]?.message,
+  ).toBe("strokeWidth must not be negative");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) => void s.rect("r", { fill: [1.5, 0, 0, 1] }),
+      ),
+    )[0]?.message,
+  ).toBe("solid paint color channels must be within [0, 1]");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) =>
+          void s.rect("r", {
+            fill: linear(
+              [0, 0],
+              [1, 0],
+              [
+                [0, [-0.1, 0, 0, 1]],
+                [1, [1, 1, 1, 1]],
+              ],
+            ),
+          }),
+      ),
+    )[0]?.message,
+  ).toBe("gradient paint stops must be [offset, color] pairs in [0, 1]");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) => void s.rect("r", { stroke: { width: 1, color: [0, 0, 2, 1] } }),
+      ),
+    )[0]?.message,
+  ).toBe("strokeColor channels must be within [0, 1]");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100] },
+        (s) => void s.text("t", { content: "A", weight: 0 }),
+      ),
+    )[0]?.message,
+  ).toBe("weight must be a positive finite number");
+  expect(
+    issuesOf(() =>
+      scene(
+        { size: [100, 100], duration: 2 },
+        (s) =>
+          void s.rect("r", {
+            opacity: keyframes(time, [1, 0], [1, 1]),
+          }),
+      ),
+    )[0]?.message,
+  ).toBe("keyframes must have strictly increasing at times");
+});

@@ -9,6 +9,8 @@ export interface Lin {
   readonly r: number;
   readonly lo: number;
   readonly hi: number;
+  readonly lb?: ReadonlyArray<Lin>;
+  readonly ub?: ReadonlyArray<Lin>;
 }
 
 export interface Cell {
@@ -302,7 +304,52 @@ function extreme(cell: Cell, a: Lin, b: Lin, sign: 1 | -1): Lin {
     sign < 0
       ? [Math.min(al, bl), Math.min(ah, bh)]
       : [Math.max(al, bl), Math.max(ah, bh)];
-  return make(out.c, out.k, out.e, out.r, lo, hi);
+  const base = make(out.c, out.k, out.e, out.r, lo, hi);
+  if (sign > 0)
+    return {
+      ...base,
+      lb: [...(a.lb ?? [a]), ...(b.lb ?? [b])].slice(0, 4),
+    };
+  return {
+    ...base,
+    ub: [...(a.ub ?? [a]), ...(b.ub ?? [b])].slice(0, 4),
+  };
+}
+
+export function tightenDiff(cell: Cell, a: Lin, b: Lin, out: Lin): Lin {
+  if (
+    a.lb === undefined &&
+    a.ub === undefined &&
+    b.lb === undefined &&
+    b.ub === undefined
+  )
+    return out;
+  let { lo, hi } = out;
+  const raise = (x: Lin, y: Lin) => {
+    const [l] = range(cell, sub(x, y));
+    if (l > lo) lo = l;
+  };
+  const lower = (x: Lin, y: Lin) => {
+    const [, h] = range(cell, sub(x, y));
+    if (h < hi) hi = h;
+  };
+  if (a.lb !== undefined) {
+    for (const p of a.lb) {
+      raise(p, b);
+      if (b.ub !== undefined) for (const q of b.ub) raise(p, q);
+    }
+  }
+  if (b.ub !== undefined) for (const q of b.ub) raise(a, q);
+  if (a.ub !== undefined) {
+    for (const p of a.ub) {
+      lower(p, b);
+      if (b.lb !== undefined) for (const q of b.lb) lower(p, q);
+    }
+  }
+  if (b.lb !== undefined) for (const q of b.lb) lower(a, q);
+  return lo === out.lo && hi === out.hi
+    ? out
+    : make(out.c, out.k, out.e, out.r, lo, hi);
 }
 
 export const min = (cell: Cell, a: Lin, b: Lin): Lin => extreme(cell, a, b, -1);

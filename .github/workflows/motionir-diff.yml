@@ -31,9 +31,23 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set +e
-          bun run motionir diff "origin/${BASE_REF}" HEAD --markdown > motionir-diff.md
+          bun run motionir diff "origin/${BASE_REF}" HEAD --markdown > motionir-diff.md 2> motionir-diff.err
           status=$?
           set -e
+          if [ "$status" -ne 0 ] && [ ! -s motionir-diff.md ]; then
+            {
+              echo "<!-- motionir-diff -->"
+              echo "## MotionIR Behaviour Diff (\`origin/${BASE_REF}\` → \`HEAD\`)"
+              echo ""
+              echo "**\`motionir diff\` exited with status ${status}.**"
+              if [ -s motionir-diff.err ]; then
+                echo ""
+                echo '```'
+                cat motionir-diff.err
+                echo '```'
+              fi
+            } > motionir-diff.md
+          fi
           echo "exit_code=${status}" >> "$GITHUB_OUTPUT"
 
       - name: Post or update sticky PR comment
@@ -63,7 +77,7 @@ jobs:
               -F body=@motionir-diff.md
           fi
 
-      - name: Fail on new error-severity failures
+      - name: Fail on regressions or load errors
         if: steps.diff.outputs.exit_code != '0'
         env:
           EXIT_CODE: ${{ steps.diff.outputs.exit_code }}

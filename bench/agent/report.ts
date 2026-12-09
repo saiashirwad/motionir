@@ -22,6 +22,53 @@ export function spreadOf(values: ReadonlyArray<number>): SpreadStats {
   return { mean, min, max, std: Math.sqrt(variance) };
 }
 
+function aggregateGroup(group: ReadonlyArray<TaskRunResult>) {
+  const runsPassed = group.filter((entry) => entry.passed).length;
+  const checksPassed = group.reduce(
+    (sum, entry) => sum + entry.checksPassed,
+    0,
+  );
+  const checksTotal = group.reduce((sum, entry) => sum + entry.checksTotal, 0);
+  const violations = group.map((entry) => entry.oracleViolations);
+  const oracleViolationsTotal = violations.reduce(
+    (sum, value) => sum + value,
+    0,
+  );
+  const proverPassed = group.reduce(
+    (sum, entry) => sum + entry.proverPassed,
+    0,
+  );
+  const proverFailed = group.reduce(
+    (sum, entry) => sum + entry.proverFailed,
+    0,
+  );
+  const unknowns = group.map((entry) => entry.proverUnknown);
+  const proverUnknownTotal = unknowns.reduce((sum, value) => sum + value, 0);
+  const proverTotal = group.reduce((sum, entry) => sum + entry.proverTotal, 0);
+  const durations = group.map((entry) => entry.durationMs);
+  const tokens = group
+    .map((entry) => entry.usage?.totalTokens)
+    .filter((value): value is number => value !== undefined);
+  const outputTokens = group
+    .map((entry) => entry.usage?.outputTokens)
+    .filter((value): value is number => value !== undefined);
+  return {
+    runsPassed,
+    checksPassed,
+    checksTotal,
+    oracleViolationsTotal,
+    oracleViolations: spreadOf(violations),
+    proverPassed,
+    proverFailed,
+    proverUnknownTotal,
+    proverUnknown: spreadOf(unknowns),
+    proverTotal,
+    durations,
+    tokens,
+    outputTokens,
+  };
+}
+
 export function summarizeByCondition(
   conditions: ReadonlyArray<Condition>,
   results: ReadonlyArray<TaskRunResult>,
@@ -29,41 +76,34 @@ export function summarizeByCondition(
   return conditions.map((condition) => {
     const group = results.filter((entry) => entry.condition === condition);
     const taskIds = new Set(group.map((entry) => entry.taskId));
-    const runsPassed = group.filter((entry) => entry.passed).length;
-    const checksPassed = group.reduce(
-      (sum, entry) => sum + entry.checksPassed,
-      0,
-    );
-    const checksTotal = group.reduce(
-      (sum, entry) => sum + entry.checksTotal,
-      0,
-    );
-    const durations = group.map((entry) => entry.durationMs);
-    const tokens = group
-      .map((entry) => entry.usage?.totalTokens)
-      .filter((value): value is number => value !== undefined);
-    const outputTokens = group
-      .map((entry) => entry.usage?.outputTokens)
-      .filter((value): value is number => value !== undefined);
+    const agg = aggregateGroup(group);
     return {
       condition,
       tasksTotal: taskIds.size,
       runsTotal: group.length,
-      runsPassed,
-      passRate: group.length === 0 ? 0 : runsPassed / group.length,
-      checksPassed,
-      checksTotal,
-      checkPassRate: checksTotal === 0 ? 0 : checksPassed / checksTotal,
-      totalDurationMs: durations.reduce((sum, value) => sum + value, 0),
-      durationMs: spreadOf(durations),
-      ...(tokens.length > 0
+      runsPassed: agg.runsPassed,
+      passRate: group.length === 0 ? 0 : agg.runsPassed / group.length,
+      checksPassed: agg.checksPassed,
+      checksTotal: agg.checksTotal,
+      checkPassRate:
+        agg.checksTotal === 0 ? 0 : agg.checksPassed / agg.checksTotal,
+      oracleViolationsTotal: agg.oracleViolationsTotal,
+      oracleViolations: agg.oracleViolations,
+      proverPassed: agg.proverPassed,
+      proverFailed: agg.proverFailed,
+      proverUnknownTotal: agg.proverUnknownTotal,
+      proverUnknown: agg.proverUnknown,
+      proverTotal: agg.proverTotal,
+      totalDurationMs: agg.durations.reduce((sum, value) => sum + value, 0),
+      durationMs: spreadOf(agg.durations),
+      ...(agg.tokens.length > 0
         ? {
-            totalTokens: tokens.reduce((sum, value) => sum + value, 0),
-            tokens: spreadOf(tokens),
+            totalTokens: agg.tokens.reduce((sum, value) => sum + value, 0),
+            tokens: spreadOf(agg.tokens),
           }
         : {}),
-      ...(outputTokens.length > 0
-        ? { outputTokens: spreadOf(outputTokens) }
+      ...(agg.outputTokens.length > 0
+        ? { outputTokens: spreadOf(agg.outputTokens) }
         : {}),
     };
   });
@@ -81,28 +121,24 @@ export function summarizeByTrack(
         (entry) => entry.track === track && entry.condition === condition,
       );
       if (group.length === 0) continue;
-      const runsPassed = group.filter((entry) => entry.passed).length;
-      const checksPassed = group.reduce(
-        (sum, entry) => sum + entry.checksPassed,
-        0,
-      );
-      const checksTotal = group.reduce(
-        (sum, entry) => sum + entry.checksTotal,
-        0,
-      );
-      const tokens = group
-        .map((entry) => entry.usage?.totalTokens)
-        .filter((value): value is number => value !== undefined);
+      const agg = aggregateGroup(group);
       out.push({
         track,
         condition,
         runsTotal: group.length,
-        runsPassed,
-        passRate: runsPassed / group.length,
-        checksPassed,
-        checksTotal,
-        durationMs: spreadOf(group.map((entry) => entry.durationMs)),
-        ...(tokens.length > 0 ? { tokens: spreadOf(tokens) } : {}),
+        runsPassed: agg.runsPassed,
+        passRate: agg.runsPassed / group.length,
+        checksPassed: agg.checksPassed,
+        checksTotal: agg.checksTotal,
+        oracleViolationsTotal: agg.oracleViolationsTotal,
+        oracleViolations: agg.oracleViolations,
+        proverPassed: agg.proverPassed,
+        proverFailed: agg.proverFailed,
+        proverUnknownTotal: agg.proverUnknownTotal,
+        proverUnknown: agg.proverUnknown,
+        proverTotal: agg.proverTotal,
+        durationMs: spreadOf(agg.durations),
+        ...(agg.tokens.length > 0 ? { tokens: spreadOf(agg.tokens) } : {}),
       });
     }
   }
@@ -126,21 +162,25 @@ export function summarizeByTask(
         (entry) => entry.taskId === taskId && entry.condition === condition,
       );
       if (group.length === 0) continue;
-      const runsPassed = group.filter((entry) => entry.passed).length;
-      const tokens = group
-        .map((entry) => entry.usage?.totalTokens)
-        .filter((value): value is number => value !== undefined);
+      const agg = aggregateGroup(group);
       out.push({
         taskId,
         track,
         condition,
         runsTotal: group.length,
-        runsPassed,
-        passRate: runsPassed / group.length,
+        runsPassed: agg.runsPassed,
+        passRate: agg.runsPassed / group.length,
         checksTotalPerRun: group[0]!.checksTotal,
         checksPassed: spreadOf(group.map((entry) => entry.checksPassed)),
-        durationMs: spreadOf(group.map((entry) => entry.durationMs)),
-        ...(tokens.length > 0 ? { tokens: spreadOf(tokens) } : {}),
+        oracleViolationsTotal: agg.oracleViolationsTotal,
+        oracleViolations: agg.oracleViolations,
+        proverPassed: agg.proverPassed,
+        proverFailed: agg.proverFailed,
+        proverUnknownTotal: agg.proverUnknownTotal,
+        proverUnknown: agg.proverUnknown,
+        proverTotal: agg.proverTotal,
+        durationMs: spreadOf(agg.durations),
+        ...(agg.tokens.length > 0 ? { tokens: spreadOf(agg.tokens) } : {}),
       });
     }
   }
@@ -153,6 +193,15 @@ const sec = (ms: number): string => `${(ms / 1000).toFixed(1)}s`;
 
 const tok = (value: number): string =>
   Math.round(value).toLocaleString("en-US");
+
+const formatCountSpread = (
+  total: number,
+  stats: SpreadStats,
+  multi: boolean,
+): string =>
+  multi
+    ? `${total} (${stats.mean.toFixed(1)} ± ${stats.std.toFixed(1)}, ${stats.min}–${stats.max})`
+    : `${total}`;
 
 const formatDurationSpread = (stats: SpreadStats, multi: boolean): string =>
   multi
@@ -179,15 +228,18 @@ const formatTaskCell = (
     : stats.runsPassed === stats.runsTotal
       ? "PASS"
       : "FAIL";
-  const checks = multi
-    ? `${stats.checksPassed.mean.toFixed(1)}/${stats.checksTotalPerRun} (${stats.checksPassed.min}–${stats.checksPassed.max})`
-    : `${stats.checksPassed.mean}/${stats.checksTotalPerRun}`;
+  const bugs = multi
+    ? `${stats.oracleViolationsTotal} bugs (${stats.oracleViolations.min}–${stats.oracleViolations.max})`
+    : `${stats.oracleViolationsTotal} bugs`;
+  const unk = multi
+    ? `${stats.proverUnknownTotal} unk (${stats.proverUnknown.min}–${stats.proverUnknown.max})`
+    : `${stats.proverUnknownTotal} unk`;
   const time = multi
     ? `${sec(stats.durationMs.mean)} (${sec(stats.durationMs.min)}–${sec(stats.durationMs.max)})`
     : sec(stats.durationMs.mean);
   const tokens =
     stats.tokens === undefined ? "—" : `${tok(stats.tokens.mean)} tok`;
-  return `${rate} · ${checks} · ${time} · ${tokens}`;
+  return `${rate} · ${bugs} · ${unk} · ${time} · ${tokens}`;
 };
 
 export function renderMarkdownSummary(report: BenchmarkReport): string {
@@ -213,11 +265,11 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
     "",
     "## Summary",
     "",
-    "| Condition | Pass Rate | Checks Passed | Duration | Tokens | Output Tokens (mean) |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| Condition | Oracle Pass Rate | Real Bugs (Oracle) | Prover Verdicts (P/F/U) | Prover Unknowns | Duration | Tokens |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
     ...report.summaries.map(
       (summary) =>
-        `| ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${summary.checksPassed}/${summary.checksTotal} (${pct(summary.checkPassRate)}) | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} | ${summary.outputTokens === undefined ? "—" : tok(summary.outputTokens.mean)} |`,
+        `| ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${formatCountSpread(summary.oracleViolationsTotal, summary.oracleViolations, multi)} | ${summary.proverPassed}/${summary.proverFailed}/${summary.proverUnknownTotal} | ${formatCountSpread(summary.proverUnknownTotal, summary.proverUnknown, multi)} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
     ),
   ];
 
@@ -226,11 +278,11 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
       "",
       "## By Track",
       "",
-      "| Track | Condition | Pass Rate | Checks Passed | Duration | Tokens |",
-      "| --- | --- | --- | --- | --- | --- |",
+      "| Track | Condition | Oracle Pass Rate | Real Bugs (Oracle) | Prover (P/F/U) | Duration | Tokens |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
       ...report.trackSummaries.map(
         (summary) =>
-          `| ${summary.track} | ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${summary.checksPassed}/${summary.checksTotal} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
+          `| ${summary.track} | ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${formatCountSpread(summary.oracleViolationsTotal, summary.oracleViolations, multi)} | ${summary.proverPassed}/${summary.proverFailed}/${summary.proverUnknownTotal} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
       ),
     );
   }
@@ -251,7 +303,7 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
 
   const failures = report.results.filter((entry) => !entry.passed);
   if (failures.length > 0) {
-    lines.push("", "## Failing Checks", "");
+    lines.push("", "## Failing Checks (Oracle & Shape)", "");
     for (const entry of failures) {
       const bad = entry.checks.filter((check) => check.status !== "pass");
       const repeatTag = multi ? ` r${entry.repeat}/${report.repeats}` : "";
@@ -260,10 +312,34 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
         lines.push(`- Load error: ${entry.loadError}`);
       } else {
         for (const check of bad) {
+          const proverTag =
+            check.proverStatus === undefined
+              ? ""
+              : ` [prover: ${check.proverStatus}]`;
           lines.push(
-            `- [${check.status}] (${check.kind}) ${check.label}${check.message === undefined ? "" : `: ${check.message}`}`,
+            `- [${check.status}] (${check.kind})${proverTag} ${check.label}${check.message === undefined ? "" : `: ${check.message}`}`,
           );
         }
+      }
+      lines.push("");
+    }
+  }
+
+  const passingWithUnknowns = report.results.filter(
+    (entry) => entry.passed && entry.proverUnknown > 0,
+  );
+  if (passingWithUnknowns.length > 0) {
+    lines.push("", "## Prover Unknowns on Oracle-Passing Runs", "");
+    for (const entry of passingWithUnknowns) {
+      const unknowns = entry.checks.filter(
+        (check) => check.proverStatus === "unknown",
+      );
+      const repeatTag = multi ? ` r${entry.repeat}/${report.repeats}` : "";
+      lines.push(`### \`${entry.taskId}\` (${entry.condition}${repeatTag})`);
+      for (const check of unknowns) {
+        lines.push(
+          `- [prover: unknown] ${check.label}${check.proverMessage === undefined ? "" : `: ${check.proverMessage}`}`,
+        );
       }
       lines.push("");
     }

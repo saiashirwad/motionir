@@ -8,8 +8,12 @@ import {
   type SerializedScene,
 } from "./fonts.ts";
 import {
+  compactEvents,
   createTransport,
+  own,
+  settleEnd,
   step,
+  timeOf,
   traceOf,
   wrapLoop,
   type TransportState,
@@ -115,6 +119,9 @@ export function createPlayer(
   const clockNow = options.now ?? defaultNow;
   const autoplay = options.autoplay ?? true;
   const loop = options.loop ?? false;
+  const hasLoopClocks = Object.values(ir.clocks).some(
+    (clock) => clock.kind === "loop",
+  );
   const fit = options.fit ?? "natural";
   const [width, height] = ir.size;
 
@@ -185,6 +192,12 @@ export function createPlayer(
       : undefined;
   observer?.observe(canvas);
 
+  const shouldAnimate = (now: number): boolean => {
+    if (!state.playing) return false;
+    if (loop || hasLoopClocks) return true;
+    return timeOf(state, now) < settleEnd(ir, state.events);
+  };
+
   const stopLoop = (): void => {
     if (rafId !== undefined) cancelAnimationFrame(rafId);
     rafId = undefined;
@@ -193,12 +206,14 @@ export function createPlayer(
   const tick = (): void => {
     rafId = undefined;
     if (destroyed || !state.playing) return;
-    renderAt(clockNow());
-    if (state.playing) rafId = requestAnimationFrame(tick);
+    const now = clockNow();
+    renderAt(now);
+    if (shouldAnimate(now)) rafId = requestAnimationFrame(tick);
   };
 
-  const startLoop = (): void => {
-    if (destroyed || !loaded || !state.playing || rafId !== undefined) return;
+  const startLoop = (now: number = clockNow()): void => {
+    if (destroyed || !loaded || rafId !== undefined || !shouldAnimate(now))
+      return;
     rafId = requestAnimationFrame(tick);
   };
 
@@ -227,7 +242,7 @@ export function createPlayer(
       state = { ...state, at: 0, since: now };
     }
     renderAt(now);
-    startLoop();
+    startLoop(now);
   });
 
   return {
@@ -240,7 +255,7 @@ export function createPlayer(
     ready,
     set(param: string, value: string | number): void {
       if (destroyed) return;
-      const spec = ir.params[param];
+      const spec = own(ir.params, param);
       if (spec === undefined) throw new Error(`unknown param "${param}"`);
       const now = clockNow();
       if (loop) state = wrapLoop(state, ir, now);
@@ -268,8 +283,10 @@ export function createPlayer(
         }
         state = step(state, { kind: "set", param, value }, now);
       }
+      state = compactEvents(state, ir, now);
       mutated = true;
       renderAt(now);
+      startLoop(now);
     },
     play(): void {
       if (destroyed) return;
@@ -277,7 +294,7 @@ export function createPlayer(
       state = step(state, { kind: "resume" }, now);
       mutated = true;
       renderAt(now);
-      startLoop();
+      startLoop(now);
     },
     pause(): void {
       if (destroyed) return;
@@ -298,6 +315,7 @@ export function createPlayer(
       mutated = true;
       stopLoop();
       renderAt(now);
+      startLoop(now);
     },
     restart(): void {
       if (destroyed) return;
@@ -305,7 +323,7 @@ export function createPlayer(
       state = step(state, { kind: "restart", params: initialParams }, now);
       mutated = true;
       renderAt(now);
-      startLoop();
+      startLoop(now);
     },
     destroy(): void {
       destroyed = true;

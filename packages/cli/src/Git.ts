@@ -2,20 +2,57 @@ import { Context, Effect, Layer, Option, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { GitError } from "./errors.ts";
 
+export interface ChangedFile {
+  readonly basePath: string | undefined;
+  readonly headPath: string | undefined;
+}
+
 interface GitRun {
   readonly stdout: string;
   readonly stderr: string;
   readonly exitCode: number;
 }
 
+const parseNameStatusZ = (raw: string): ReadonlyArray<ChangedFile> => {
+  const tokens = raw.split("\0");
+  if (tokens.at(-1) === "") tokens.pop();
+  const out: ChangedFile[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const status = tokens[i++]!;
+    if (status.length === 0) continue;
+    const code = status[0];
+    if (code === "R" || code === "C") {
+      const oldPath = tokens[i++];
+      const newPath = tokens[i++];
+      if (oldPath !== undefined && newPath !== undefined) {
+        out.push({
+          basePath: code === "R" ? oldPath : undefined,
+          headPath: newPath,
+        });
+      }
+    } else if (code === "A") {
+      const file = tokens[i++];
+      if (file !== undefined) out.push({ basePath: undefined, headPath: file });
+    } else if (code === "D") {
+      const file = tokens[i++];
+      if (file !== undefined) out.push({ basePath: file, headPath: undefined });
+    } else {
+      const file = tokens[i++];
+      if (file !== undefined) out.push({ basePath: file, headPath: file });
+    }
+  }
+  return out;
+};
+
 const makeGit = (cwd?: string) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-    const run = Effect.fn("Git.run")(
-      function* (args: ReadonlyArray<string>) {
+    const runBin = Effect.fn("Git.runBin")(
+      function* (bin: string, args: ReadonlyArray<string>) {
         const handle = yield* spawner.spawn(
-          ChildProcess.make("git", args, cwd === undefined ? {} : { cwd }),
+          ChildProcess.make(bin, args, cwd === undefined ? {} : { cwd }),
         );
         const [stdout, stderr, exitCode] = yield* Effect.all(
           [
@@ -30,6 +67,8 @@ const makeGit = (cwd?: string) =>
       Effect.scoped,
       Effect.mapError((cause) => new GitError({ message: cause.message })),
     );
+
+    const run = (args: ReadonlyArray<string>) => runBin("git", args);
 
     const isRef = Effect.fn("Git.isRef")(function* (ref: string) {
       const { exitCode } = yield* run([
@@ -56,23 +95,45 @@ const makeGit = (cwd?: string) =>
 
     const changedFiles = Effect.fn("Git.changedFiles")(function* (
       base: string,
-      head: string,
+      head: Option.Option<string>,
     ) {
-      const { stdout, stderr, exitCode } = yield* run([
-        "diff",
-        "--name-only",
-        base,
-        head,
-      ]);
+      const args = Option.match(head, {
+        onSome: (ref) => ["diff", "-M", "--name-status", "-z", base, ref],
+        onNone: () => ["diff", "-M", "--name-status", "-z", base],
+      });
+      const { stdout, stderr, exitCode } = yield* run(args);
       if (exitCode !== 0) {
+        const label = Option.getOrElse(head, () => "working-tree");
         return yield* new GitError({
-          message: stderr.trim() || `failed to diff ${base}..${head}`,
+          message: stderr.trim() || `failed to diff ${base}..${label}`,
         });
       }
-      return stdout
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
+      const entries = [...parseNameStatusZ(stdout)];
+      if (Option.isNone(head)) {
+        const untracked = yield* run([
+          "ls-files",
+          "--others",
+          "--exclude-standard",
+          "-z",
+        ]);
+        if (untracked.exitCode !== 0) {
+          return yield* new GitError({
+            message:
+              untracked.stderr.trim() || "failed to list untracked files",
+          });
+        }
+        const seen = new Set(
+          entries
+            .map((entry) => entry.headPath)
+            .filter((p): p is string => p !== undefined),
+        );
+        for (const file of untracked.stdout.split("\0")) {
+          if (file.length > 0 && !seen.has(file)) {
+            entries.push({ basePath: undefined, headPath: file });
+          }
+        }
+      }
+      return entries;
     });
 
     const show = Effect.fn("Git.show")(function* (ref: string, file: string) {
@@ -88,7 +149,31 @@ const makeGit = (cwd?: string) =>
       });
     });
 
-    return Git.of({ repoRoot, isRef, changedFiles, show });
+    const extractTree = Effect.fn("Git.extractTree")(function* (
+      ref: string,
+      dest: string,
+    ) {
+      const tarPath = `${dest}.tar`;
+      const archived = yield* run([
+        "archive",
+        "--format=tar",
+        `--output=${tarPath}`,
+        ref,
+      ]);
+      if (archived.exitCode !== 0) {
+        return yield* new GitError({
+          message: archived.stderr.trim() || `failed to archive ${ref}`,
+        });
+      }
+      const extracted = yield* runBin("tar", ["-xf", tarPath, "-C", dest]);
+      if (extracted.exitCode !== 0) {
+        return yield* new GitError({
+          message: extracted.stderr.trim() || `failed to extract ${ref}`,
+        });
+      }
+    });
+
+    return Git.of({ repoRoot, isRef, changedFiles, show, extractTree });
   });
 
 export class Git extends Context.Service<
@@ -98,12 +183,16 @@ export class Git extends Context.Service<
     readonly isRef: (ref: string) => Effect.Effect<boolean, GitError>;
     readonly changedFiles: (
       base: string,
-      head: string,
-    ) => Effect.Effect<ReadonlyArray<string>, GitError>;
+      head: Option.Option<string>,
+    ) => Effect.Effect<ReadonlyArray<ChangedFile>, GitError>;
     readonly show: (
       ref: string,
       file: string,
     ) => Effect.Effect<Option.Option<string>, GitError>;
+    readonly extractTree: (
+      ref: string,
+      dest: string,
+    ) => Effect.Effect<void, GitError>;
   }
 >()("@motionir/cli/Git") {
   static readonly layer: Layer.Layer<

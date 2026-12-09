@@ -608,7 +608,7 @@ describe("transitions", () => {
   const springy = scene({ size: [400, 200], duration: 1 }, (s) => {
     const side = s.choice("side", ["left", "right"], {
       transition: 0.5,
-      ease: cubic(0.3, 1.5, 0.6, 1),
+      ease: cubic(0.3, -0.5, 0.6, 1),
     });
     s.rect("dot", {
       size: [10, 10],
@@ -733,7 +733,7 @@ describe("reasons", () => {
     const { zoom, grow } = bell.refs;
     const found = undecided(
       bell,
-      scaleX("bell/badge").ge(clock(zoom).add(clock(grow)).sub(1), 0),
+      scaleX("bell/badge").ge(clock(zoom).mul(clock(grow)), 0),
     );
     expect(found.reason).toMatchObject({ limit: "regions", regions: 20000 });
     expect(found.reason.causes).toEqual(
@@ -1081,11 +1081,17 @@ describe("fits", () => {
       padding: 12,
       room: 120,
     });
-    passes(
+    failure(
       clipped,
       is(state, "short").implies(
         fits(card.title, card.bg, { padding: [12, 4] }),
       ),
+    );
+    passes(
+      clipped,
+      settled(state)
+        .and(is(state, "short"))
+        .implies(fits(card.title, card.bg, { padding: [12, 4] })),
     );
   });
 

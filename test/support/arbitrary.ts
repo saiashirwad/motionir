@@ -180,7 +180,10 @@ function bindingOf<P extends Property>(
     const ats = Array.from({ length: count }, () =>
       round(r.between(lo - 0.5, hi + 0.5)),
     ).sort((a, b) => a - b);
-    if (count > 2 && r.chance(0.2)) ats[1] = ats[0]!;
+    if (count > 2) r.chance(0.2);
+    for (let i = 1; i < ats.length; i++) {
+      if (ats[i]! <= ats[i - 1]!) ats[i] = round(ats[i - 1]! + 0.001);
+    }
     const keyframes: ReadonlyArray<Keyframe<PropertyMap[P]>> = ats.map(
       (at) => ({ at, value: valueOf(r, property), ease: easeOf(r) }),
     );

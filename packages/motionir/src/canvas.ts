@@ -84,6 +84,28 @@ function tracePath(
   }
 }
 
+function offscreenFor(
+  context: CanvasRenderingContext2D,
+): CanvasRenderingContext2D | undefined {
+  const canvas = context.canvas;
+  if (!(canvas?.width > 0 && canvas?.height > 0)) return undefined;
+  if (typeof context.getTransform !== "function") return undefined;
+  const doc = canvas.ownerDocument;
+  if (doc !== null && doc !== undefined) {
+    const buffer = doc.createElement("canvas");
+    buffer.width = canvas.width;
+    buffer.height = canvas.height;
+    const off = buffer.getContext("2d");
+    if (off !== null) return off;
+  }
+  if (typeof OffscreenCanvas !== "undefined") {
+    const buffer = new OffscreenCanvas(canvas.width, canvas.height);
+    const off = buffer.getContext("2d");
+    if (off !== null) return off as unknown as CanvasRenderingContext2D;
+  }
+  return undefined;
+}
+
 export function draw(
   context: CanvasRenderingContext2D,
   scene: SceneLike,
@@ -92,83 +114,87 @@ export function draw(
 ): void {
   const ir = irOf(scene);
   const frame = frameOf(ir, normalize(input));
-  const visit = (id: string) => {
+  const visit = (id: string, ctx: CanvasRenderingContext2D) => {
     const layer = ir.layers[id];
     if (layer === undefined) return;
     const state = frame.layer(id);
     if (!state.visible) return;
-    context.save();
-    context.transform(...state.local);
-    context.globalAlpha *= state.localOpacity;
     const [w, h] = state.size;
+    const traceRect = (target: CanvasRenderingContext2D) => {
+      target.beginPath();
+      target.roundRect(-w / 2, -h / 2, w, h, state.radius);
+    };
+    const traceEllipse = (target: CanvasRenderingContext2D) => {
+      target.beginPath();
+      target.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+    };
+    const clipAperture = (
+      target: CanvasRenderingContext2D,
+      shape: Extract<typeof layer, { readonly kind: "clip" }>["shape"],
+    ) => {
+      if (shape.kind === "rect") traceRect(target);
+      else if (shape.kind === "ellipse") traceEllipse(target);
+      else tracePath(target, shape.segments);
+      target.clip();
+    };
+    if (
+      (layer.kind === "group" || layer.kind === "clip") &&
+      state.localOpacity < 1 &&
+      layer.children.length > 0
+    ) {
+      const off = offscreenFor(ctx);
+      if (off !== undefined) {
+        off.setTransform(ctx.getTransform());
+        off.transform(...state.local);
+        if (layer.kind === "clip") clipAperture(off, layer.shape);
+        for (const child of layer.children) visit(child, off);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha *= state.localOpacity;
+        ctx.drawImage(off.canvas, 0, 0);
+        ctx.restore();
+        return;
+      }
+    }
+    ctx.save();
+    ctx.transform(...state.local);
+    ctx.globalAlpha *= state.localOpacity;
     const outline = () => {
       if (state.stroke.width <= 0) return;
-      context.strokeStyle = css(state.stroke.color);
-      context.lineWidth = state.stroke.width;
-      context.stroke();
-    };
-    const traceRect = () => {
-      context.beginPath();
-      context.roundRect(-w / 2, -h / 2, w, h, state.radius);
-    };
-    const traceEllipse = () => {
-      context.beginPath();
-      context.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = css(state.stroke.color);
+      ctx.lineWidth = state.stroke.width;
+      ctx.stroke();
     };
     switch (layer.kind) {
       case "group":
-        layer.children.forEach(visit);
+        for (const child of layer.children) visit(child, ctx);
         break;
       case "clip":
-        if (layer.shape.kind === "rect") traceRect();
-        else if (layer.shape.kind === "ellipse") traceEllipse();
-        else tracePath(context, layer.shape.segments);
-        context.clip();
-        layer.children.forEach(visit);
+        clipAperture(ctx, layer.shape);
+        for (const child of layer.children) visit(child, ctx);
         break;
       case "rect":
-        context.fillStyle = fillStyleOf(
-          context,
-          state.fill,
-          -w / 2,
-          -h / 2,
-          w,
-          h,
-        );
-        traceRect();
-        context.fill();
+        ctx.fillStyle = fillStyleOf(ctx, state.fill, -w / 2, -h / 2, w, h);
+        traceRect(ctx);
+        ctx.fill();
         outline();
         break;
       case "ellipse":
-        context.fillStyle = fillStyleOf(
-          context,
-          state.fill,
-          -w / 2,
-          -h / 2,
-          w,
-          h,
-        );
-        traceEllipse();
-        context.fill();
+        ctx.fillStyle = fillStyleOf(ctx, state.fill, -w / 2, -h / 2, w, h);
+        traceEllipse(ctx);
+        ctx.fill();
         outline();
         break;
       case "path": {
-        tracePath(context, layer.segments);
+        tracePath(ctx, layer.segments);
         if (paintMaxAlpha(state.fill) > 0) {
           const box = pathBounds(layer.segments);
           const minX = box ? box.min[0] : -w / 2;
           const minY = box ? box.min[1] : -h / 2;
           const bw = box ? box.max[0] - box.min[0] : w;
           const bh = box ? box.max[1] - box.min[1] : h;
-          context.fillStyle = fillStyleOf(
-            context,
-            state.fill,
-            minX,
-            minY,
-            bw,
-            bh,
-          );
-          context.fill();
+          ctx.fillStyle = fillStyleOf(ctx, state.fill, minX, minY, bw, bh);
+          ctx.fill();
         }
         outline();
         break;
@@ -176,24 +202,24 @@ export function draw(
       case "text": {
         const content = frame.value(id, "content");
         const [left, top] = textBoxOf(ir, id, content).min;
-        context.fillStyle = fillStyleOf(context, state.fill, left, top, w, h);
-        context.font = `${layer.weight} ${layer.fontSize}px ${layer.font}`;
-        context.fontKerning = "none";
-        context.textRendering = "optimizeSpeed";
-        context.textAlign = alignment[layer.anchor];
-        context.textBaseline = "alphabetic";
-        context.fillText(content, 0, layer.baseline);
+        ctx.fillStyle = fillStyleOf(ctx, state.fill, left, top, w, h);
+        ctx.font = `${layer.weight} ${layer.fontSize}px ${layer.font}`;
+        ctx.fontKerning = "none";
+        ctx.textRendering = "optimizeSpeed";
+        ctx.textAlign = alignment[layer.anchor];
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(content, 0, layer.baseline);
         break;
       }
       case "image": {
         const loaded = images.get(layer.src);
-        if (loaded?.complete) context.drawImage(loaded, -w / 2, -h / 2, w, h);
+        if (loaded?.complete) ctx.drawImage(loaded, -w / 2, -h / 2, w, h);
         break;
       }
       case "hole":
         break;
     }
-    context.restore();
+    ctx.restore();
   };
-  visit(ir.root);
+  visit(ir.root, context);
 }

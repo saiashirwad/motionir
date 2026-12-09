@@ -190,7 +190,7 @@ describe("@motionir/svg", () => {
   test("target metadata exposes contract", () => {
     expect(target.name).toBe("svg");
     expect(supports["layer.rect"]).toBe("native");
-    expect(supports["paint.conic"]).toBe("approximated");
+    expect(supports["paint.conic"]).toBe("dropped");
     expect(supports["easing.overshoot"]).toBe("baked");
     expect(supports["layer.hole"]).toBe("dropped");
   });
@@ -329,7 +329,7 @@ describe("@motionir/svg", () => {
     }
   });
 
-  test("reports approximated conic gradient and dropped holes", () => {
+  test("reports dropped conic gradient and dropped holes", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
         size: [80, 80],
@@ -344,11 +344,11 @@ describe("@motionir/svg", () => {
 
     const { output, report } = emit(s);
     expect(report.ok).toBe(false);
-    expect(report.counts.approximated).toBe(1);
-    expect(report.counts.dropped).toBe(1);
+    expect(report.counts.approximated).toBe(0);
+    expect(report.counts.dropped).toBe(2);
     expect(
       report.notes.some(
-        (n) => n.feature === "paint.conic" && n.handling === "approximated",
+        (n) => n.feature === "paint.conic" && n.handling === "dropped",
       ),
     ).toBe(true);
     expect(
@@ -622,4 +622,95 @@ test("since triggers animate on events and rest quietly without them", () => {
   expect(evalSmilNumber(rx, 1)).toBeCloseTo(10, 2);
   expect(evalSmilNumber(rx, 1.3)).toBeCloseTo(20, 2);
   expect(evalSmilNumber(rx, 1.6)).toBeCloseTo(30, 2);
+});
+
+test("pretty SVG never leaks whitespace inside animated text elements", () => {
+  const s = scene({ size: [240, 100], duration: 1 }, (b) => {
+    b.text("t", {
+      content: keyframes(time, [0, "FIRST", easing.step], [0.5, "SECOND"]),
+      offset: [120, 50],
+      fontSize: 24,
+      fill: "#ffffff",
+    });
+    b.text("fade", {
+      content: "HELLO",
+      offset: [120, 80],
+      fontSize: 16,
+      fill: "#ffffff",
+      opacity: keyframes(time, [0, 0], [1, 1]),
+    });
+  });
+  const { output } = emit(s, { pretty: true });
+  const textMatches = [...output.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)];
+  expect(textMatches.length).toBe(3);
+  for (const match of textMatches) {
+    const raw = match[1]!;
+    expect(raw.includes("\n")).toBe(false);
+    expect(raw.replace(/<animate\b[^>]*\/>/g, "")).toMatch(
+      /^(FIRST|SECOND|HELLO)$/,
+    );
+  }
+});
+
+test("clamps pill rect radius to half the shorter side for static and animated sizes", () => {
+  const s = scene({ size: [200, 120], duration: 1 }, (b) => {
+    b.rect("staticPill", {
+      size: [120, 40],
+      radius: 100,
+      offset: [100, 30],
+      fill: "#22c55e",
+    });
+    b.rect("growingPill", {
+      size: keyframes(time, [0, [120, 40]], [1, [120, 80]]),
+      radius: 100,
+      offset: [100, 80],
+      fill: "#3b82f6",
+    });
+  });
+  const { output } = emit(s);
+  const xml = parseXml(output);
+  const staticPill = findAll(
+    xml,
+    (n) => n.attrs["data-layer"] === "staticPill",
+  )[0]!;
+  expect(staticPill.attrs.rx).toBe("20");
+  expect(staticPill.attrs.ry).toBe("20");
+
+  const growingPill = findAll(
+    xml,
+    (n) => n.attrs["data-layer"] === "growingPill",
+  )[0]!;
+  expect(growingPill.attrs.rx).toBe("20");
+  expect(growingPill.attrs.ry).toBe("20");
+  const rxAnim = growingPill.children.find(
+    (c) => c.tag === "animate" && c.attrs.attributeName === "rx",
+  )!;
+  expect(evalSmilNumber(rxAnim, 0)).toBeCloseTo(20, 2);
+  expect(evalSmilNumber(rxAnim, 0.5)).toBeCloseTo(30, 2);
+  expect(evalSmilNumber(rxAnim, 1)).toBeCloseTo(40, 2);
+});
+
+test("animates userSpaceOnUse radial gradient radius with animated rect size", () => {
+  const s = scene({ size: [300, 120], duration: 1 }, (b) => {
+    b.rect("r", {
+      size: keyframes(time, [0, [100, 80]], [1, [280, 80]]),
+      offset: [150, 60],
+      fill: radial([0.5, 0.5], 0.5, [
+        [0, "#ffffff"],
+        [1, "#0000ff"],
+      ]),
+    });
+  });
+  const { output, report } = emit(s);
+  expect(report.ok).toBe(true);
+  expect(report.counts.approximated).toBe(0);
+  const xml = parseXml(output);
+  const grad = findAll(xml, (n) => n.tag === "radialGradient")[0]!;
+  expect(grad.attrs.gradientUnits).toBe("userSpaceOnUse");
+  const rAnim = grad.children.find(
+    (c) => c.tag === "animate" && c.attrs.attributeName === "r",
+  )!;
+  expect(evalSmilNumber(rAnim, 0)).toBeCloseTo(50, 2);
+  expect(evalSmilNumber(rAnim, 0.8)).toBeCloseTo(122, 1);
+  expect(evalSmilNumber(rAnim, 1)).toBeCloseTo(140, 2);
 });

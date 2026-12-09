@@ -4,11 +4,13 @@ import {
   clamp,
   firstPaintOf,
   initTargetContext,
+  isContainer,
+  isOvershoot,
   isStaticCurve,
-  layerBoundsAt,
   mapCurve,
   paintIsTransparent,
   paintKindsOf,
+  pathBounds,
   samplePaintColor,
   unifiedOffsets,
   type EmitOptions,
@@ -16,6 +18,7 @@ import {
   type TargetContext,
 } from "motionir/target";
 import {
+  combineCurves,
   composeOpacityCurve,
   ellipseToBezier,
   encodeGradientStops,
@@ -231,11 +234,11 @@ function buildFillShape(
   if (hasConic) {
     ctx.notes.push({
       feature: "paint.conic",
-      handling: "approximated",
+      handling: "dropped",
       layer: layerId,
       property: "fill",
       detail:
-        "Lottie has no native conic gradient; approximated with an angled linear gradient fill",
+        "Lottie has no native conic gradient; fell back to an angled linear gradient fill",
     });
   }
   if (nonSolid.length > 1) {
@@ -259,8 +262,16 @@ function buildFillShape(
 
   const firstTemplate = firstPaintOf(fillCurve) ?? fillCurve.at(0);
 
-  const endpointsAt = (paint: Paint, t: number): readonly [Vec, Vec] => {
-    const [minX, minY, bw, bh] = layerBoundsAt(layer, sizeCurve, t);
+  const pathBox =
+    layer.kind === "path" ? pathBounds(layer.segments) : undefined;
+
+  const endpointsFor = (paint: Paint, size: Vec): readonly [Vec, Vec] => {
+    const minX = pathBox !== undefined ? pathBox.min[0] : -size[0] / 2;
+    const minY = pathBox !== undefined ? pathBox.min[1] : -size[1] / 2;
+    const bw =
+      pathBox !== undefined ? pathBox.max[0] - pathBox.min[0] : size[0];
+    const bh =
+      pathBox !== undefined ? pathBox.max[1] - pathBox.min[1] : size[1];
     const ref = paint.kind === "solid" ? firstTemplate : paint;
     if (gradType === 2 && ref.kind === "radial") {
       const cx = minX + ref.center[0] * bw;
@@ -293,18 +304,42 @@ function buildFillShape(
     ];
   };
 
-  const endpointCurve = (which: 0 | 1): Curve<Vec> => ({
-    exact: fillCurve.exact && sizeCurve.exact,
-    segments: fillCurve.segments.map((seg) => ({
-      from: seg.from,
-      to: seg.to,
-      start: endpointsAt(seg.start, seg.from)[which],
-      end: endpointsAt(seg.end, seg.to)[which],
-      ease: seg.ease,
-      exact: seg.exact && sizeCurve.exact,
-    })),
-    at: (t) => endpointsAt(fillCurve.at(t), t)[which],
-  });
+  const samePaintGeom = (a: Paint, b: Paint): boolean => {
+    const ra = a.kind === "solid" ? firstTemplate : a;
+    const rb = b.kind === "solid" ? firstTemplate : b;
+    if (ra.kind !== rb.kind) return false;
+    if (ra.kind === "linear" && rb.kind === "linear")
+      return sameVec(ra.from, rb.from) && sameVec(ra.to, rb.to);
+    if (ra.kind === "radial" && rb.kind === "radial")
+      return sameVec(ra.center, rb.center) && ra.radius === rb.radius;
+    if (ra.kind === "conic" && rb.kind === "conic")
+      return sameVec(ra.center, rb.center) && ra.angle === rb.angle;
+    return true;
+  };
+
+  const endpointCurve = (which: 0 | 1): Curve<Vec> =>
+    pathBox !== undefined
+      ? mapCurve(fillCurve, (p) => endpointsFor(p, [0, 0])[which])
+      : combineCurves(
+          fillCurve,
+          sizeCurve,
+          ctx.duration,
+          samePaintGeom,
+          sameVec,
+          (p, sz) => endpointsFor(p, sz)[which],
+          (active, aSeg, bSeg, pVal) => {
+            if (active === "a")
+              return aSeg !== undefined && aSeg.start.kind === aSeg.end.kind;
+            if (bSeg === undefined) return false;
+            const ref = pVal.kind === "solid" ? firstTemplate : pVal;
+            if (ref.kind === "linear") return true;
+            if (gradType === 2 && which === 0) return true;
+            if (isOvershoot(bSeg.ease)) return false;
+            const [w0, h0] = bSeg.start;
+            const [w1, h1] = bSeg.end;
+            return (w0 >= h0 && w1 >= h1) || (h0 >= w0 && h1 >= w1);
+          },
+        );
 
   const stopsCurve = mapCurve(fillCurve, (paint) =>
     encodeGradientStops(paint, offsets, includeAlpha, ctx.precision),
@@ -451,21 +486,28 @@ function buildTextDocuments(
   if ([...paintKindsOf(fillCurve, ctx.duration)].some((k) => k !== "solid")) {
     ctx.notes.push({
       feature: "paint.textGradient",
-      handling: "approximated",
+      handling: "dropped",
       layer: layerId,
       property: "fill",
       detail:
-        "Lottie text documents only support solid RGB fill; sampled stop 0 color",
+        "Lottie text documents only support solid RGB fill; fell back to stop 0 color",
     });
   }
 
+  const contentAt = (t: number): string => {
+    for (const seg of contentCurve.segments) {
+      if (seg.to > seg.from && seg.from <= t + 1e-12 && t < seg.to - 1e-12)
+        return seg.start;
+    }
+    return contentCurve.at(t);
+  };
   const colorAt = (t: number): Color => samplePaintColor(fillCurve.at(t), 0);
   const docAt = (t: number): LottieTextDocument => {
     const c = colorAt(t);
     return {
       s: round(layer.fontSize, ctx.precision),
       f: fontName,
-      t: contentCurve.at(t),
+      t: contentAt(t),
       j: justification[layer.anchor],
       tr: 0,
       lh: round(layer.fontSize * 1.25, ctx.precision),
@@ -491,6 +533,7 @@ function buildTextDocuments(
   const times: number[] = [0];
   for (const seg of contentCurve.segments)
     if (seg.from > 0 && seg.from <= ctx.duration) times.push(seg.from);
+  if (ctx.duration > 0) times.push(ctx.duration);
   if (!fillStatic && ctx.duration > 0) {
     const steps = Math.max(2, Math.ceil(ctx.duration * ctx.fps));
     for (let i = 1; i <= steps; i++) times.push((ctx.duration * i) / steps);
@@ -551,6 +594,105 @@ function pushShapeLayer(
   });
 }
 
+function hasTranslucentOpacity(
+  curve: Curve<number>,
+  duration: number,
+): boolean {
+  const mid = (v: number) => v > 1e-6 && v < 1 - 1e-6;
+  if (mid(curve.at(0))) return true;
+  if (duration > 0 && mid(curve.at(duration))) return true;
+  for (const seg of curve.segments) {
+    if (seg.to <= seg.from) continue;
+    if (!seg.exact) return true;
+    if (mid(seg.start) || mid(seg.end)) return true;
+    if (seg.ease.kind !== "step" && Math.abs(seg.start - seg.end) > 1e-6)
+      return true;
+  }
+  return false;
+}
+
+function groupNeedsIsolation(
+  layer: Extract<Layer, { readonly kind: "group" }>,
+  localOpacity: Curve<number>,
+  ctx: BuildContext,
+): boolean {
+  if (layer.children.length === 0) return false;
+  if (!hasTranslucentOpacity(localOpacity, ctx.duration)) return false;
+  if (layer.children.length > 1) return true;
+  const only = ctx.ir.layers[layer.children[0]!];
+  return only !== undefined && isContainer(only);
+}
+
+function emitPrecomp(
+  layerId: string,
+  children: ReadonlyArray<string>,
+  effectiveOpacity: Curve<number>,
+  parentInd: number | undefined,
+  scope: CompScope,
+  ctx: BuildContext,
+  clipShape?: Extract<Layer, { readonly kind: "clip" }>["shape"],
+): void {
+  const compId = `comp-${ctx.nextAssetId++}`;
+  const [stageW, stageH] = ctx.ir.size;
+  const extent = Math.max(stageW, stageH);
+  const shift: Vec = [extent, extent];
+
+  const innerScope: CompScope = { nextInd: 1, layers: [] };
+  const anchorInd = innerScope.nextInd++;
+  const innerAnchor: LottieNullLayer = {
+    ...layerBase(
+      anchorInd,
+      `${layerId}/origin`,
+      {
+        o: staticHundredScalar,
+        r: staticZeroScalar,
+        p: {
+          a: 0,
+          k: [
+            round(shift[0], ctx.precision),
+            round(shift[1], ctx.precision),
+            0,
+          ],
+        },
+        a: { a: 0, k: [0, 0, 0] },
+        s: { a: 0, k: [100, 100, 100] },
+      },
+      ctx,
+    ),
+    ty: 3,
+  };
+
+  for (let i = children.length - 1; i >= 0; i--) {
+    emitSubtree(children[i]!, anchorInd, [], [], innerScope, ctx);
+  }
+  innerScope.layers.push(innerAnchor);
+  ctx.assets.push({
+    id: compId,
+    nm: layerId,
+    fr: ctx.fps,
+    layers: innerScope.layers,
+  });
+
+  const masks =
+    clipShape === undefined
+      ? []
+      : buildMaskShape(layerId, clipShape, shift, ctx);
+  scope.layers.push({
+    ...layerBase(
+      scope.nextInd++,
+      layerId,
+      buildTransform(layerId, effectiveOpacity, [shift[0], shift[1], 0], ctx),
+      ctx,
+      parentInd,
+    ),
+    ty: 0,
+    refId: compId,
+    w: round(extent * 2, ctx.precision),
+    h: round(extent * 2, ctx.precision),
+    ...(masks.length > 0 ? { hasMask: true, masksProperties: masks } : {}),
+  });
+}
+
 function emitSubtree(
   layerId: string,
   parentInd: number | undefined,
@@ -562,10 +704,8 @@ function emitSubtree(
   const layer = ctx.ir.layers[layerId];
   if (layer === undefined) return;
 
-  const chainOpacity = [
-    ...ancestorOpacity,
-    track(ctx.ir, layerId, "opacity", ctx.queryOptions),
-  ];
+  const localOpacity = track(ctx.ir, layerId, "opacity", ctx.queryOptions);
+  const chainOpacity = [...ancestorOpacity, localOpacity];
   const chainVisible = [
     ...ancestorVisible,
     track(ctx.ir, layerId, "visible", ctx.queryOptions),
@@ -578,6 +718,17 @@ function emitSubtree(
 
   switch (layer.kind) {
     case "group": {
+      if (groupNeedsIsolation(layer, localOpacity, ctx)) {
+        emitPrecomp(
+          layerId,
+          layer.children,
+          effectiveOpacity,
+          parentInd,
+          scope,
+          ctx,
+        );
+        return;
+      }
       const ind = scope.nextInd++;
       const fullOpacity: Curve<number> = {
         exact: true,
@@ -618,67 +769,15 @@ function emitSubtree(
     }
 
     case "clip": {
-      const compId = `comp-${ctx.nextAssetId++}`;
-      const [stageW, stageH] = ctx.ir.size;
-      const shift: Vec = [stageW, stageH];
-
-      const innerScope: CompScope = { nextInd: 1, layers: [] };
-      const anchorInd = innerScope.nextInd++;
-      const innerAnchor: LottieNullLayer = {
-        ...layerBase(
-          anchorInd,
-          `${layerId}/origin`,
-          {
-            o: staticHundredScalar,
-            r: staticZeroScalar,
-            p: {
-              a: 0,
-              k: [
-                round(shift[0], ctx.precision),
-                round(shift[1], ctx.precision),
-                0,
-              ],
-            },
-            a: { a: 0, k: [0, 0, 0] },
-            s: { a: 0, k: [100, 100, 100] },
-          },
-          ctx,
-        ),
-        ty: 3,
-      };
-
-      for (let i = layer.children.length - 1; i >= 0; i--) {
-        emitSubtree(layer.children[i]!, anchorInd, [], [], innerScope, ctx);
-      }
-      innerScope.layers.push(innerAnchor);
-      ctx.assets.push({
-        id: compId,
-        nm: layerId,
-        fr: ctx.fps,
-        layers: innerScope.layers,
-      });
-
-      const masks = buildMaskShape(layerId, layer.shape, shift, ctx);
-      scope.layers.push({
-        ...layerBase(
-          scope.nextInd++,
-          layerId,
-          buildTransform(
-            layerId,
-            effectiveOpacity,
-            [shift[0], shift[1], 0],
-            ctx,
-          ),
-          ctx,
-          parentInd,
-        ),
-        ty: 0,
-        refId: compId,
-        w: round(stageW * 2, ctx.precision),
-        h: round(stageH * 2, ctx.precision),
-        hasMask: masks.length > 0,
-        ...(masks.length > 0 ? { masksProperties: masks } : {}),
-      });
+      emitPrecomp(
+        layerId,
+        layer.children,
+        effectiveOpacity,
+        parentInd,
+        scope,
+        ctx,
+        layer.shape,
+      );
       return;
     }
 
@@ -794,30 +893,19 @@ function emitSubtree(
         e: layer.src.startsWith("data:") ? 1 : 0,
       });
       const rawScale = track(ctx.ir, layerId, "scale", ctx.queryOptions);
-      const combinedScale: Curve<readonly [number, number, number]> = {
-        exact: rawScale.exact && sizeCurve.exact,
-        segments: sizeCurve.segments.map((seg) => ({
-          from: seg.from,
-          to: seg.to,
-          start: [
-            (seg.start[0] / safeW) * rawScale.at(seg.from)[0] * 100,
-            (seg.start[1] / safeH) * rawScale.at(seg.from)[1] * 100,
-            100,
-          ],
-          end: [
-            (seg.end[0] / safeW) * rawScale.at(seg.to)[0] * 100,
-            (seg.end[1] / safeH) * rawScale.at(seg.to)[1] * 100,
-            100,
-          ],
-          ease: seg.ease,
-          exact: seg.exact && rawScale.exact,
-        })),
-        at: (t) => {
-          const [w, h] = sizeCurve.at(t);
-          const [sx, sy] = rawScale.at(t);
-          return [(w / safeW) * sx * 100, (h / safeH) * sy * 100, 100];
-        },
-      };
+      const combinedScale = combineCurves(
+        sizeCurve,
+        rawScale,
+        ctx.duration,
+        sameVec,
+        sameVec,
+        ([w, h], [sx, sy]): readonly [number, number, number] => [
+          (w / safeW) * sx * 100,
+          (h / safeH) * sy * 100,
+          100,
+        ],
+        () => true,
+      );
       scope.layers.push({
         ...layerBase(
           scope.nextInd++,
@@ -888,6 +976,7 @@ export function renderLottie(
     const rootRotate = track(ir, ir.root, "rotate", ctx.queryOptions);
     const rootScale = track(ir, ir.root, "scale", ctx.queryOptions);
     const rootIdentity =
+      !groupNeedsIsolation(rootLayer, rootOpacity, ctx) &&
       isStaticCurve(rootOffset, sameVec) &&
       rootOffset.at(0)[0] === 0 &&
       rootOffset.at(0)[1] === 0 &&

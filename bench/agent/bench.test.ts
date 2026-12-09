@@ -1,13 +1,24 @@
 import { expect, test } from "bun:test";
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Prover, SceneLoader } from "@motionir/effect";
+import {
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Schema,
+  Stream,
+} from "effect";
 import { scene } from "motionir";
+import type { Outcome } from "motionir/prove";
 import {
   buildArgv,
   defaultAgentCommand,
   parseAgentTelemetry,
   splitCommand,
 } from "./agent.ts";
+import { findBlockedArg } from "./baseline-cli.ts";
 import { Grader } from "./grade.ts";
 import { renderMarkdownSummary, spreadOf } from "./report.ts";
 import { benchLayer, runBenchmark } from "./run.ts";
@@ -41,7 +52,7 @@ test("benchmark defines 20 authoring tasks and 7 bug-fixing tasks with unique ID
   }
 });
 
-test("every bug-fixing starter scene loads, passes all shape checks, and fails hidden prove checks", async () => {
+test("every bug-fixing starter scene loads, passes all shape checks, and fails hidden oracle checks", async () => {
   await runWithLayer(
     Effect.forEach(fixTasks, (task) =>
       Effect.scoped(
@@ -60,14 +71,8 @@ test("every bug-fixing starter scene loads, passes all shape checks, and fails h
             Duration.seconds(5),
           );
           expect(graded.sceneLoaded).toBe(true);
-          const shapeFailures = graded.checks.filter(
-            (item) => item.kind === "shape" && item.status !== "pass",
-          );
-          expect(shapeFailures).toEqual([]);
-          const proveFailures = graded.checks.filter(
-            (item) => item.kind === "prove" && item.status === "fail",
-          );
-          expect(proveFailures.length).toBeGreaterThanOrEqual(2);
+          expect(graded.shapeFailed).toBe(0);
+          expect(graded.oracleViolations).toBeGreaterThanOrEqual(2);
           expect(graded.passed).toBe(false);
         }),
       ),
@@ -90,8 +95,7 @@ test("buildArgv handles default agy command, placeholders, and custom commands",
     "Write scene.ts",
     "--model",
     "gemini-4-neon-medium",
-    "--mode",
-    "auto",
+    "--dangerously-skip-permissions",
     "--output-format",
     "json",
   ]);
@@ -141,7 +145,19 @@ test("parseAgentTelemetry decodes agy JSON lines after warnings and ignores plai
   expect(parseAgentTelemetry("plain stdout with no json")).toEqual({});
 });
 
-test("workspaces isolate baseline vs loop and close all CLI, prover, and doc leaks", async () => {
+test("findBlockedArg blocks prove, diff, and frame --check while allowing frame, sheet, and emit", () => {
+  expect(findBlockedArg(["prove", "scene.ts"])).toBe("prove");
+  expect(findBlockedArg(["diff", "main"])).toBe("diff");
+  expect(findBlockedArg(["frame", "scene.ts", "--check", "1"])).toBe("--check");
+  expect(findBlockedArg(["frame", "scene.ts", "--check=2"])).toBe("--check");
+  expect(
+    findBlockedArg(["frame", "scene.ts", "--at", "0.5", "--json"]),
+  ).toBeUndefined();
+  expect(findBlockedArg(["sheet", "scene.ts", "--json"])).toBeUndefined();
+  expect(findBlockedArg(["emit", "scene.ts", "-t", "svg"])).toBeUndefined();
+});
+
+test("workspaces give baseline query, frame/sheet, and equal docs while withholding only proving", async () => {
   const task = taskById("morph-button")!;
   let baselineDir = "";
   let loopDir = "";
@@ -177,17 +193,23 @@ test("workspaces isolate baseline vs loop and close all CLI, prover, and doc lea
           const docs = yield* fs.readFileString(
             path.join(base.dir, "docs", "llms.md"),
           );
-          expect(docs).toContain("## `motionir`");
-          expect(docs).toContain("## `motionir/fonts`");
-          for (const forbidden of [
-            "motionir/prove",
-            "motionir/expr",
-            "motionir/query",
-            "@motionir/cli",
-            "@motionir/effect",
-            "motionir prove",
+          for (const required of [
+            "## `motionir`",
+            "## `motionir/expr`",
+            "## `motionir/query`",
+            "## `motionir/fonts`",
             "motionir frame",
             "motionir sheet",
+            "Text opacity & legibility",
+            "Evaluation domain",
+          ]) {
+            expect(docs).toContain(required);
+          }
+          for (const forbidden of [
+            "## `motionir/prove`",
+            "motionir prove",
+            "motionir diff",
+            "[--check <n>]",
             "proveCheck",
             "SKILL.md",
           ]) {
@@ -203,8 +225,10 @@ test("workspaces isolate baseline vs loop and close all CLI, prover, and doc lea
             ),
           ).toBe(false);
           expect(
-            yield* fs.exists(path.join(base.dir, "node_modules", ".bin")),
-          ).toBe(false);
+            yield* fs.exists(
+              path.join(base.dir, "node_modules", ".bin", "motionir"),
+            ),
+          ).toBe(true);
           expect(yield* fs.exists(path.join(base.dir, "bench"))).toBe(false);
 
           const pkg = Schema.decodeUnknownSync(
@@ -216,14 +240,14 @@ test("workspaces isolate baseline vs loop and close all CLI, prover, and doc lea
               }),
             ),
           )(yield* fs.readFileString(path.join(base.dir, "package.json")));
-          expect(pkg.scripts).toBeUndefined();
+          expect(pkg.scripts?.motionir).toContain("baseline-cli.ts");
 
           const baseEnv = { ...process.env, PATH: base.env.PATH ?? "" };
           const okImport = Bun.spawnSync(
             [
               "bun",
               "-e",
-              `await import("motionir"); await import("motionir/fonts");`,
+              `await import("motionir"); await import("motionir/fonts"); await import("motionir/query"); await import("motionir/expr"); await import("motionir/ir");`,
             ],
             { cwd: base.dir, env: baseEnv },
           );
@@ -231,8 +255,6 @@ test("workspaces isolate baseline vs loop and close all CLI, prover, and doc lea
 
           for (const blocked of [
             "motionir/prove",
-            "motionir/expr",
-            "motionir/query",
             "@motionir/cli",
             "@motionir/effect",
           ]) {
@@ -243,14 +265,39 @@ test("workspaces isolate baseline vs loop and close all CLI, prover, and doc lea
             expect(attempt.exitCode).not.toBe(0);
           }
 
-          const cliAttempt = Bun.spawnSync(
-            ["sh", "-c", "command -v motionir"],
+          const cliFound = Bun.spawnSync(["sh", "-c", "command -v motionir"], {
+            cwd: base.dir,
+            env: baseEnv,
+          });
+          expect(cliFound.exitCode).toBe(0);
+
+          const proveBlocked = Bun.spawnSync(
+            ["motionir", "prove", "scene.ts"],
             {
               cwd: base.dir,
               env: baseEnv,
             },
           );
-          expect(cliAttempt.exitCode).not.toBe(0);
+          expect(proveBlocked.exitCode).toBe(1);
+
+          const diffBlocked = Bun.spawnSync(["motionir", "diff", "HEAD"], {
+            cwd: base.dir,
+            env: baseEnv,
+          });
+          expect(diffBlocked.exitCode).toBe(1);
+
+          const checkFlagBlocked = Bun.spawnSync(
+            ["motionir", "frame", "scene.ts", "--check", "1"],
+            { cwd: base.dir, env: baseEnv },
+          );
+          expect(checkFlagBlocked.exitCode).toBe(1);
+
+          yield* fs.writeFileString(base.sceneFile, validStackedToasts);
+          const emitOk = Bun.spawnSync(
+            ["motionir", "emit", "scene.ts", "-t", "svg", "--json"],
+            { cwd: base.dir, env: baseEnv },
+          );
+          expect(emitOk.exitCode).toBe(0);
         }),
       );
 
@@ -313,12 +360,17 @@ export const stacked = scene({ size: [360, 280], duration: 4 }, (s) => {
 });
 `;
 
+const validSpringStackedToasts = validStackedToasts.replace(
+  "const ease = cubic(0.2, 0.7, 0.2, 1);",
+  "const ease = cubic(0.34, 1.56, 0.64, 1);",
+);
+
 const collidingStackedToasts = validStackedToasts.replace(
   "hidden: [180, 320]",
   "hidden: [180, -40]",
 );
 
-test("grader deterministically passes valid scenes, catches hidden bugs, and handles missing scenes", async () => {
+test("grader passes valid scenes (even with prover unknowns), catches oracle violations, and handles missing scenes", async () => {
   const task = taskById("stacked-toasts")!;
 
   await runWithLayer(
@@ -338,6 +390,7 @@ test("grader deterministically passes valid scenes, catches hidden bugs, and han
         expect(missing.sceneLoaded).toBe(false);
         expect(missing.passed).toBe(false);
         expect(missing.checksPassed).toBe(0);
+        expect(missing.oracleViolations).toBe(0);
         expect(missing.checksTotal).toBeGreaterThan(8);
 
         yield* fs.writeFileString(ws.sceneFile, validStackedToasts);
@@ -352,8 +405,21 @@ test("grader deterministically passes valid scenes, catches hidden bugs, and han
           Duration.seconds(5),
         );
         expect(first.passed).toBe(true);
+        expect(first.oracleViolations).toBe(0);
+        expect(first.proverUnknown).toBe(0);
         expect(first.checksPassed).toBe(first.checksTotal);
         expect(first.checks).toEqual(second.checks);
+
+        yield* fs.writeFileString(ws.sceneFile, validSpringStackedToasts);
+        const springy = yield* grader.grade(
+          task,
+          ws.sceneFile,
+          Duration.millis(500),
+        );
+        expect(springy.sceneLoaded).toBe(true);
+        expect(springy.shapeFailed).toBe(0);
+        expect(springy.oracleViolations).toBe(0);
+        expect(springy.passed).toBe(true);
 
         yield* fs.writeFileString(ws.sceneFile, collidingStackedToasts);
         const buggy = yield* grader.grade(
@@ -363,10 +429,11 @@ test("grader deterministically passes valid scenes, catches hidden bugs, and han
         );
         expect(buggy.sceneLoaded).toBe(true);
         expect(buggy.passed).toBe(false);
+        expect(buggy.oracleViolations).toBeGreaterThanOrEqual(1);
         expect(
           buggy.checks.some(
             (item) =>
-              item.kind === "prove" &&
+              item.kind === "behavior" &&
               item.status === "fail" &&
               item.label.includes("never overlap"),
           ),
@@ -374,9 +441,78 @@ test("grader deterministically passes valid scenes, catches hidden bugs, and han
       }),
     ),
   );
+}, 15_000);
+
+test("grader passes oracle-clean scenes even when the prover reports unknown", async () => {
+  const task = taskById("stacked-toasts")!;
+  const unknownProverLayer = Layer.provideMerge(
+    Layer.mergeAll(
+      WorkspaceManager.layer,
+      Grader.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            SceneLoader.layer,
+            Layer.succeed(
+              Prover,
+              Prover.of({
+                outcomes: (_scene, checks) =>
+                  Stream.fromIterable(
+                    checks.map((chk) => {
+                      const outcome: Outcome = {
+                        label: chk.label,
+                        kind: "predicate",
+                        severity: chk.severity,
+                        layers: [],
+                        check: chk,
+                        status: "unknown",
+                        message: "simulated prover unknown",
+                        reason: {
+                          limit: "overlap",
+                          obligation: chk.label,
+                          regions: 8,
+                          undecided: 8,
+                          replayed: 32,
+                          causes: [],
+                        },
+                      };
+                      return { outcome, ms: 1 };
+                    }),
+                  ),
+              }),
+            ),
+          ),
+        ),
+      ),
+    ),
+    BunServices.layer,
+  );
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workspaces = yield* WorkspaceManager;
+        const grader = yield* Grader;
+        const fs = yield* FileSystem.FileSystem;
+
+        const ws = yield* workspaces.prepare(task, "baseline");
+        yield* fs.writeFileString(ws.sceneFile, validStackedToasts);
+        const graded = yield* grader.grade(
+          task,
+          ws.sceneFile,
+          Duration.seconds(5),
+        );
+        expect(graded.sceneLoaded).toBe(true);
+        expect(graded.shapeFailed).toBe(0);
+        expect(graded.oracleViolations).toBe(0);
+        expect(graded.proverUnknown).toBe(graded.proverTotal);
+        expect(graded.proverUnknown).toBeGreaterThan(0);
+        expect(graded.passed).toBe(true);
+      }),
+    ).pipe(Effect.provide(unknownProverLayer)),
+  );
 });
 
-test("runBenchmark executes repeats end-to-end with mean, spread, and per-task pass rates", async () => {
+test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, time, tokens, and spread across repeats", async () => {
   expect(spreadOf([10, 20, 30])).toEqual({
     mean: 20,
     min: 10,
@@ -404,8 +540,7 @@ test("runBenchmark executes repeats end-to-end with mean, spread, and per-task p
             `const isLoop = existsSync("skills/motionir/SKILL.md");`,
             `const n = Number(readFileSync(${JSON.stringify(counterFile)}, "utf8")) + 1;`,
             `writeFileSync(${JSON.stringify(counterFile)}, String(n));`,
-            `const passBaseline = n === 1;`,
-            `const code = isLoop || passBaseline ? ${JSON.stringify(validStackedToasts)} : ${JSON.stringify(collidingStackedToasts)};`,
+            `const code = isLoop ? ${JSON.stringify(validStackedToasts)} : n === 1 ? ${JSON.stringify(validSpringStackedToasts)} : ${JSON.stringify(collidingStackedToasts)};`,
             `writeFileSync("scene.ts", code);`,
             `console.log(JSON.stringify({ num_turns: isLoop ? 3 : 1, usage: { input_tokens: 500 + n * 10, output_tokens: 200, total_tokens: 700 + n * 10 } }));`,
           ].join("\n"),
@@ -417,7 +552,7 @@ test("runBenchmark executes repeats end-to-end with mean, spread, and per-task p
           conditions: ["baseline", "loop"],
           repeats: 3,
           outDir: tmpOut,
-          budgetSeconds: 5,
+          budgetSeconds: 0.5,
           timeoutSeconds: 30,
           concurrency: 1,
           keepWorkspaces: false,
@@ -433,8 +568,10 @@ test("runBenchmark executes repeats end-to-end with mean, spread, and per-task p
         )!;
         expect(baseSummary.runsPassed).toBe(1);
         expect(baseSummary.runsTotal).toBe(3);
+        expect(baseSummary.oracleViolationsTotal).toBe(4);
         expect(loopSummary.runsPassed).toBe(3);
         expect(loopSummary.runsTotal).toBe(3);
+        expect(loopSummary.oracleViolationsTotal).toBe(0);
         expect(baseSummary.tokens?.max).toBeGreaterThan(
           baseSummary.tokens?.min ?? 0,
         );
@@ -444,6 +581,9 @@ test("runBenchmark executes repeats end-to-end with mean, spread, and per-task p
         )!;
         expect(baseTaskStat.runsPassed).toBe(1);
         expect(baseTaskStat.runsTotal).toBe(3);
+        expect(baseTaskStat.oracleViolationsTotal).toBe(4);
+        expect(baseTaskStat.oracleViolations.min).toBe(0);
+        expect(baseTaskStat.oracleViolations.max).toBe(2);
         expect(baseTaskStat.checksPassed.min).toBe(14);
         expect(baseTaskStat.checksPassed.max).toBe(16);
 
@@ -460,11 +600,39 @@ test("runBenchmark executes repeats end-to-end with mean, spread, and per-task p
         const md = yield* fs.readFileString(path.join(tmpOut, "summary.md"));
         expect(md).toBe(renderMarkdownSummary(report));
         expect(md).toContain("- Repeats: 3");
+        expect(md).toContain(
+          "| Condition | Oracle Pass Rate | Real Bugs (Oracle) | Prover Verdicts (P/F/U) | Prover Unknowns | Duration | Tokens |",
+        );
         expect(md).toContain("| baseline | 1/3 (33%) |");
         expect(md).toContain("| loop | 3/3 (100%) |");
         expect(md).toContain("## By Track");
         expect(md).toContain("`stacked-toasts`");
+
+        const reportWithUnknown = {
+          ...report,
+          results: report.results.map((entry, idx) =>
+            idx === 0
+              ? {
+                  ...entry,
+                  passed: true,
+                  proverUnknown: 1,
+                  checks: entry.checks.map((chk, ci) =>
+                    ci === entry.checks.length - 1
+                      ? {
+                          ...chk,
+                          proverStatus: "unknown" as const,
+                          proverMessage: "simulated unknown",
+                        }
+                      : chk,
+                  ),
+                }
+              : entry,
+          ),
+        };
+        expect(renderMarkdownSummary(reportWithUnknown)).toContain(
+          "## Prover Unknowns on Oracle-Passing Runs",
+        );
       }),
     ),
   );
-});
+}, 15_000);

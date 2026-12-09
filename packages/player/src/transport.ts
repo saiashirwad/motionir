@@ -1,5 +1,10 @@
 import type { Event, SceneIR, Trace } from "motionir";
 
+export const own = <T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
+
 export interface TransportState {
   readonly playing: boolean;
   readonly at: number;
@@ -56,20 +61,22 @@ export const step = (
   const at = timeOf(state, now);
   switch (action.kind) {
     case "choose": {
-      const stamped = state.playing ? at : Math.max(0, at - action.transition);
+      if (!state.playing) {
+        return {
+          ...state,
+          params: { ...state.params, [action.param]: action.value },
+          events: state.events.filter(
+            (event) => event.at <= at && event.param !== action.param,
+          ),
+        };
+      }
       return {
         ...state,
         events: [
-          ...state.events.filter(
-            (event) =>
-              event.at <= at &&
-              (state.playing ||
-                event.param !== action.param ||
-                event.at < stamped),
-          ),
+          ...state.events.filter((event) => event.at <= at),
           {
             kind: "choose",
-            at: stamped,
+            at,
             param: action.param,
             value: action.value,
           },
@@ -119,26 +126,81 @@ export const step = (
   }
 };
 
+const eventSettleTime = (ir: SceneIR, event: Event): number => {
+  if (event.kind === "set") return event.at;
+  const param = own(ir.params, event.param);
+  let end = event.at + (param?.kind === "choice" ? param.transition : 0);
+  for (const clock of Object.values(ir.clocks)) {
+    if (clock.kind === "since" && clock.param === event.param) {
+      end = Math.max(end, event.at + clock.duration);
+    }
+  }
+  return end;
+};
+
 export const settleEnd = (
   ir: SceneIR,
   events: ReadonlyArray<Event>,
 ): number => {
   let end = ir.duration;
   for (const event of events) {
-    if (event.kind === "set") {
-      end = Math.max(end, event.at);
-      continue;
-    }
-    const param = ir.params[event.param];
-    const transition = param?.kind === "choice" ? param.transition : 0;
-    end = Math.max(end, event.at + transition);
-    for (const clock of Object.values(ir.clocks)) {
-      if (clock.kind === "since" && clock.param === event.param) {
-        end = Math.max(end, event.at + clock.duration);
-      }
-    }
+    end = Math.max(end, eventSettleTime(ir, event));
   }
   return end;
+};
+
+export const compactEvents = (
+  state: TransportState,
+  ir: SceneIR,
+  now: number,
+  maxEvents = 64,
+): TransportState => {
+  if (state.events.length <= maxEvents) return state;
+  const current = timeOf(state, now);
+  const params: Record<string, string | number> = { ...state.params };
+  const lastSettledByParam = new Map<string, number>();
+
+  for (let i = 0; i < state.events.length; i++) {
+    const event = state.events[i]!;
+    if (event.at > current) continue;
+    if (event.kind === "set") {
+      lastSettledByParam.set(event.param, i);
+      continue;
+    }
+    const settleAt = eventSettleTime(ir, event);
+    if (settleAt > current) continue;
+    let interrupted = false;
+    for (let j = i + 1; j < state.events.length; j++) {
+      const later = state.events[j]!;
+      if (later.param === event.param && later.at < settleAt) {
+        interrupted = true;
+        break;
+      }
+    }
+    if (!interrupted) lastSettledByParam.set(event.param, i);
+  }
+
+  const kept: Event[] = [];
+  for (let i = 0; i < state.events.length; i++) {
+    const event = state.events[i]!;
+    const cutoff = lastSettledByParam.get(event.param);
+    if (cutoff !== undefined && i <= cutoff) {
+      params[event.param] = event.value;
+    } else {
+      kept.push(event);
+    }
+  }
+
+  if (kept.length > maxEvents) {
+    const drop = kept.length - maxEvents;
+    for (let i = 0; i < drop; i++) {
+      const dropped = kept[i]!;
+      if (dropped.at <= current) params[dropped.param] = dropped.value;
+    }
+    return { ...state, params, events: kept.slice(drop) };
+  }
+
+  return { ...state, params, events: kept };
 };
 
 export const wrapLoop = (

@@ -76,12 +76,12 @@ export interface ChoiceRef<V extends string = string> {
   readonly ref: "choice";
   readonly id: string;
   readonly values: ReadonlyArray<V>;
-  match<
-    const C extends { readonly [K in V]?: Value<unknown> },
-    const D = never,
-  >(
+  match<const C extends { readonly [K in V]: Value<unknown> }>(
     cases: C,
-    options?: { readonly default?: Value<D> },
+  ): Binding<UnwrapValue<C[V]>>;
+  match<const C extends { readonly [K in V]?: Value<unknown> }, const D>(
+    cases: C,
+    options: { readonly default: Value<D> },
   ): Binding<UnwrapValue<C[keyof C]> | D>;
   is(...values: ReadonlyArray<V>): Binding<boolean>;
 }

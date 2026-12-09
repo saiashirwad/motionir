@@ -35,18 +35,11 @@ import {
   type Predicate,
   type RuleKind,
 } from "./ast.ts";
-import {
-  own,
-  paintColors,
-  paintMaxAlpha,
-  rgbLuminance,
-  rgbOver,
-  type Rgb,
-} from "./evaluate.ts";
+import { own, type Rgb } from "./evaluate.ts";
 import type { Continuous, SceneIR, Vec } from "./ir.ts";
-import { numAt } from "./solve.ts";
-import { covers, pathBounds } from "./space.ts";
-import { layersOf, leavesOf, lineage } from "./tree.ts";
+import { numAt, worstContrastAt } from "./solve.ts";
+import { pathBounds } from "./space.ts";
+import { leavesOf, lineage } from "./tree.ts";
 import type { Box, FrameBase } from "./types.ts";
 
 export interface Explanation {
@@ -596,78 +589,24 @@ export function lower(ir: SceneIR, pred: Predicate): ReadonlyArray<Obligation> {
   }
 }
 
-const ratio = (a: Rgb, b: Rgb): number => {
-  const [x, y] = [rgbLuminance(a), rgbLuminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
-
 function legibility(
   f: FrameBase,
   text: string,
   background: string | undefined,
   min: number,
 ): Explanation {
-  const ir = f.scene;
-  const box = f.bounds(text);
-  const center: Vec =
-    box === undefined
-      ? [NaN, NaN]
-      : [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2];
-  const layers = layersOf(ir, text, background).filter((id) => {
-    if (
-      !f.visible(id) ||
-      paintMaxAlpha(f.value(id, "fill")) * f.opacity(id) <= 0
-    )
-      return false;
-    const around = f.bounds(id);
-    return (
-      background !== undefined ||
-      (around !== undefined && covers(around, center))
-    );
-  });
-  const textLine = lineage(ir, text);
-  const chains = new Map(layers.map((id) => [id, lineage(ir, id)]));
-  const common =
-    layers.length === 0
-      ? undefined
-      : textLine.find((candidate) =>
-          layers.every((id) => chains.get(id)!.includes(candidate)),
-        );
-  const relative = (id: string, chain: ReadonlyArray<string>): number => {
-    if (common === undefined) return f.opacity(id);
-    let product = 1;
-    for (let i = 0; i < chain.indexOf(common); i++)
-      product *= f.value(chain[i]!, "opacity");
-    return product;
-  };
-  let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
-  for (const layer of layers) {
-    const rel = relative(layer, chains.get(layer)!);
-    const colors = paintColors(f.value(layer, "fill"));
-    backdrops = backdrops.flatMap((below) =>
-      colors.map((color) => rgbOver(color, color[3] * rel, below)),
-    );
-  }
-  const textRel = relative(text, textLine);
-  const textColors = paintColors(f.value(text, "fill"));
-  let worst = {
+  const worst = worstContrastAt(f, text, background) ?? {
     contrast: Infinity,
     foreground: [0, 0, 0] as Rgb,
     backdrop: [1, 1, 1] as Rgb,
+    background: [] as ReadonlyArray<string>,
   };
-  for (const backdrop of backdrops) {
-    for (const fill of textColors) {
-      const foreground = rgbOver(fill, fill[3] * textRel, backdrop);
-      const c = ratio(foreground, backdrop);
-      if (c < worst.contrast) worst = { contrast: c, foreground, backdrop };
-    }
-  }
   return {
     message: `${text} has contrast ${worst.contrast.toFixed(2)} against its background, needs ${min}`,
-    layers: [text, ...layers],
+    layers: [text, ...worst.background],
     data: {
       text,
-      background: layers,
+      background: worst.background,
       contrast: worst.contrast,
       foreground: worst.foreground,
       backdrop: worst.backdrop,

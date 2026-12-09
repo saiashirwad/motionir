@@ -5,7 +5,17 @@ import { join } from "node:path";
 import { sceneModule } from "@motionir/effect/schema";
 import { emit as emitLottie } from "@motionir/lottie";
 import { emit as emitSvg } from "@motionir/svg";
-import { scene, type Event, type Scene } from "motionir";
+import {
+  conic,
+  easing,
+  keyframes,
+  linear,
+  radial,
+  scene,
+  time,
+  type Event,
+  type Scene,
+} from "motionir";
 import { chrome, compareTargets, type TargetMetric } from "./support/chrome.ts";
 
 const fps = 60;
@@ -44,16 +54,16 @@ function casesOf(target: Scene): ReadonlyArray<TraceCase> {
       params: {},
       events: [],
       times: [0, ir.duration * 0.5, ir.duration * 0.9],
-      maxMae: 1.5,
-      maxDiffFraction: 0.01,
+      maxMae: 1.0,
+      maxDiffFraction: 0.006,
     },
     {
       label: "alt",
       params: altParams,
       events: [],
       times: [ir.duration * 0.5],
-      maxMae: 1.5,
-      maxDiffFraction: 0.01,
+      maxMae: 1.0,
+      maxDiffFraction: 0.006,
     },
   ];
   const triggers = Object.entries(ir.clocks).filter(
@@ -83,8 +93,8 @@ function casesOf(target: Scene): ReadonlyArray<TraceCase> {
           { kind: "choose", at: fireAt, param: clock.param, value: after },
         ],
         times: [fireAt + clock.duration * 0.4],
-        maxMae: 5,
-        maxDiffFraction: 0.04,
+        maxMae: 1.0,
+        maxDiffFraction: 0.006,
       });
     }
     return out;
@@ -103,8 +113,8 @@ function casesOf(target: Scene): ReadonlyArray<TraceCase> {
         params: {},
         events: [{ kind: "choose", at: fireAt, param: id, value: next }],
         times: [fireAt + Math.max(param.transition * 0.4, 0.16)],
-        maxMae: 5,
-        maxDiffFraction: 0.04,
+        maxMae: 1.0,
+        maxDiffFraction: 0.006,
       });
     }
   }
@@ -205,5 +215,190 @@ describe("target pixel fidelity against canvas", () => {
       expect(compared.svg.diffPng).toBeDefined();
       expect(compared.lottie.diffFraction).toBeLessThanOrEqual(0.01);
     },
+  );
+
+  test.skipIf(chrome === undefined)(
+    "SVG, Lottie and Canvas agree on animated text, isolated group/clip opacity, animated-size radial gradients, and pill radii",
+    async () => {
+      const cases: ReadonlyArray<{
+        readonly name: string;
+        readonly scene: Scene;
+        readonly time: number;
+      }> = [
+        {
+          name: "animated-text-pretty",
+          scene: scene({ size: [240, 100], duration: 1 }, (s) => {
+            s.rect("bg", {
+              size: [240, 100],
+              offset: [120, 50],
+              fill: "#111111",
+            });
+            s.text("t", {
+              content: keyframes(
+                time,
+                [0, "FIRST", easing.step],
+                [0.5, "SECOND"],
+              ),
+              offset: [120, 50],
+              fontSize: 24,
+              weight: 700,
+              fill: "#ffffff",
+            });
+          }),
+          time: 0.75,
+        },
+        {
+          name: "group-opacity-isolation",
+          scene: scene({ size: [200, 120], duration: 1 }, (s) => {
+            s.rect("stage", {
+              size: [200, 120],
+              offset: [100, 60],
+              fill: "#ffffff",
+            });
+            s.group("card", { offset: [100, 60], opacity: 0.5 }, (g) => {
+              g.rect("bg", { size: [160, 80], fill: "#000000" });
+              g.rect("fg", { size: [120, 40], fill: "#ffffff" });
+            });
+          }),
+          time: 0.5,
+        },
+        {
+          name: "clip-opacity-isolation",
+          scene: scene({ size: [200, 120], duration: 1 }, (s) => {
+            s.rect("stage", {
+              size: [200, 120],
+              offset: [100, 60],
+              fill: "#ffffff",
+            });
+            s.clip(
+              "card",
+              { size: [160, 80], offset: [100, 60], opacity: 0.5 },
+              (g) => {
+                g.rect("bg", { size: [160, 80], fill: "#000000" });
+                g.rect("fg", { size: [120, 40], fill: "#ffffff" });
+              },
+            );
+          }),
+          time: 0.5,
+        },
+        {
+          name: "animated-size-radial-gradient",
+          scene: scene({ size: [300, 120], duration: 1 }, (s) => {
+            s.rect("bg", {
+              size: [300, 120],
+              offset: [150, 60],
+              fill: "#000000",
+            });
+            s.rect("r", {
+              size: keyframes(time, [0, [100, 80]], [1, [280, 80]]),
+              offset: [150, 60],
+              fill: radial([0.5, 0.5], 0.5, [
+                [0, "#ffffff"],
+                [1, "#0000ff"],
+              ]),
+            });
+          }),
+          time: 0.8,
+        },
+        {
+          name: "pill-rect-clamped-radius",
+          scene: scene({ size: [200, 100], duration: 1 }, (s) => {
+            s.rect("bg", {
+              size: [200, 100],
+              offset: [100, 50],
+              fill: "#111111",
+            });
+            s.rect("pill", {
+              size: [120, 40],
+              radius: 100,
+              offset: [100, 50],
+              fill: "#22c55e",
+            });
+          }),
+          time: 0.5,
+        },
+      ];
+
+      for (const item of cases) {
+        const svg = emitSvg(item.scene, { fps, idPrefix: item.name });
+        const lottie = emitLottie(item.scene, { fps });
+        expect(svg.report.ok, `${item.name} svg ok`).toBe(true);
+        expect(lottie.report.ok, `${item.name} lottie ok`).toBe(true);
+        const compared = await compareTargets({
+          ir: item.scene.ir,
+          trace: { time: item.time, params: {}, events: [] },
+          svg: svg.output,
+          lottie: lottie.output,
+          fps,
+          threshold: channelThreshold,
+          maxMae: 0.5,
+          maxDiffFraction: 0.005,
+        });
+        expect(compared.svg.mae, `${item.name} svg mae`).toBeLessThanOrEqual(
+          0.5,
+        );
+        expect(
+          compared.svg.diffFraction,
+          `${item.name} svg diff`,
+        ).toBeLessThanOrEqual(0.005);
+        expect(
+          compared.lottie.mae,
+          `${item.name} lottie mae`,
+        ).toBeLessThanOrEqual(0.5);
+        expect(
+          compared.lottie.diffFraction,
+          `${item.name} lottie diff`,
+        ).toBeLessThanOrEqual(0.005);
+      }
+
+      const conicScene = scene({ size: [200, 200], duration: 1 }, (s) => {
+        s.rect("wheel", {
+          size: [160, 160],
+          offset: [100, 100],
+          fill: conic([0.5, 0.5], 0, [
+            [0, "#ff0000"],
+            [0.5, "#00ff00"],
+            [1, "#0000ff"],
+          ]),
+        });
+      });
+      expect(emitSvg(conicScene, { fps }).report.ok).toBe(false);
+      expect(emitLottie(conicScene, { fps }).report.ok).toBe(false);
+
+      const gradTextScene = scene({ size: [260, 100], duration: 1 }, (s) => {
+        s.rect("bg", { size: [260, 100], offset: [130, 50], fill: "#111111" });
+        s.text("t", {
+          content: "GRADIENT",
+          offset: [130, 50],
+          fontSize: 42,
+          weight: 700,
+          fill: linear(
+            [0, 0],
+            [1, 0],
+            [
+              [0, "#ff0000"],
+              [1, "#00ffff"],
+            ],
+          ),
+        });
+      });
+      const gradSvg = emitSvg(gradTextScene, { fps });
+      const gradLottie = emitLottie(gradTextScene, { fps });
+      expect(gradSvg.report.ok).toBe(true);
+      expect(gradLottie.report.ok).toBe(false);
+      const gradCmp = await compareTargets({
+        ir: gradTextScene.ir,
+        trace: { time: 0.5, params: {}, events: [] },
+        svg: gradSvg.output,
+        lottie: gradLottie.output,
+        fps,
+        threshold: channelThreshold,
+        maxMae: 0.5,
+        maxDiffFraction: 0.005,
+      });
+      expect(gradCmp.svg.mae).toBeLessThanOrEqual(0.5);
+      expect(gradCmp.svg.diffFraction).toBeLessThanOrEqual(0.005);
+    },
+    30000,
   );
 });

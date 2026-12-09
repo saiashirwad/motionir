@@ -1,7 +1,7 @@
-import { reads, type Predicate } from "./ast.ts";
+import { reads, referenced, type Bool, type Predicate } from "./ast.ts";
 import { caller } from "./caller.ts";
-import { horizon } from "./evaluate.ts";
-import type { SceneIR, Trace } from "./ir.ts";
+import { horizon, own } from "./evaluate.ts";
+import type { Property, SceneIR, Trace } from "./ir.ts";
 import { motionOf, type Motion } from "./motion.ts";
 import {
   horizonOf,
@@ -188,8 +188,19 @@ function depth(state: ChoiceState): number {
   return count;
 }
 
-const complexity = (region: Region): number =>
-  Object.values(region.choices).reduce((sum, state) => sum + depth(state), 0);
+const complexity = (ir: SceneIR, region: Region): number => {
+  const transitions = Object.values(region.choices).reduce(
+    (sum, state) => sum + depth(state),
+    0,
+  );
+  if (transitions > 0) return transitions + 1;
+  for (const [id, span] of Object.entries(region.ranges)) {
+    const param = own(ir.params, id);
+    if (param?.kind === "range" && (span.lo > param.min || span.hi < param.max))
+      return 1;
+  }
+  return 0;
+};
 
 export function showCause(cause: Cause): string {
   if (cause.kind === "param") return cause.param;
@@ -218,6 +229,44 @@ function messageOf(reason: Reason): string {
       ? [`loosest: ${causes.map(showCause).join(", ")}`]
       : []),
   ].join("; ");
+}
+
+function fallbackCauses(ir: SceneIR, holds: Bool): ReadonlyArray<Cause> {
+  const { pairs, params } = reads(ir, holds);
+  const dynamic: Cause[] = [];
+  const staticBound: Cause[] = [];
+  const rest: Cause[] = [];
+  const seen = new Set<string>();
+  const add = (into: Cause[], cause: Cause) => {
+    const key = JSON.stringify(cause);
+    if (seen.has(key)) return;
+    seen.add(key);
+    into.push(cause);
+  };
+  for (const [layer, property] of pairs) {
+    const node = own(ir.layers, layer);
+    const target: Property =
+      property === "size" && node?.kind === "text" ? "content" : property;
+    const binding = own(ir.bindings, layer)?.[target];
+    if (binding !== undefined) {
+      const refs = new Set<string>();
+      referenced(ir, binding, refs);
+      const param = [...refs].sort()[0];
+      const cause: Cause =
+        param === undefined
+          ? { kind: "property", layer, property: target }
+          : { kind: "property", layer, property: target, param };
+      if (binding.kind !== "const") add(dynamic, cause);
+      else add(staticBound, cause);
+    } else {
+      add(rest, { kind: "property", layer, property });
+    }
+  }
+  const paramCauses: Cause[] = params.map((param) => ({
+    kind: "param",
+    param,
+  }));
+  return [...dynamic, ...paramCauses, ...staticBound, ...rest].slice(0, named);
 }
 
 function discharge(
@@ -252,16 +301,17 @@ function discharge(
     return concrete(ir, obligation, trace, end, stop);
   };
   const halt = (limit: Reason["limit"], undecided: number): Found => {
+    const ranked = [...causes.values()]
+      .toSorted((a, b) => b[1] - a[1] || 0)
+      .slice(0, named)
+      .map(([cause]) => cause);
     const reason: Reason = {
       limit,
       obligation: obligation.name,
       regions,
       undecided,
       replayed,
-      causes: [...causes.values()]
-        .toSorted((a, b) => b[1] - a[1] || 0)
-        .slice(0, named)
-        .map(([cause]) => cause),
+      causes: ranked.length > 0 ? ranked : fallbackCauses(ir, holds),
     };
     return { status: "unknown", message: messageOf(reason), reason };
   };
@@ -323,7 +373,7 @@ function discharge(
     }
     const sorted = open.toSorted((a, b) => a.from - b.from);
     for (const child of children.toReversed()) {
-      const level = complexity(child);
+      const level = complexity(ir, child);
       while (levels.length <= level) levels.push([]);
       levels[level]!.push({ region: child, spans: sorted });
     }

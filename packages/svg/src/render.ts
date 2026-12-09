@@ -4,7 +4,7 @@ import {
   firstPaintOf,
   formatNumber,
   initTargetContext,
-  isStaticCurve,
+  isOvershoot,
   mapCurve,
   paintIsTransparent,
   paintKindsOf,
@@ -17,6 +17,8 @@ import {
 } from "motionir/target";
 import {
   alphaOf,
+  clampedRadiusCurve,
+  combineCurves,
   conicEndpoints,
   lowerContinuous,
   lowerDiscrete,
@@ -125,11 +127,10 @@ function textElement(
 ): string {
   const open = attrs.length > 0 ? `<text ${attrs.join(" ")}>` : "<text>";
   const escaped = escapeXml(text);
-  const inner = children.filter((child) => child.length > 0);
-  if (inner.length === 0)
-    return indent(`${open}${escaped}</text>`, depth, pretty);
-  if (!pretty) return `${open}${escaped}${inner.join("")}</text>`;
-  return `${indent(`${open}${escaped}`, depth, true)}\n${inner.join("\n")}\n${indent("</text>", depth, true)}`;
+  const inner = children
+    .map((child) => child.trim())
+    .filter((child) => child.length > 0);
+  return indent(`${open}${escaped}${inner.join("")}</text>`, depth, pretty);
 }
 
 function bindColor(
@@ -226,11 +227,11 @@ function lowerFill(
   if (hasConic) {
     ctx.notes.push({
       feature: "paint.conic",
-      handling: "approximated",
+      handling: "dropped",
       layer: layerId,
       property: "fill",
       detail:
-        "SVG has no native conic gradient; approximated with an angled linearGradient",
+        "SVG has no native conic gradient; fell back to an angled linearGradient",
     });
   }
   if (nonSolid.length > 1) {
@@ -325,42 +326,81 @@ function lowerFill(
     paint.kind === "radial"
       ? [paint.center, paint.radius]
       : [fallbackCenter, fallbackRadius];
+  const sameRadialGeom = (a: Paint, b: Paint): boolean => {
+    const [ca, ra] = radialOf(a);
+    const [cb, rb] = radialOf(b);
+    return ca[0] === cb[0] && ca[1] === cb[1] && ra === rb;
+  };
 
   const box = layer.kind === "path" ? pathBounds(layer.segments) : undefined;
-  const useUserSpace =
-    layer.kind === "path"
-      ? box !== undefined
-      : isStaticCurve(sizeCurve, sameVec);
-
-  let minX = 0;
-  let minY = 0;
-  let bw = 1;
-  let bh = 1;
-  let units = "objectBoundingBox";
-  if (useUserSpace) {
+  let units: string;
+  let cxCurve: Curve<number>;
+  let cyCurve: Curve<number>;
+  let rCurve: Curve<number>;
+  if (layer.kind === "path" && box !== undefined) {
     units = "userSpaceOnUse";
-    const [w0, h0] = sizeCurve.at(0);
-    minX = box ? box.min[0] : -w0 / 2;
-    minY = box ? box.min[1] : -h0 / 2;
-    bw = box ? box.max[0] - box.min[0] : w0;
-    bh = box ? box.max[1] - box.min[1] : h0;
+    const minX = box.min[0];
+    const minY = box.min[1];
+    const bw = box.max[0] - box.min[0];
+    const bh = box.max[1] - box.min[1];
+    const rScale = Math.max(bw, bh);
+    cxCurve = mapCurve(fillCurve, (p) => minX + radialOf(p)[0][0] * bw);
+    cyCurve = mapCurve(fillCurve, (p) => minY + radialOf(p)[0][1] * bh);
+    rCurve = mapCurve(fillCurve, (p) => radialOf(p)[1] * rScale);
+  } else if (layer.kind === "rect" || layer.kind === "ellipse") {
+    units = "userSpaceOnUse";
+    cxCurve = combineCurves(
+      fillCurve,
+      sizeCurve,
+      ctx.duration,
+      sameRadialGeom,
+      sameVec,
+      (p, [w]) => (radialOf(p)[0][0] - 0.5) * w,
+      () => true,
+    );
+    cyCurve = combineCurves(
+      fillCurve,
+      sizeCurve,
+      ctx.duration,
+      sameRadialGeom,
+      sameVec,
+      (p, [, h]) => (radialOf(p)[0][1] - 0.5) * h,
+      () => true,
+    );
+    rCurve = combineCurves(
+      fillCurve,
+      sizeCurve,
+      ctx.duration,
+      sameRadialGeom,
+      sameVec,
+      (p, [w, h]) => radialOf(p)[1] * Math.max(w, h),
+      (active, _, sSeg) => {
+        if (active === "a") return true;
+        if (sSeg === undefined || isOvershoot(sSeg.ease)) return false;
+        const [w0, h0] = sSeg.start;
+        const [w1, h1] = sSeg.end;
+        return (w0 >= h0 && w1 >= h1) || (h0 >= w0 && h1 >= w1);
+      },
+    );
   } else {
+    units = "objectBoundingBox";
     ctx.notes.push({
       feature: "paint.radial",
       handling: "approximated",
       layer: layerId,
       property: "fill",
-      detail:
-        "radial gradient on animated-size layer uses objectBoundingBox coordinates",
+      detail: "radial gradient uses objectBoundingBox coordinates",
     });
+    cxCurve = mapCurve(fillCurve, (p) => radialOf(p)[0][0]);
+    cyCurve = mapCurve(fillCurve, (p) => radialOf(p)[0][1]);
+    rCurve = mapCurve(fillCurve, (p) => radialOf(p)[1]);
   }
 
-  const rScale = Math.max(bw, bh);
   const geom = lowerNumbers(
     [
-      ["cx", mapCurve(fillCurve, (p) => minX + radialOf(p)[0][0] * bw)],
-      ["cy", mapCurve(fillCurve, (p) => minY + radialOf(p)[0][1] * bh)],
-      ["r", mapCurve(fillCurve, (p) => radialOf(p)[1] * rScale)],
+      ["cx", cxCurve],
+      ["cy", cyCurve],
+      ["r", rCurve],
     ],
     layerId,
     "fill",
@@ -574,7 +614,11 @@ function renderRectGeometry(
 ): AttrBundle {
   const box = lowerBoxGeometry(layerId, sizeCurve, ctx);
   const rTrack = lowerContinuous(
-    track(ctx.ir, layerId, "radius", ctx.queryOptions),
+    clampedRadiusCurve(
+      track(ctx.ir, layerId, "radius", ctx.queryOptions),
+      sizeCurve,
+      ctx.duration,
+    ),
     layerId,
     "radius",
     (v) => formatNumber(Math.max(0, v), ctx.precision),
@@ -775,13 +819,10 @@ function renderLayer(
           ];
 
           if (!contentTrack.animated) {
-            const allAnims = [...extraAnims, ...fill.anims].map((a) =>
-              indent(a, d + 1, ctx.pretty),
-            );
             return textElement(
               [...baseAttrs, ...fontAttrs, ...fill.attrs],
               contentTrack.initial,
-              allAnims,
+              [...extraAnims, ...fill.anims],
               d,
               ctx.pretty,
             );
@@ -805,9 +846,7 @@ function renderLayer(
               const childAnims = [
                 ...fill.anims,
                 renderAnimate("display", displayTrack, ctx),
-              ]
-                .filter((s) => s.length > 0)
-                .map((a) => indent(a, d + 2, ctx.pretty));
+              ].filter((s) => s.length > 0);
               return textElement(
                 [
                   ...fontAttrs,

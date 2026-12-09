@@ -25,7 +25,15 @@ function stopsMessage(
   stops: Extract<Paint, { stops: unknown }>["stops"],
 ): string | undefined {
   if (stops.length < 2) return "gradient paint needs at least two stops";
-  if (stops.some(([at, color]) => !finite(at, ...color) || at < 0 || at > 1))
+  if (
+    stops.some(
+      ([at, color]) =>
+        !finite(at, ...color) ||
+        at < 0 ||
+        at > 1 ||
+        color.some((c) => c < 0 || c > 1),
+    )
+  )
     return "gradient paint stops must be [offset, color] pairs in [0, 1]";
   return stops.some(([at], i) => i > 0 && at < stops[i - 1]![0])
     ? "gradient stops must be sorted by at"
@@ -35,9 +43,11 @@ function stopsMessage(
 function paintMessage(paint: Paint): string | undefined {
   switch (paint.kind) {
     case "solid":
-      return finite(...paint.color)
-        ? undefined
-        : "solid paint color must be four finite numbers";
+      if (!finite(...paint.color))
+        return "solid paint color must be four finite numbers";
+      return paint.color.some((c) => c < 0 || c > 1)
+        ? "solid paint color channels must be within [0, 1]"
+        : undefined;
     case "linear":
       return finite(...paint.from, ...paint.to)
         ? stopsMessage(paint.stops)
@@ -71,17 +81,27 @@ const valueMessage: {
   offset: pair("offset"),
   rotate: scalar("rotate"),
   scale: pair("scale"),
-  opacity: scalar("opacity"),
+  opacity: (value) =>
+    scalar("opacity")(value) ??
+    (value < 0 || value > 1 ? "opacity must be within [0, 1]" : undefined),
   size: (value) =>
     pair("size")(value) ??
     (value.some((side) => side < 0)
       ? "size components must not be negative"
       : undefined),
   fill: paintMessage,
-  radius: scalar("radius"),
-  strokeWidth: scalar("strokeWidth"),
+  radius: (value) =>
+    scalar("radius")(value) ??
+    (value < 0 ? "radius must not be negative" : undefined),
+  strokeWidth: (value) =>
+    scalar("strokeWidth")(value) ??
+    (value < 0 ? "strokeWidth must not be negative" : undefined),
   strokeColor: (value: Color) =>
-    finite(...value) ? undefined : "strokeColor must be four finite numbers",
+    !finite(...value)
+      ? "strokeColor must be four finite numbers"
+      : value.some((c) => c < 0 || c > 1)
+        ? "strokeColor channels must be within [0, 1]"
+        : undefined,
   visible: () => undefined,
   content: () => undefined,
 };
@@ -148,7 +168,14 @@ function bindingIssues<P extends Property>(
               ? [issue(at, "at must be a finite number")]
               : before !== undefined && kf.at < before.at
                 ? [issue(at, "keyframes must be sorted by at")]
-                : []),
+                : before !== undefined && kf.at === before.at
+                  ? [
+                      issue(
+                        at,
+                        "keyframes must have strictly increasing at times",
+                      ),
+                    ]
+                  : []),
             ...(message === undefined ? [] : [issue(at, message)]),
             ...easeIssues(at, kf.ease),
           ];
@@ -254,9 +281,9 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
             ...(finite(layer.fontSize) && layer.fontSize > 0
               ? []
               : [issue(path, "fontSize must be a positive finite number")]),
-            ...(finite(layer.weight)
+            ...(finite(layer.weight) && layer.weight > 0
               ? []
-              : [issue(path, "weight must be a finite number")]),
+              : [issue(path, "weight must be a positive finite number")]),
             ...(finite(layer.baseline)
               ? []
               : [issue(path, "baseline must be a finite number")]),

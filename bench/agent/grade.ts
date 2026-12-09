@@ -10,15 +10,25 @@ import {
 } from "effect";
 import { scene } from "motionir";
 import type { Check } from "motionir/prove";
+import { oracleChecks } from "./oracle.ts";
 import type { BenchmarkTask, CheckOutcome } from "./types.ts";
 
 export interface GradeResult {
   readonly sceneLoaded: boolean;
   readonly loadError?: string;
   readonly passed: boolean;
+  readonly shapePassed: number;
+  readonly shapeFailed: number;
+  readonly shapeTotal: number;
+  readonly oraclePassed: number;
+  readonly oracleViolations: number;
+  readonly oracleTotal: number;
+  readonly proverPassed: number;
+  readonly proverFailed: number;
+  readonly proverUnknown: number;
+  readonly proverTotal: number;
   readonly checksPassed: number;
   readonly checksFailed: number;
-  readonly checksUnknown: number;
   readonly checksTotal: number;
   readonly gradeMs: number;
   readonly checks: ReadonlyArray<CheckOutcome>;
@@ -66,7 +76,7 @@ export class Grader extends Context.Service<
                       planned.kind === "check"
                         ? planned.check.label
                         : planned.label,
-                    kind: "prove",
+                    kind: "behavior",
                     status: "fail",
                     message: error.message,
                   })),
@@ -75,9 +85,18 @@ export class Grader extends Context.Service<
                   sceneLoaded: false,
                   loadError: error.message,
                   passed: false,
+                  shapePassed: 0,
+                  shapeFailed: skeleton.shapeChecks.length,
+                  shapeTotal: skeleton.shapeChecks.length,
+                  oraclePassed: 0,
+                  oracleViolations: 0,
+                  oracleTotal: skeleton.proveChecks.length,
+                  proverPassed: 0,
+                  proverFailed: 0,
+                  proverUnknown: 0,
+                  proverTotal: skeleton.proveChecks.length,
                   checksPassed: 0,
                   checksFailed: checks.length,
-                  checksUnknown: 0,
                   checksTotal: checks.length,
                   gradeMs: ended - started,
                   checks,
@@ -100,50 +119,80 @@ export class Grader extends Context.Service<
                   (planned) =>
                     planned.kind === "check" ? [planned.check] : [],
                 );
+                const oracleResults = oracleChecks(loaded.scene, runnable);
                 const timed = yield* Stream.runCollect(
                   prover.outcomes(loaded.scene, runnable, budget),
                 );
+
                 let cursor = 0;
-                const proveOutcomes: ReadonlyArray<CheckOutcome> =
+                let oraclePassed = 0;
+                let oracleViolations = 0;
+                let proverPassed = 0;
+                let proverFailed = 0;
+                let proverUnknown = 0;
+
+                const behaviorOutcomes: ReadonlyArray<CheckOutcome> =
                   plan.proveChecks.map((planned): CheckOutcome => {
                     if (planned.kind === "missing") {
                       return {
                         label: planned.label,
-                        kind: "prove",
+                        kind: "behavior",
                         status: "fail",
                         message: planned.message,
                       };
                     }
-                    const entry = timed[cursor++]!;
-                    const { outcome } = entry;
+                    const oracle = oracleResults[cursor]!;
+                    const { outcome } = timed[cursor]!;
+                    cursor++;
+
+                    if (oracle.status === "pass") oraclePassed++;
+                    else oracleViolations++;
+
+                    if (outcome.status === "pass") proverPassed++;
+                    else if (outcome.status === "fail") proverFailed++;
+                    else proverUnknown++;
+
                     return {
                       label: outcome.label,
-                      kind: "prove",
-                      status: outcome.status,
+                      kind: "behavior",
+                      status: oracle.status,
+                      ...(oracle.message === undefined
+                        ? {}
+                        : { message: oracle.message }),
+                      proverStatus: outcome.status,
                       ...(outcome.status === "pass"
                         ? {}
-                        : { message: outcome.message }),
+                        : { proverMessage: outcome.message }),
+                      checkedTraces: oracle.checkedTraces,
                     };
                   });
 
-                const checks = [...shapeOutcomes, ...proveOutcomes];
+                const shapePassed = shapeOutcomes.filter(
+                  (item) => item.status === "pass",
+                ).length;
+                const shapeFailed = shapeOutcomes.length - shapePassed;
+                const checks = [...shapeOutcomes, ...behaviorOutcomes];
                 const checksPassed = checks.filter(
                   (item) => item.status === "pass",
                 ).length;
-                const checksFailed = checks.filter(
-                  (item) => item.status === "fail",
-                ).length;
-                const checksUnknown = checks.filter(
-                  (item) => item.status === "unknown",
-                ).length;
+                const checksFailed = checks.length - checksPassed;
                 const ended = yield* Clock.currentTimeMillis;
 
                 return {
                   sceneLoaded: true,
-                  passed: checksFailed === 0 && checksUnknown === 0,
+                  passed: shapeFailed === 0 && checksFailed === 0,
+                  shapePassed,
+                  shapeFailed,
+                  shapeTotal: shapeOutcomes.length,
+                  oraclePassed,
+                  oracleViolations,
+                  oracleTotal: plan.proveChecks.length,
+                  proverPassed,
+                  proverFailed,
+                  proverUnknown,
+                  proverTotal: plan.proveChecks.length,
                   checksPassed,
                   checksFailed,
-                  checksUnknown,
                   checksTotal: checks.length,
                   gradeMs: ended - started,
                   checks,

@@ -69,9 +69,11 @@ export type CheckDiff = typeof CheckDiff.Type;
 
 export const FileDiff = Schema.Struct({
   file: Schema.String,
+  previousFile: Schema.optionalKey(Schema.String),
   scene: Schema.String,
-  status: Schema.Literals(["modified", "added", "removed"]),
+  status: Schema.Literals(["modified", "added", "removed", "renamed"]),
   checks: Schema.Array(CheckDiff),
+  error: Schema.optionalKey(Schema.String),
 });
 export type FileDiff = typeof FileDiff.Type;
 
@@ -85,6 +87,7 @@ export const DiffSummary = Schema.Struct({
   changedCounterexample: Schema.Int,
   unchanged: Schema.Int,
   newErrorFailures: Schema.Int,
+  errors: Schema.Int,
 });
 export type DiffSummary = typeof DiffSummary.Type;
 

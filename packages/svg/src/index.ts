@@ -29,7 +29,7 @@ export const supports: Readonly<Record<string, Handling>> = {
   "paint.solid": "native",
   "paint.linear": "native",
   "paint.radial": "native",
-  "paint.conic": "approximated",
+  "paint.conic": "dropped",
   "paint.kindSwitch": "approximated",
   "text.animated": "baked",
   stroke: "native",

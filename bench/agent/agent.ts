@@ -12,7 +12,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { AgentError, type TokenUsage } from "./types.ts";
 
 export const defaultAgentCommand =
-  "agy -p --model gemini-4-neon-medium --mode auto";
+  "agy -p --model gemini-4-neon-medium --dangerously-skip-permissions";
 
 export interface AgentInvocation {
   readonly exitCode: number;

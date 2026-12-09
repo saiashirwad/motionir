@@ -1,6 +1,5 @@
 import {
   own,
-  paintColors,
   paintMaxAlpha,
   rgbLuminance,
   rgbOver,
@@ -10,23 +9,16 @@ import {
   srgbTransfer,
   type Rgb,
 } from "./evaluate.ts";
-import {
-  channels,
-  footprint,
-  slack as tolerance,
-  type Bool,
-  type Num,
-  type Side,
-} from "./ast.ts";
+import { channels, footprint, type Bool, type Num, type Side } from "./ast.ts";
 import { shiftFrame } from "./frame.ts";
-import type { Continuous, SceneIR } from "./ir.ts";
+import type { Color, Continuous, Paint, SceneIR } from "./ir.ts";
 import * as L from "./lin.ts";
 import type { Cell, Lin } from "./lin.ts";
 import { dimOf } from "./region.ts";
 import { signalsOf, type Signals } from "./signal.ts";
-import { covers, pathBounds } from "./space.ts";
+import { contains, covers, intersects, pathBounds } from "./space.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
-import type { Cause, FrameBase, Interval } from "./types.ts";
+import type { Box, Cause, FrameBase, Interval } from "./types.ts";
 import type { View } from "./view.ts";
 
 export interface Verdict {
@@ -199,6 +191,7 @@ interface Domain<T> {
   ge(d: T | undefined, slack: number, sign: Sign): Verdict;
   gt(d: T | undefined, slack: number, sign: Sign): Verdict;
   shift(by: number): Domain<T>;
+  tentative<R>(run: () => R, keep: (result: R) => boolean): R;
 }
 
 function evaluate<T>(D: Domain<T>, n: Num): T | undefined {
@@ -256,7 +249,7 @@ function shownOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
 function aloneOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
   const vis = within(D.visible(id), [true]);
   if (vis.sf && !vis.wt) return no;
-  return both(vis, D.gt(D.local(id), tolerance, sign));
+  return both(vis, D.gt(D.local(id), 0, sign));
 }
 
 function hasOf<T>(D: Domain<T>, id: string, sign: Sign): Verdict {
@@ -339,17 +332,10 @@ function contrastOf<T>(
     background === undefined && candidates.length > 0
       ? D.edges(text)
       : undefined;
-  const half = D.lit(0.5);
-  const center =
-    box === undefined
-      ? undefined
-      : ([
-          D.mul(D.add(box.left, box.right), half),
-          D.mul(D.add(box.top, box.bottom), half),
-        ] as const);
   const line = lineage(ir, text);
   const lineSet = new Set(line);
   const fixed: string[] = [];
+  const partial: string[] = [];
   const maybe: string[] = [];
   const info = new Map<string, CandidateInfo<T>>();
   const colorOf = (id: string): readonly [T, T, T, T] => [
@@ -360,73 +346,101 @@ function contrastOf<T>(
   ];
 
   for (const id of candidates) {
-    const fillAlpha = D.prop(id, "fill", 3);
     const chain = lineage(ir, id);
     const meeting = chain.findIndex((each) => lineSet.has(each));
     const ownChain = meeting < 0 ? chain : chain.slice(0, meeting);
-    let v = conjoinList(ownChain, (each) => aloneOf(D, each, 1));
-    if (!v.sf || v.wt) {
-      v = both(
-        v,
-        D.gt(
-          ownChain.reduce(
-            (product, each) => D.mul(product, D.local(each)),
+    const outcome = D.tentative(
+      () => {
+        const fillAlpha = D.prop(id, "fill", 3);
+        let vis = conjoinList(ownChain, (each) => aloneOf(D, each, 1));
+        if (!vis.sf || vis.wt) {
+          vis = both(
+            vis,
+            D.gt(
+              ownChain.reduce(
+                (product, each) => D.mul(product, D.local(each)),
+                fillAlpha,
+              ),
+              0,
+              1,
+            ),
+          );
+        }
+        if (vis.sf && !vis.wt) return { kind: "skip" as const };
+        if (background !== undefined) {
+          return {
+            kind: vis.st ? ("fixed" as const) : ("maybe" as const),
             fillAlpha,
-          ),
-          0,
-          1,
-        ),
-      );
-    }
-    if (background === undefined && (!v.sf || v.wt)) {
-      const around = D.edges(id);
-      if (center === undefined || around === undefined) v = both(v, open);
-      else {
-        const [x, y] = center;
-        v = both(v, D.ge(D.sub(x, around.left), 0, 1));
-        v = both(v, D.ge(D.sub(around.right, x), 0, 1));
-        v = both(v, D.ge(D.sub(y, around.top), 0, 1));
-        v = both(v, D.ge(D.sub(around.bottom, y), 0, 1));
-      }
-    }
-    if (v.st) {
-      fixed.push(id);
-      info.set(id, {
-        id,
-        chain,
-        fill: [
-          D.prop(id, "fill", 0),
-          D.prop(id, "fill", 1),
-          D.prop(id, "fill", 2),
-          fillAlpha,
-        ],
-      });
-    } else if (!v.sf) {
-      maybe.push(id);
-      info.set(id, {
-        id,
-        chain,
-        fill: [
-          D.prop(id, "fill", 0),
-          D.prop(id, "fill", 1),
-          D.prop(id, "fill", 2),
-          fillAlpha,
-        ],
-      });
-    }
+          };
+        }
+        const around = D.edges(id);
+        if (box === undefined || around === undefined)
+          return { kind: "maybe" as const, fillAlpha };
+        const full = conjoinList(
+          [
+            D.sub(box.left, around.left),
+            D.sub(around.right, box.right),
+            D.sub(box.top, around.top),
+            D.sub(around.bottom, box.bottom),
+          ],
+          (d) => D.ge(d, 0, 1),
+        );
+        const touch = conjoinList(
+          [
+            D.sub(box.right, around.left),
+            D.sub(around.right, box.left),
+            D.sub(box.bottom, around.top),
+            D.sub(around.bottom, box.top),
+          ],
+          (d) => D.gt(d, 0, 1),
+        );
+        if (touch.sf && full.sf) return { kind: "skip" as const };
+        if (vis.st && full.st) return { kind: "fixed" as const, fillAlpha };
+        if (vis.st && touch.st && full.sf)
+          return { kind: "partial" as const, fillAlpha };
+        return { kind: "maybe" as const, fillAlpha };
+      },
+      (result) => result.kind === "maybe",
+    );
+    if (outcome.kind === "skip") continue;
+    if (outcome.kind === "fixed") fixed.push(id);
+    else if (outcome.kind === "partial") partial.push(id);
+    else maybe.push(id);
+    info.set(id, {
+      id,
+      chain,
+      fill: [
+        D.prop(id, "fill", 0),
+        D.prop(id, "fill", 1),
+        D.prop(id, "fill", 2),
+        outcome.fillAlpha,
+      ],
+    });
   }
   const hidden = negate(shownOf(D, text, sign === 1 ? -1 : 1));
   if (hidden.st && !hidden.wf) return yes;
-  if (maybe.length > combos) return either(hidden, open);
+  const varying = partial.length === 1 ? maybe : [...maybe, ...partial];
+  const singlePartial = partial.length === 1 ? partial[0]! : undefined;
+  if (varying.length + (singlePartial === undefined ? 0 : 1) > combos)
+    return either(hidden, open);
   const textFill = colorOf(text);
-  const verdicts: Verdict[] = [];
-  for (let mask = 0; mask < 1 << maybe.length; mask++) {
-    const chosen = new Set(fixed);
-    for (let i = 0; i < maybe.length; i++)
-      if (mask & (1 << i)) chosen.add(maybe[i]!);
+  const evalChosen = (chosen: ReadonlySet<string>) => {
     const active: CandidateInfo<T>[] = [];
     for (const id of candidates) if (chosen.has(id)) active.push(info.get(id)!);
-    verdicts.push(composite(D, text, line, textFill, active, min, slack, sign));
+    return composite(D, text, line, textFill, active, min, slack, sign);
+  };
+  const verdicts: Verdict[] = [];
+  for (let mask = 0; mask < 1 << varying.length; mask++) {
+    const chosen = new Set(fixed);
+    for (let i = 0; i < varying.length; i++)
+      if (mask & (1 << i)) chosen.add(varying[i]!);
+    if (singlePartial === undefined) {
+      verdicts.push(evalChosen(chosen));
+    } else {
+      const without = evalChosen(chosen);
+      chosen.add(singlePartial);
+      verdicts.push(both(without, evalChosen(chosen)));
+    }
   }
   return either(hidden, meet(verdicts));
 }
@@ -502,29 +516,191 @@ const pointVerdict = (d: number, slack: number, strict: boolean): Verdict =>
       ? { st: d > 0, wt: d > -slack, sf: d <= 0, wf: d <= slack }
       : { st: d >= 0, wt: d >= -slack, sf: d < 0, wf: d < slack };
 
-function contrastAtPoint(
+interface ActiveLayer {
+  readonly id: string;
+  readonly chain: ReadonlyArray<string>;
+}
+
+interface ContrastSample {
+  readonly contrast: number;
+  readonly foreground: Rgb;
+  readonly backdrop: Rgb;
+  readonly a: number;
+  readonly b: number;
+}
+
+export interface PointContrast {
+  readonly contrast: number;
+  readonly foreground: Rgb;
+  readonly backdrop: Rgb;
+  readonly background: ReadonlyArray<string>;
+  readonly a: number;
+  readonly b: number;
+}
+
+const lerpColor = (c0: Color, c1: Color, u: number): Color => [
+  c0[0] + (c1[0] - c0[0]) * u,
+  c0[1] + (c1[1] - c0[1]) * u,
+  c0[2] + (c1[2] - c0[2]) * u,
+  c0[3] + (c1[3] - c0[3]) * u,
+];
+
+function paintSegments(paint: Paint): ReadonlyArray<readonly [Color, Color]> {
+  if (paint.kind === "solid") return [[paint.color, paint.color]];
+  const { stops } = paint;
+  if (stops.length <= 1) return [[stops[0]![1], stops[0]![1]]];
+  return stops.slice(1).map((stop, i) => [stops[i]![1], stop[1]] as const);
+}
+
+function samplePaintPoints(paint: Paint): ReadonlyArray<Color> {
+  if (paint.kind === "solid") return [paint.color];
+  const out: Color[] = [];
+  for (const [c0, c1] of paintSegments(paint)) {
+    out.push(c0, lerpColor(c0, c1, 0.5), c1);
+  }
+  return out;
+}
+
+function pruneBackdrops(backdrops: ReadonlyArray<Rgb>): ReadonlyArray<Rgb> {
+  if (backdrops.length <= 8) return backdrops;
+  const sorted = backdrops
+    .map((rgb) => [rgbLuminance(rgb), rgb] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const out: Rgb[] = [];
+  for (let i = 0; i < 8; i++) {
+    const idx = Math.round((i * (sorted.length - 1)) / 7);
+    out.push(sorted[idx]![1]);
+  }
+  return out;
+}
+
+function paintMinAlpha(paint: Paint): number {
+  if (paint.kind === "solid") return paint.color[3];
+  let lo = Infinity;
+  for (const [, color] of paint.stops) if (color[3] < lo) lo = color[3];
+  return lo;
+}
+
+function evalPair(
+  fill: Color,
+  textRel: number,
+  backdrop: Rgb,
+): ContrastSample | undefined {
+  const alpha = fill[3] * textRel;
+  if (!(alpha > 0)) return undefined;
+  const foreground = rgbOver(fill, alpha, backdrop);
+  const a = rgbLuminance(foreground) + 0.05;
+  const b = rgbLuminance(backdrop) + 0.05;
+  return {
+    contrast: Math.max(a, b) / Math.min(a, b),
+    foreground,
+    backdrop,
+    a,
+    b,
+  };
+}
+
+const phi = (Math.sqrt(5) - 1) / 2;
+
+function minimizeSegment(
+  evalAt: (u: number) => ContrastSample | undefined,
+): ContrastSample | undefined {
+  const steps = 16;
+  let best: ContrastSample | undefined;
+  let bestK = 0;
+  const pick = (candidate: ContrastSample | undefined) => {
+    if (
+      candidate !== undefined &&
+      (best === undefined || candidate.contrast < best.contrast)
+    )
+      best = candidate;
+  };
+  const grid: Array<ContrastSample | undefined> = [];
+  for (let k = 0; k <= steps; k++) {
+    const s = evalAt(k / steps);
+    grid.push(s);
+    if (s !== undefined && (best === undefined || s.contrast < best.contrast)) {
+      best = s;
+      bestK = k;
+    }
+  }
+  for (let k = 0; k < steps; k++) {
+    const r0 = grid[k];
+    const r1 = grid[k + 1];
+    if (r0 === undefined || r1 === undefined) continue;
+    const d0 = r0.a - r0.b;
+    const d1 = r1.a - r1.b;
+    if (d0 * d1 <= 0 && (d0 !== 0 || d1 !== 0)) {
+      let lo = k / steps;
+      let hi = (k + 1) / steps;
+      let fLo = d0;
+      for (let i = 0; i < 24; i++) {
+        const mid = (lo + hi) / 2;
+        const s = evalAt(mid);
+        if (s === undefined) break;
+        pick(s);
+        const dm = s.a - s.b;
+        if (fLo * dm <= 0) hi = mid;
+        else {
+          lo = mid;
+          fLo = dm;
+        }
+      }
+    }
+  }
+  if (best === undefined) return undefined;
+  let lo = Math.max(0, (bestK - 1) / steps);
+  let hi = Math.min(1, (bestK + 1) / steps);
+  let x1 = hi - phi * (hi - lo);
+  let x2 = lo + phi * (hi - lo);
+  let f1 = evalAt(x1);
+  let f2 = evalAt(x2);
+  pick(f1);
+  pick(f2);
+  for (let i = 0; i < 24; i++) {
+    const c1 = f1?.contrast ?? Infinity;
+    const c2 = f2?.contrast ?? Infinity;
+    if (c1 < c2) {
+      hi = x2;
+      x2 = x1;
+      f2 = f1;
+      x1 = hi - phi * (hi - lo);
+      f1 = evalAt(x1);
+      pick(f1);
+    } else {
+      lo = x1;
+      x1 = x2;
+      f1 = f2;
+      x2 = lo + phi * (hi - lo);
+      f2 = evalAt(x2);
+      pick(f2);
+    }
+  }
+  return best;
+}
+
+function uniqueSorted(values: ReadonlyArray<number>): ReadonlyArray<number> {
+  const sorted = values.toSorted((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of sorted)
+    if (out.length === 0 || v > out[out.length - 1]!) out.push(v);
+  return out;
+}
+
+function activeStacksAt(
   frame: FrameBase,
   text: string,
   background: string | undefined,
-  min: number,
-  slack: number,
-): Verdict {
+): ReadonlyArray<ReadonlyArray<ActiveLayer>> {
   const ir = frame.scene;
-  if (!frame.visible(text)) return yes;
   const box = frame.bounds(text);
-  const center =
-    box === undefined
-      ? undefined
-      : ([
-          (box.min[0] + box.max[0]) / 2,
-          (box.min[1] + box.max[1]) / 2,
-        ] as const);
   const line = lineage(ir, text);
   const lineSet = new Set(line);
-  const active: Array<{
-    readonly id: string;
-    readonly chain: ReadonlyArray<string>;
-  }> = [];
+  const fixed = new Set<string>();
+  const partial: Array<{ readonly id: string; readonly around: Box }> = [];
+  const entries = new Map<string, ActiveLayer>();
+  const ordered: string[] = [];
+
   for (const id of layersOf(ir, text, background)) {
     const chain = lineage(ir, id);
     const meeting = chain.findIndex((each) => lineSet.has(each));
@@ -532,8 +708,7 @@ function contrastAtPoint(
     if (
       !ownChain.every(
         (each) =>
-          frame.value(each, "visible") &&
-          frame.value(each, "opacity") > tolerance,
+          frame.value(each, "visible") && frame.value(each, "opacity") > 0,
       )
     )
       continue;
@@ -542,17 +717,79 @@ function contrastAtPoint(
       paintMaxAlpha(frame.value(id, "fill")),
     );
     if (!(alpha > 0)) continue;
-    if (background === undefined) {
-      const around = frame.bounds(id);
-      if (
-        center === undefined ||
-        around === undefined ||
-        !covers(around, center)
-      )
-        continue;
+    if (background !== undefined) {
+      fixed.add(id);
+      ordered.push(id);
+      entries.set(id, { id, chain });
+      continue;
     }
-    active.push({ id, chain });
+    const around = frame.bounds(id);
+    if (box === undefined || around === undefined) continue;
+    if (contains(around, box)) {
+      fixed.add(id);
+      ordered.push(id);
+      entries.set(id, { id, chain });
+    } else if (intersects(around, box)) {
+      partial.push({ id, around });
+      ordered.push(id);
+      entries.set(id, { id, chain });
+    }
   }
+
+  if (partial.length === 0 || box === undefined)
+    return [ordered.map((id) => entries.get(id)!)];
+
+  const clipX = (x: number) => Math.max(box.min[0], Math.min(box.max[0], x));
+  const clipY = (y: number) => Math.max(box.min[1], Math.min(box.max[1], y));
+  const xs = uniqueSorted([
+    box.min[0],
+    box.max[0],
+    ...partial.flatMap(({ around }) => [
+      clipX(around.min[0]),
+      clipX(around.max[0]),
+    ]),
+  ]);
+  const ys = uniqueSorted([
+    box.min[1],
+    box.max[1],
+    ...partial.flatMap(({ around }) => [
+      clipY(around.min[1]),
+      clipY(around.max[1]),
+    ]),
+  ]);
+  const sampleX =
+    xs.length === 1 ? [xs[0]!] : xs.slice(1).map((x, i) => (xs[i]! + x) / 2);
+  const sampleY =
+    ys.length === 1 ? [ys[0]!] : ys.slice(1).map((y, i) => (ys[i]! + y) / 2);
+
+  const seen = new Set<string>();
+  const stacks: Array<ReadonlyArray<ActiveLayer>> = [];
+  for (const mx of sampleX) {
+    for (const my of sampleY) {
+      const chosen = new Set(fixed);
+      let key = "";
+      for (let i = 0; i < partial.length; i++) {
+        if (covers(partial[i]!.around, [mx, my])) {
+          chosen.add(partial[i]!.id);
+          key += `${i},`;
+        }
+      }
+      if (seen.has(key)) continue;
+      seen.add(key);
+      stacks.push(
+        ordered.filter((id) => chosen.has(id)).map((id) => entries.get(id)!),
+      );
+    }
+  }
+  return stacks;
+}
+
+function worstOnStack(
+  frame: FrameBase,
+  text: string,
+  line: ReadonlyArray<string>,
+  active: ReadonlyArray<ActiveLayer>,
+): ContrastSample | undefined {
   const common =
     active.length === 0
       ? undefined
@@ -566,35 +803,142 @@ function contrastAtPoint(
     for (let i = 0; i < stop; i++) product *= frame.value(chain[i]!, "opacity");
     return product;
   };
-  let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
-  for (const entry of active) {
-    const rel = relative(entry.id, entry.chain);
-    const colors = paintColors(frame.value(entry.id, "fill"));
-    backdrops = backdrops.flatMap((below) =>
-      colors.map((color) => rgbOver(color, color[3] * rel, below)),
+  const allFills = active.map((entry) => ({
+    rel: relative(entry.id, entry.chain),
+    paint: frame.value(entry.id, "fill"),
+  }));
+  let opaqueStart = 0;
+  for (let i = allFills.length - 1; i >= 0; i--) {
+    const { rel, paint } = allFills[i]!;
+    if (paintMinAlpha(paint) * rel >= 1) {
+      opaqueStart = i;
+      break;
+    }
+  }
+  const fills = opaqueStart > 0 ? allFills.slice(opaqueStart) : allFills;
+  const textRel = relative(text, line);
+  const textPaint = frame.value(text, "fill");
+  let lastGrad = textPaint.kind === "solid" ? -1 : fills.length;
+  if (lastGrad < 0) {
+    for (let i = fills.length - 1; i >= 0; i--) {
+      if (fills[i]!.paint.kind !== "solid") {
+        lastGrad = i;
+        break;
+      }
+    }
+  }
+  if (lastGrad < 0) {
+    let backdrop: Rgb = [1, 1, 1];
+    for (const { rel, paint } of fills) {
+      const color = (paint as Extract<Paint, { kind: "solid" }>).color;
+      backdrop = rgbOver(color, color[3] * rel, backdrop);
+    }
+    return evalPair(
+      (textPaint as Extract<Paint, { kind: "solid" }>).color,
+      textRel,
+      backdrop,
     );
   }
-  const textRel = relative(text, line);
-  const textColors = paintColors(frame.value(text, "fill"));
-  const verdicts: Verdict[] = [];
-  for (const backdrop of backdrops) {
-    const b = rgbLuminance(backdrop) + 0.05;
-    for (const fill of textColors) {
-      const alpha = fill[3] * textRel;
-      if (!(alpha > 0)) {
-        verdicts.push(yes);
-        continue;
-      }
-      const a = rgbLuminance(rgbOver(fill, alpha, backdrop)) + 0.05;
-      verdicts.push(
-        either(
-          pointVerdict(a - min * b, slack, false),
-          pointVerdict(b - min * a, slack, false),
+  let best: ContrastSample | undefined;
+  const pick = (candidate: ContrastSample | undefined) => {
+    if (
+      candidate !== undefined &&
+      (best === undefined || candidate.contrast < best.contrast)
+    )
+      best = candidate;
+  };
+  if (lastGrad === fills.length) {
+    let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
+    for (const { rel, paint } of fills) {
+      const colors = samplePaintPoints(paint);
+      backdrops = pruneBackdrops(
+        backdrops.flatMap((below) =>
+          colors.map((color) => rgbOver(color, color[3] * rel, below)),
         ),
       );
     }
+    const textSegs = paintSegments(textPaint);
+    for (const backdrop of backdrops) {
+      for (const [f0, f1] of textSegs) {
+        pick(
+          minimizeSegment((u) =>
+            evalPair(lerpColor(f0, f1, u), textRel, backdrop),
+          ),
+        );
+      }
+    }
+    return best;
   }
-  return meet(verdicts);
+  let belows: ReadonlyArray<Rgb> = [[1, 1, 1]];
+  for (let i = 0; i < lastGrad; i++) {
+    const { rel, paint } = fills[i]!;
+    const colors = samplePaintPoints(paint);
+    belows = pruneBackdrops(
+      belows.flatMap((below) =>
+        colors.map((color) => rgbOver(color, color[3] * rel, below)),
+      ),
+    );
+  }
+  const gradLayer = fills[lastGrad]!;
+  const above = fills.slice(lastGrad + 1).map(({ rel, paint }) => ({
+    rel,
+    color: (paint as Extract<Paint, { kind: "solid" }>).color,
+  }));
+  const textColor = (textPaint as Extract<Paint, { kind: "solid" }>).color;
+  for (const below of belows) {
+    for (const [c0, c1] of paintSegments(gradLayer.paint)) {
+      pick(
+        minimizeSegment((u) => {
+          const c = lerpColor(c0, c1, u);
+          let bg = rgbOver(c, c[3] * gradLayer.rel, below);
+          for (const top of above)
+            bg = rgbOver(top.color, top.color[3] * top.rel, bg);
+          return evalPair(textColor, textRel, bg);
+        }),
+      );
+    }
+  }
+  return best;
+}
+
+export function worstContrastAt(
+  frame: FrameBase,
+  text: string,
+  background: string | undefined,
+): PointContrast | undefined {
+  const line = lineage(frame.scene, text);
+  let best: PointContrast | undefined;
+  for (const active of activeStacksAt(frame, text, background)) {
+    const sample = worstOnStack(frame, text, line, active);
+    if (sample === undefined) continue;
+    if (best === undefined || sample.contrast < best.contrast) {
+      best = {
+        ...sample,
+        background: active.map((entry) => entry.id),
+      };
+    }
+  }
+  return best;
+}
+
+function contrastAtPoint(
+  frame: FrameBase,
+  text: string,
+  background: string | undefined,
+  min: number,
+  slack: number,
+): Verdict {
+  if (!frame.visible(text)) return yes;
+  const line = lineage(frame.scene, text);
+  const stacks = activeStacksAt(frame, text, background);
+  return conjoinList(stacks, (active) => {
+    const sample = worstOnStack(frame, text, line, active);
+    if (sample === undefined) return yes;
+    return either(
+      pointVerdict(sample.a - min * sample.b, slack, false),
+      pointVerdict(sample.b - min * sample.a, slack, false),
+    );
+  });
 }
 
 const nowhere: Edges<number> = {
@@ -690,6 +1034,7 @@ function pointDomain(frame: FrameBase): Domain<number> {
     ge: (d, slack) => (d === undefined ? open : pointVerdict(d, slack, false)),
     gt: (d, slack) => (d === undefined ? open : pointVerdict(d, slack, true)),
     shift: (by) => pointDomain(shiftFrame(frame, -by)),
+    tentative: (run) => run(),
   };
   return D;
 }
@@ -785,8 +1130,16 @@ function linVerdict(
     poison.nan = true;
     return open;
   }
+  const openAffine =
+    strict && cell.to > cell.from && d.e.length === 0 && d.r === 0 && d.k !== 0;
+  const affineLo = d.c - Math.abs(d.k) * cell.half;
   const v = strict
-    ? { st: lo > 0, wt: lo > -slack, sf: hi <= 0, wf: hi <= slack }
+    ? {
+        st: lo > 0 || (openAffine && affineLo >= 0),
+        wt: lo > -slack || (openAffine && affineLo >= -slack),
+        sf: hi <= 0,
+        wf: hi <= slack,
+      }
     : { st: lo >= 0, wt: lo >= -slack, sf: hi < 0, wf: hi < slack };
   if (sign === 1 ? !v.wt && !v.sf : !v.wf && !v.st)
     pending.push({ d, slack, sign });
@@ -904,7 +1257,7 @@ function cellDomain(
         : extended(cell, a, b, (x, y) => x + y),
     sub: (a, b) =>
       finite(a) && finite(b)
-        ? L.sub(a, b)
+        ? L.tightenDiff(cell, a, b, L.sub(a, b))
         : extended(cell, a, b, (x, y) => x - y),
     mul: (a, b) =>
       finite(a) && finite(b)
@@ -936,6 +1289,18 @@ function cellDomain(
       const made = cellDomain(ctx, base, total, shifts);
       shifts.set(total, made);
       return made;
+    },
+    tentative: (run, keep) => {
+      const pendingMark = ctx.pending.length;
+      const ambiguousMark = ctx.ambiguous.length;
+      const poisonMark = ctx.poison.nan;
+      const result = run();
+      if (!keep(result)) {
+        ctx.pending.length = pendingMark;
+        ctx.ambiguous.length = ambiguousMark;
+        ctx.poison.nan = poisonMark;
+      }
+      return result;
     },
   };
   return D;
@@ -998,7 +1363,7 @@ function blameOf(view: View, ctx: Context): Blame {
     blame.set(`param:${cause.param}`, Infinity);
     tally(causes, cause, Infinity);
   }
-  if (ctx.poison.nan)
+  if (ctx.poison.nan || (unblamed > 0 && causes.size === 0))
     for (const cause of view.loose()) tally(causes, cause, Infinity);
   return { blame, unblamed, causes };
 }
@@ -1070,17 +1435,23 @@ export function solve(
     const ctx = fresh(snapping);
     return { v: decide(cellDomain(ctx, cell, 0, new Map()), holds, 1), ctx };
   };
-  if (coarse(from, to))
-    return {
-      fails: [],
-      unknown: [],
-      precision: 0,
-      complete: true,
-      cells,
-      blame: new Map(),
-      unblamed: 0,
-      causes: new Map(),
-    };
+  if (coarse(from, to)) {
+    const ok = (t: number) =>
+      view.frame !== undefined
+        ? verdictAt(view.frame(t), holds).wt
+        : (cells++, probe(t, new Map()).v.wt);
+    if (ok(from) && ok(to))
+      return {
+        fails: [],
+        unknown: [],
+        precision: 0,
+        complete: true,
+        cells,
+        blame: new Map(),
+        unblamed: 0,
+        causes: new Map(),
+      };
+  }
   const { knots, snaps } = partition(view, holds, from, to);
   const { frame } = view;
   const point = (t: number) => {
