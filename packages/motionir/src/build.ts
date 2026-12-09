@@ -545,20 +545,11 @@ function clipShapeOf(shape: ClipProps["shape"]): ClipShape {
 
 function attachMembers(
   ref: LayerRef<"group">,
-  result: unknown,
+  result: GroupMembers | void,
 ): LayerRef<"group"> {
   if (result === undefined) return ref;
-  if (typeof result !== "object" || result === null || Array.isArray(result)) {
-    throw new SceneError([
-      {
-        path: `layers.${ref.id}`,
-        message: `${ref.kind} body must return a plain object or void`,
-      },
-    ]);
-  }
-  const members = result as GroupMembers;
   for (const key of reservedKeys) {
-    if (Object.hasOwn(members, key)) {
+    if (Object.hasOwn(result, key)) {
       throw new SceneError([
         {
           path: `layers.${ref.id}`,
@@ -567,7 +558,7 @@ function attachMembers(
       ]);
     }
   }
-  return { ...members, ...ref };
+  return { ...result, ...ref };
 }
 
 function validateZoomBinding(binding: Binding<number>, path: string): void {
@@ -701,19 +692,19 @@ function makeScope(
     return { ref: "clock", id, ...flags };
   };
 
-  function buildGroup<T = void>(
+  function buildGroup<T extends GroupMembers | void = void>(
     id: string,
     body: (g: Scope) => T,
   ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
-  function buildGroup<T = void>(
+  function buildGroup<T extends GroupMembers | void = void>(
     id: string,
     props: GroupProps,
     body: (g: Scope) => T,
   ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
   function buildGroup(
     id: string,
-    second: GroupProps | ((g: Scope) => unknown),
-    third?: (g: Scope) => unknown,
+    second: GroupProps | ((g: Scope) => GroupMembers | void),
+    third?: (g: Scope) => GroupMembers | void,
   ): LayerRef<"group"> {
     const source = caller();
     const props = typeof second === "function" ? {} : second;
@@ -846,7 +837,7 @@ function makeScope(
     return { ...ref, box, label };
   };
 
-  function buildStack<T = void>(
+  function buildStack<T extends GroupMembers | void = void>(
     id: string,
     props: StackProps,
     body: (g: Scope) => T,
@@ -866,7 +857,7 @@ function makeScope(
       : LayerRef<"group"> & T;
   }
 
-  function buildGrid<T = void>(
+  function buildGrid<T extends GroupMembers | void = void>(
     id: string,
     props: GridProps,
     body: (g: Scope) => T,
@@ -1018,9 +1009,11 @@ function makeScope(
     let label: LayerRef<"text"> | undefined;
     if (props.label !== undefined) {
       const labelSpec: ConnectLabelProps =
-        typeof props.label === "object" && "content" in props.label
-          ? props.label
-          : { content: props.label };
+        typeof props.label === "string"
+          ? { content: props.label }
+          : "content" in props.label
+            ? props.label
+            : { content: props.label };
       const fontSize = labelSpec.fontSize ?? 12;
       const weight = labelSpec.weight ?? 500;
       const stack = stackOf(state.fonts, weight);
@@ -1077,7 +1070,7 @@ function makeScope(
     };
   }
 
-  function buildCamera<T = void>(
+  function buildCamera<T extends GroupMembers | void = void>(
     id: string,
     props: CameraProps,
     body: (g: Scope) => T,

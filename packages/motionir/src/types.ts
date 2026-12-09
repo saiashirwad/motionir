@@ -294,11 +294,11 @@ export type GroupMembers = Readonly<Record<string, unknown>>;
 
 export interface Scope {
   readonly layer: LayerRef<"group">;
-  group<T = void>(
+  group<T extends GroupMembers | void = void>(
     id: string,
     body: (g: Scope) => T,
   ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
-  group<T = void>(
+  group<T extends GroupMembers | void = void>(
     id: string,
     props: GroupProps,
     body: (g: Scope) => T,
@@ -310,12 +310,12 @@ export interface Scope {
   image(id: string, props: ImageProps): LayerRef<"image">;
   box(id: string, props: BoxProps): BoxRef;
   badge(id: string, props: BoxProps): BoxRef;
-  stack<T = void>(
+  stack<T extends GroupMembers | void = void>(
     id: string,
     props: StackProps,
     body: (g: Scope) => T,
   ): [T] extends [void] ? LayerRef<"group"> : LayerRef<"group"> & T;
-  grid<T = void>(
+  grid<T extends GroupMembers | void = void>(
     id: string,
     props: GridProps,
     body: (g: Scope) => T,
@@ -332,7 +332,7 @@ export interface Scope {
     to: LayerRef | Vec,
     props?: ConnectProps,
   ): ConnectRef;
-  camera<T = void>(
+  camera<T extends GroupMembers | void = void>(
     id: string,
     props: CameraProps,
     body: (g: Scope) => T,
@@ -373,9 +373,9 @@ export interface Scene<R = unknown> {
   layer(id: string): LayerRef;
 }
 
-const sceneProto = Object.freeze({
+class SceneNode {
   layer(this: SceneData, id: string): LayerRef {
-    const found = Object.prototype.hasOwnProperty.call(this.ir.layers, id)
+    const found = Object.hasOwn(this.ir.layers, id)
       ? this.ir.layers[id]
       : undefined;
     if (found === undefined)
@@ -383,17 +383,17 @@ const sceneProto = Object.freeze({
         { path: `layers.${id}`, message: `unknown layer ${id}` },
       ]);
     return freeze({ ref: "layer", id, kind: found.kind });
-  },
-});
+  }
+}
+
+Object.freeze(SceneNode.prototype);
 
 export const isScene = (value: unknown): value is Scene =>
-  typeof value === "object" &&
-  value !== null &&
-  Object.getPrototypeOf(value) === sceneProto;
+  value instanceof SceneNode;
 
 export function mkScene<R>(data: SceneData<R>): Scene<R> {
   return freeze(
-    Object.assign(Object.create(sceneProto), {
+    Object.assign(Object.create(SceneNode.prototype), {
       ir: data.ir,
       refs: data.refs,
       sources: data.sources,

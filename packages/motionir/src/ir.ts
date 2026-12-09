@@ -194,9 +194,9 @@ export interface Location {
 export const rootClock = "time";
 
 export function freeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+  if (!Object.isFrozen(value)) {
     Object.freeze(value);
-    for (const each of Object.values(value)) freeze(each);
+    for (const each of Object.values(value as object)) freeze(each);
   }
   return value;
 }

@@ -100,6 +100,7 @@ const core = packages.filter(
 const packageSrc = packages.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const coreSrc = core.flatMap((pkg) => sources(join(pkg.dir, "src")));
 const packageTests = packages.flatMap((pkg) => sources(join(pkg.dir, "test")));
+const playerDemo = sources(join(root, "packages", "player", "demo"));
 const examples = sources(join(root, "examples"));
 const scripts = sources(join(root, "scripts"));
 const workbench = sources(join(root, "workbench"));
@@ -256,6 +257,41 @@ test("source files contain no comments", () => {
       .split("\n")
       .flatMap((line, index) =>
         /^\s*(\/\/|\/\*)/.test(line) ? [`${rel(path)}:${index + 1}`] : [],
+      ),
+  );
+  expect(offenders).toEqual([]);
+});
+
+const structuralGuardPatterns: ReadonlyArray<{
+  readonly name: string;
+  readonly pattern: RegExp;
+}> = [
+  { name: "isRecord", pattern: /\bisRecord\b/ },
+  {
+    name: 'typeof ... === "object"',
+    pattern: /\btypeof\s+[^&|?:;)]+?[!=]==\s*"object"/,
+  },
+  { name: "Object.getPrototypeOf", pattern: /\bObject\.getPrototypeOf\b/ },
+];
+
+test("source files contain no hand-written structural type guards", () => {
+  const files = [
+    ...packageSrc,
+    ...playerDemo,
+    ...examples,
+    ...workbench,
+    ...scripts,
+  ];
+  const offenders = files.flatMap((path) =>
+    read(path)
+      .split("\n")
+      .flatMap((line, index) =>
+        structuralGuardPatterns
+          .filter(({ pattern }) => pattern.test(line))
+          .map(
+            ({ name }) =>
+              `${rel(path)}:${index + 1}: ${name} — use Effect Schema (@motionir/effect/schema) in tooling or discriminated unions / instanceof in core`,
+          ),
       ),
   );
   expect(offenders).toEqual([]);
