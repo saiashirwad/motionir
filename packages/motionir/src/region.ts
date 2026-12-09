@@ -5,7 +5,6 @@ import {
   defaults,
   ease as easeAt,
   isDiscrete,
-  isOvershoot,
   memory,
   mix,
   own,
@@ -148,8 +147,42 @@ const rangeOf = (ir: SceneIR, id: string): Range => {
   return param;
 };
 
-const convex = (input: Choice): boolean =>
-  input.transition === 0 || !isOvershoot(input.ease);
+function cubicYRange(curve: L.Cubic): readonly [number, number] {
+  const { y1, y2 } = curve;
+  let lo = 0;
+  let hi = 1;
+  const evalAt = (s: number) => {
+    const u = 1 - s;
+    return 3 * u * u * s * y1 + 3 * u * s * s * y2 + s * s * s;
+  };
+  const a = 3 * y1 - 3 * y2 + 1;
+  const b = 2 * (y2 - 2 * y1);
+  const c = y1;
+  const visit = (s: number) => {
+    if (!(s > 0 && s < 1)) return;
+    const v = evalAt(s);
+    if (v - 1e-12 < lo) lo = v - 1e-12;
+    if (v + 1e-12 > hi) hi = v + 1e-12;
+  };
+  if (Math.abs(a) < 1e-12) {
+    if (Math.abs(b) > 1e-12) visit(-c / b);
+  } else {
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const root = Math.sqrt(disc);
+      visit((-b + root) / (2 * a));
+      visit((-b - root) / (2 * a));
+    }
+  }
+  return [lo, hi];
+}
+
+function overshootAmp(input: Choice): number {
+  if (input.transition === 0 || input.ease.kind !== "cubic") return 1;
+  const [lo, hi] = cubicYRange(input.ease);
+  if (lo < 0 || hi >= 2) return Infinity;
+  return hi <= 1 ? 1 : (hi / (2 - hi)) * (1 + 1e-12);
+}
 
 function progressSpan(
   curve: Ease,
@@ -348,9 +381,10 @@ function rangeLins(
     );
   const subs = subsOf(ir, binding, driver, span.lo, span.hi);
   subs.forEach((sub, index) => {
-    point(sub.u(sub.a));
-    point(sub.u(sub.z));
-    if (!(sub.z > sub.a)) return;
+    if (!(sub.z > sub.a)) {
+      point(sub.u(sub.a));
+      return;
+    }
     const um = sub.u((sub.a + sub.z) / 2);
     const segment = keyframes.findLastIndex((kf) => kf.at <= um);
     if (
@@ -364,7 +398,16 @@ function rangeLins(
           : segment >= keyframes.length - 1
             ? keyframes.at(-1)!.value
             : keyframes[segment]!.value;
+      const heldBounds = componentBounds(held, width);
       componentLins(held, width).forEach((v, i) => parts[i]!.push(v));
+      for (const uEnd of [sub.u(sub.a), sub.u(sub.z)]) {
+        const endVal = sampleKeyframes(property, keyframes, uEnd, lerp);
+        for (let i = 0; i < width; i++) {
+          const [eLo, eHi] = componentRange(endVal, i);
+          const [hLo, hHi] = heldBounds[i]!;
+          if (eLo < hLo || eHi > hHi) parts[i]!.push(componentLin(endVal, i));
+        }
+      }
       return;
     }
     const first = keyframes[segment]!;
@@ -762,16 +805,24 @@ export function regionView(motion: Motion, region: Region): View {
             lens,
             top,
           );
-        if (!convex(param))
-          return Array.from(
-            { length: width },
-            () => [-Infinity, Infinity] as const,
-          );
+        const amp = overshootAmp(param);
         const start = param.transition === 0 ? from : Math.min(0, from);
         let out: Bounds | undefined;
         for (const each of casesOf(ir, binding, property))
           out = join(out, past(each, property, start, to, lens, top));
-        return out!;
+        if (amp === 1) return out!;
+        return out!.map(([lo, hi]) => {
+          if (lo === hi) return [lo, hi] as const;
+          if (
+            !Number.isFinite(lo) ||
+            !Number.isFinite(hi) ||
+            !Number.isFinite(amp)
+          )
+            return [-Infinity, Infinity] as const;
+          const mid = (lo + hi) / 2;
+          const half = ((hi - lo) / 2) * amp;
+          return [mid - half, mid + half] as const;
+        });
       }
     }
   };
@@ -912,6 +963,51 @@ export function regionView(motion: Motion, region: Region): View {
       return L.add(f, L.mul(cell, L.sub(t, f), e));
     });
 
+  const sharedChoice = (
+    cell: Cell,
+    binding: Match,
+    property: Property,
+    depth: number,
+  ): ReadonlyArray<Lin> | undefined => {
+    const param = choiceOf(ir, binding.param);
+    const consts: unknown[] = [];
+    for (const value of param.values) {
+      const each = caseOf(binding, value, property);
+      if (each.kind !== "const") return undefined;
+      consts.push(each.value);
+    }
+    const width = widthOf(property);
+    for (const value of consts) {
+      for (let i = 0; i < width; i++) {
+        const [lo, hi] = componentRange(value, i);
+        if (lo !== hi) return undefined;
+      }
+    }
+    const amp = overshootAmp(param);
+    const wLo = 0.5 - 0.5 * amp;
+    const wHi = 0.5 + 0.5 * amp;
+    return Array.from({ length: width }, (_, i) => {
+      const vals = consts.map((v) => componentRange(v, i)[0]);
+      const vMin = Math.min(...vals);
+      const vMax = Math.max(...vals);
+      if (vMin === vMax) return L.lit(vMin);
+      if (!Number.isFinite(amp)) return L.unbounded;
+      const span = vMax - vMin;
+      const raw = vals.map((v) => (v - vMin) / span);
+      const first = raw.find((q) => q !== 0.5);
+      const flip = first !== undefined && first > 0.5;
+      const canon = flip ? raw.map((q) => 1 - q) : raw;
+      const u = L.interval(
+        wLo,
+        wHi,
+        cell.symbol(`choice:${binding.param}:${depth}|n:${canon.join(",")}`),
+      );
+      return flip
+        ? L.sub(L.lit(vMax), L.scale(u, span))
+        : L.add(L.lit(vMin), L.scale(u, span));
+    });
+  };
+
   const origin = (
     cell: Cell,
     binding: Match,
@@ -937,14 +1033,17 @@ export function regionView(motion: Motion, region: Region): View {
           param,
         );
       case "free":
-        return fixed(
-          cell,
-          binding,
-          property,
-          lo,
-          hi,
-          `choice:${param}:${depth}|${id}`,
-          param,
+        return (
+          sharedChoice(cell, binding, property, depth) ??
+          fixed(
+            cell,
+            binding,
+            property,
+            lo,
+            hi,
+            `choice:${param}:${depth}|${id}`,
+            param,
+          )
         );
       case "moving": {
         const target = fixed(
@@ -1081,14 +1180,17 @@ export function regionView(motion: Motion, region: Region): View {
           case "settled":
             return now(cell, r, caseOf(binding, state.now, property), property);
           case "free":
-            return fixed(
-              cell,
-              binding,
-              property,
-              cell.from,
-              cell.to,
-              `choice:${binding.param}:0|${idOf(binding)}`,
-              binding.param,
+            return (
+              sharedChoice(cell, binding, property, 0) ??
+              fixed(
+                cell,
+                binding,
+                property,
+                cell.from,
+                cell.to,
+                `choice:${binding.param}:0|${idOf(binding)}`,
+                binding.param,
+              )
             );
           case "moving": {
             const target = now(
@@ -1319,7 +1421,7 @@ export function regionView(motion: Motion, region: Region): View {
           ? componentLins(defaults[property], widthOf(property))
           : now(cell, r, binding, property);
       for (const x of xs) {
-        if (!Number.isFinite(x.c))
+        if (!Number.isFinite(x.c) || (x.r > 0 && x.e.length === 0))
           loose.set(`${layer}\u0000${property}`, {
             kind: "property",
             layer,

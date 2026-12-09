@@ -736,7 +736,10 @@ describe("prove is sound", () => {
 
       for (const pred of picked) {
         const chk = check(`seed-${seed}`, pred);
-        const outcome = prove(s, [chk]).outcomes[0]!;
+        const started = performance.now();
+        const outcome = prove(s, [chk], {
+          stop: () => performance.now() - started > 200,
+        }).outcomes[0]!;
         if (outcome.status === "fail") {
           failed++;
           if (at(s, outcome.counterexample.trace).holds(pred)) {

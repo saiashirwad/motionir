@@ -556,9 +556,29 @@ function samplePaintPoints(paint: Paint): ReadonlyArray<Color> {
   if (paint.kind === "solid") return [paint.color];
   const out: Color[] = [];
   for (const [c0, c1] of paintSegments(paint)) {
-    for (let i = 0; i <= 8; i++) out.push(lerpColor(c0, c1, i / 8));
+    out.push(c0, lerpColor(c0, c1, 0.5), c1);
   }
   return out;
+}
+
+function pruneBackdrops(backdrops: ReadonlyArray<Rgb>): ReadonlyArray<Rgb> {
+  if (backdrops.length <= 8) return backdrops;
+  const sorted = backdrops
+    .map((rgb) => [rgbLuminance(rgb), rgb] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const out: Rgb[] = [];
+  for (let i = 0; i < 8; i++) {
+    const idx = Math.round((i * (sorted.length - 1)) / 7);
+    out.push(sorted[idx]![1]);
+  }
+  return out;
+}
+
+function paintMinAlpha(paint: Paint): number {
+  if (paint.kind === "solid") return paint.color[3];
+  let lo = Infinity;
+  for (const [, color] of paint.stops) if (color[3] < lo) lo = color[3];
+  return lo;
 }
 
 function evalPair(
@@ -783,13 +803,22 @@ function worstOnStack(
     for (let i = 0; i < stop; i++) product *= frame.value(chain[i]!, "opacity");
     return product;
   };
-  const fills = active.map((entry) => ({
+  const allFills = active.map((entry) => ({
     rel: relative(entry.id, entry.chain),
     paint: frame.value(entry.id, "fill"),
   }));
+  let opaqueStart = 0;
+  for (let i = allFills.length - 1; i >= 0; i--) {
+    const { rel, paint } = allFills[i]!;
+    if (paintMinAlpha(paint) * rel >= 1) {
+      opaqueStart = i;
+      break;
+    }
+  }
+  const fills = opaqueStart > 0 ? allFills.slice(opaqueStart) : allFills;
   const textRel = relative(text, line);
   const textPaint = frame.value(text, "fill");
-  let lastGrad = textPaint.kind === "solid" ? -1 : active.length;
+  let lastGrad = textPaint.kind === "solid" ? -1 : fills.length;
   if (lastGrad < 0) {
     for (let i = fills.length - 1; i >= 0; i--) {
       if (fills[i]!.paint.kind !== "solid") {
@@ -818,12 +847,14 @@ function worstOnStack(
     )
       best = candidate;
   };
-  if (lastGrad === active.length) {
+  if (lastGrad === fills.length) {
     let backdrops: ReadonlyArray<Rgb> = [[1, 1, 1]];
     for (const { rel, paint } of fills) {
       const colors = samplePaintPoints(paint);
-      backdrops = backdrops.flatMap((below) =>
-        colors.map((color) => rgbOver(color, color[3] * rel, below)),
+      backdrops = pruneBackdrops(
+        backdrops.flatMap((below) =>
+          colors.map((color) => rgbOver(color, color[3] * rel, below)),
+        ),
       );
     }
     const textSegs = paintSegments(textPaint);
@@ -842,8 +873,10 @@ function worstOnStack(
   for (let i = 0; i < lastGrad; i++) {
     const { rel, paint } = fills[i]!;
     const colors = samplePaintPoints(paint);
-    belows = belows.flatMap((below) =>
-      colors.map((color) => rgbOver(color, color[3] * rel, below)),
+    belows = pruneBackdrops(
+      belows.flatMap((below) =>
+        colors.map((color) => rgbOver(color, color[3] * rel, below)),
+      ),
     );
   }
   const gradLayer = fills[lastGrad]!;
@@ -1224,7 +1257,7 @@ function cellDomain(
         : extended(cell, a, b, (x, y) => x + y),
     sub: (a, b) =>
       finite(a) && finite(b)
-        ? L.sub(a, b)
+        ? L.tightenDiff(cell, a, b, L.sub(a, b))
         : extended(cell, a, b, (x, y) => x - y),
     mul: (a, b) =>
       finite(a) && finite(b)
@@ -1330,7 +1363,7 @@ function blameOf(view: View, ctx: Context): Blame {
     blame.set(`param:${cause.param}`, Infinity);
     tally(causes, cause, Infinity);
   }
-  if (ctx.poison.nan)
+  if (ctx.poison.nan || (unblamed > 0 && causes.size === 0))
     for (const cause of view.loose()) tally(causes, cause, Infinity);
   return { blame, unblamed, causes };
 }
