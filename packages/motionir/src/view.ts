@@ -57,6 +57,7 @@ export function sidesOf(
 }
 
 export function clockLin(timing: Timing, cell: Cell): Lin {
+  if (!(cell.to > cell.from)) return lit(timing.at(cell.from));
   const { knots, shapes } = timing.line;
   const shape = shapes[locate(knots, cell.mid)]!;
   if (shape.kind === "hold") return lit(shape.value);

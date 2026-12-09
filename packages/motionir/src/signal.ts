@@ -127,14 +127,26 @@ export function signalsOf(view: View, cell: Cell): Signals {
         ? prod
         : fresh(cell, prod, `time:opacity:${tag}:${id}`);
     });
+  const strictPositive = (x: Lin): boolean => {
+    const [lo] = range(cell, x);
+    if (lo > 0) return true;
+    return (
+      cell.to > cell.from &&
+      x.e.length === 0 &&
+      x.r === 0 &&
+      x.k !== 0 &&
+      x.c - Math.abs(x.k) * cell.half >= 0
+    );
+  };
   const shown = (id: string): boolean | undefined =>
     memo(visible, id, () => {
       layerOf(id);
       const flags = view.over(id, "visible", cell);
       if (!flags.includes(true)) return false;
       const flag = flags.includes(false) ? undefined : true;
-      const [lo, hi] = range(cell, opacity(id));
-      const positive = lo > 0 ? true : hi <= 0 ? false : undefined;
+      const op = opacity(id);
+      const [, hi] = range(cell, op);
+      const positive = strictPositive(op) ? true : hi <= 0 ? false : undefined;
       if (positive === false) return false;
       const parent = parents.get(id);
       const above = parent === undefined ? true : shown(parent);
@@ -147,9 +159,10 @@ export function signalsOf(view: View, cell: Cell): Signals {
     memo(solo, id, () => {
       const flags = view.over(id, "visible", cell);
       if (!flags.includes(true)) return false;
-      const [lo, hi] = range(cell, scalar(id, "opacity"));
+      const op = scalar(id, "opacity");
+      const [, hi] = range(cell, op);
       if (hi <= 0) return false;
-      return lo > 0 && !flags.includes(false) ? true : undefined;
+      return strictPositive(op) && !flags.includes(false) ? true : undefined;
     });
   const boxCorners = (
     box:

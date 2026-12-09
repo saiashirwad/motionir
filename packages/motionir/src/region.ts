@@ -47,6 +47,7 @@ import { clockLin, sidesOf, values, type Possible, type View } from "./view.ts";
 interface Span {
   readonly lo: number;
   readonly hi: number;
+  readonly openLo?: boolean;
 }
 
 export type Origin =
@@ -162,7 +163,7 @@ function progressSpan(
     case "linear":
       return [pa, pb];
     case "step":
-      return [0, 0];
+      return age.hi > transition ? [0, 1] : [0, 0];
     case "cubic": {
       if (pa === pb) {
         const value = easeAt(curve, pa);
@@ -196,7 +197,14 @@ function rewound(
           };
     case "moving":
       return state.age.lo >= by
-        ? { ...state, age: { lo: state.age.lo - by, hi: state.age.hi - by } }
+        ? {
+            ...state,
+            age: {
+              lo: state.age.lo - by,
+              hi: state.age.hi - by,
+              ...(state.age.openLo ? { openLo: true } : {}),
+            },
+          }
         : all;
   }
 }
@@ -213,8 +221,20 @@ function floor(origin: Origin): number {
   return origin.kind === "moving" ? origin.age.lo + floor(origin.from) : 0;
 }
 
+function floorStrict(origin: Origin): boolean {
+  return origin.kind === "moving"
+    ? Boolean(origin.age.openLo) || floorStrict(origin.from)
+    : false;
+}
+
 function earliest(state: ChoiceState): number {
   return state.kind === "moving" ? state.age.lo + floor(state.from) : 0;
+}
+
+function earliestStrict(state: ChoiceState): boolean {
+  return state.kind === "moving"
+    ? Boolean(state.age.openLo) || floorStrict(state.from)
+    : false;
 }
 
 function sums(
@@ -552,7 +572,7 @@ export function regionView(motion: Motion, region: Region): View {
   const sources: Owner[] = [];
   const loose = new Map<string, Owner>();
   const states = new Map<number, Region>([[0, region]]);
-  const minTimes = new Map<number, number>();
+  const minTimes = new Map<number, readonly [number, boolean]>();
   const rangeNowCache = new Map<string, ReadonlyArray<Lin>>();
   const rangePastCache = new Map<string, Bounds>();
   const progressCache = new Map<string, readonly [number, number]>();
@@ -563,14 +583,24 @@ export function regionView(motion: Motion, region: Region): View {
     states.set(shift, made);
     return made;
   };
-  const minTimeAt = (shift: number): number => {
+  const minTimeAt = (shift: number): readonly [number, boolean] => {
     const found = minTimes.get(shift);
     if (found !== undefined) return found;
     let limit = -Infinity;
-    for (const state of Object.values(regionAt(shift).choices))
-      limit = Math.max(limit, earliest(state));
-    minTimes.set(shift, limit);
-    return limit;
+    let strict = false;
+    for (const state of Object.values(regionAt(shift).choices)) {
+      const value = earliest(state);
+      const open = earliestStrict(state);
+      if (value > limit) {
+        limit = value;
+        strict = open;
+      } else if (value === limit) {
+        strict ||= open;
+      }
+    }
+    const made = [limit, strict] as const;
+    minTimes.set(shift, made);
+    return made;
   };
   const idOf = (binding: Any): number => {
     const found = S.ids.get(binding);
@@ -705,13 +735,17 @@ export function regionView(motion: Motion, region: Region): View {
           S.pastRange.set(key, made);
           return made;
         }
-        const x = trackOf(binding, property).over(scratch) as
-          | Lin
-          | ReadonlyArray<Lin>;
-        return boundsOf(
+        const track = trackOf(binding, property);
+        const x = track.over(scratch) as Lin | ReadonlyArray<Lin>;
+        let out = boundsOf(
           scratch,
           width === 1 ? [x as Lin] : (x as ReadonlyArray<Lin>),
         );
+        if (to > from) {
+          out = join(out, componentBounds(track.at(from), width));
+          out = join(out, componentBounds(track.at(to), width));
+        }
+        return out;
       }
       case "match": {
         const param = choiceOf(ir, binding.param);
@@ -784,11 +818,12 @@ export function regionView(motion: Motion, region: Region): View {
           for (const value of vals) into.add(value);
           return;
         }
-        for (const value of values(
-          trackOf(binding, property),
-          L.cell(from, to),
-        ))
-          into.add(value);
+        const track = trackOf(binding, property);
+        for (const value of values(track, L.cell(from, to))) into.add(value);
+        if (to > from) {
+          into.add(track.at(from));
+          into.add(track.at(to));
+        }
         return;
       }
       case "match": {
@@ -1384,7 +1419,10 @@ export function regionView(motion: Motion, region: Region): View {
           : [true, false];
     },
     marks: () => thresholds,
-    empty: (cell) => minTimeAt(cell.shift) > cell.to,
+    empty: (cell) => {
+      const [limit, strict] = minTimeAt(cell.shift);
+      return limit > cell.to || (strict && limit === cell.to);
+    },
     culprits,
     textBox: (layer, cell) =>
       remember(cell, `${layer}\u0000textBox`, () =>
@@ -1408,7 +1446,10 @@ function movingShows(
       target: age.hi > input.transition,
       origin: age.lo < input.transition,
     };
-  return { target: true, origin: false };
+  return {
+    target: age.hi > 0,
+    origin: age.lo <= 0 && !age.openLo,
+  };
 }
 
 export function initialRegion(ir: SceneIR, params: Iterable<string>): Region {
@@ -1436,7 +1477,10 @@ export function witness(ir: SceneIR, region: Region, time: number): Trace {
     };
     const realise = (value: string, age: Span, from: Origin, t: number) => {
       const room = t - floor(from);
-      const a = Math.max(age.lo, Math.min((age.lo + age.hi) / 2, room));
+      const mid = (age.lo + age.hi) / 2;
+      const cap =
+        floorStrict(from) && room > age.lo ? (age.lo + room) / 2 : room;
+      const a = Math.max(age.lo, Math.min(mid, cap));
       const at = t - a;
       events.push({ kind: "choose", at, param: id, value });
       if (from.kind === "settled") settle(from.value);
@@ -1566,7 +1610,7 @@ const rangeSplits = 1024;
 const halves = (span: Span): ReadonlyArray<Span> => {
   const mid = (span.lo + span.hi) / 2;
   return [
-    { lo: span.lo, hi: mid },
+    { lo: span.lo, hi: mid, ...(span.openLo ? { openLo: true } : {}) },
     { lo: mid, hi: span.hi },
   ];
 };
@@ -1623,20 +1667,59 @@ function cutInside(age: Span, cuts: ReadonlyArray<number>): number | undefined {
   return best;
 }
 
-function splitAge(age: Span, cuts: ReadonlyArray<number>): ReadonlyArray<Span> {
+const zeroSplit = (input: Choice, age: Span): boolean =>
+  input.transition > 0 &&
+  input.ease.kind !== "step" &&
+  age.lo === 0 &&
+  age.hi > 0 &&
+  !age.openLo;
+
+function splitAge(
+  input: Choice,
+  age: Span,
+  cuts: ReadonlyArray<number>,
+  discrete: boolean,
+): ReadonlyArray<Span> {
+  if (discrete && zeroSplit(input, age))
+    return [
+      { lo: 0, hi: 0 },
+      { lo: 0, hi: age.hi, openLo: true },
+    ];
   const c = cutInside(age, cuts);
   if (c !== undefined)
     return [
-      { lo: age.lo, hi: c },
+      { lo: age.lo, hi: c, ...(age.openLo ? { openLo: true } : {}) },
       { lo: c, hi: age.hi },
     ];
   return halves(age);
+}
+
+function hasSince(ir: SceneIR, param: string): boolean {
+  for (const clock of Object.values(ir.clocks))
+    if (clock.kind === "since" && clock.param === param) return true;
+  return false;
+}
+
+function hasDiscrete(ir: SceneIR, param: string): boolean {
+  const found = new Set<string>();
+  for (const bindings of Object.values(ir.bindings)) {
+    for (const property of ["visible", "content"] as const) {
+      const binding = bindings[property];
+      if (binding === undefined) continue;
+      found.clear();
+      referenced(ir, binding, found);
+      if (found.has(param)) return true;
+    }
+  }
+  return false;
 }
 
 function refineChoice(
   input: Choice,
   W: number,
   cutPoints: ReadonlyArray<number>,
+  triggers: boolean,
+  discrete: boolean,
   state: ChoiceState,
   dim: Dim | undefined,
   overlap: number,
@@ -1663,6 +1746,13 @@ function refineChoice(
   const deepen = (depth: number): ReadonlyArray<ChoiceState> | undefined => {
     if (depth < 1 || depth > overlap || at(state, depth)?.kind !== "free")
       return undefined;
+    const parent = at(state, depth - 1);
+    const skipZero =
+      !triggers &&
+      input.ease.kind !== "step" &&
+      parent?.kind === "moving" &&
+      parent.age.lo === 0 &&
+      parent.age.hi === 0;
     const settled = input.values.map((value) =>
       replace(state, depth, (): Origin => ({ kind: "settled", value })),
     );
@@ -1670,7 +1760,7 @@ function refineChoice(
       replace(state, depth, (): Origin => ({
         kind: "moving",
         value,
-        age: { lo: 0, hi: W },
+        age: skipZero ? { lo: 0, hi: W, openLo: true } : { lo: 0, hi: W },
         from: free,
       })),
     );
@@ -1679,10 +1769,11 @@ function refineChoice(
   const bisect = (depth: number): ReadonlyArray<ChoiceState> | undefined => {
     const found = at(state, depth);
     if (depth >= overlap || found?.kind !== "moving") return undefined;
-    const cut = cutInside(found.age, cutPoints);
-    if (cut === undefined && !(found.age.hi - found.age.lo > W / ageSplits))
+    const splitZero = discrete && zeroSplit(input, found.age);
+    const special = splitZero || cutInside(found.age, cutPoints) !== undefined;
+    if (!special && !(found.age.hi - found.age.lo > W / ageSplits))
       return undefined;
-    return splitAge(found.age, cutPoints).map((age) =>
+    return splitAge(input, found.age, cutPoints, discrete).map((age) =>
       retime(state, depth, age),
     );
   };
@@ -1697,13 +1788,27 @@ function refineChoice(
     return bisect(dim.depth);
   const first = opening();
   if (first !== undefined) return first;
-  if (state.kind === "moving" && cutInside(state.age, cutPoints) !== undefined)
+  if (
+    state.kind === "moving" &&
+    ((discrete && zeroSplit(input, state.age)) ||
+      cutInside(state.age, cutPoints) !== undefined)
+  )
     return bisect(0);
   const levels: number[] = [];
   for (let d = 0; at(state, d) !== undefined; d++) levels.push(d);
   for (const d of levels) {
     const made = deepen(d);
     if (made !== undefined) return made;
+  }
+  for (const d of levels) {
+    const found = at(state, d);
+    if (
+      d < overlap &&
+      found?.kind === "moving" &&
+      ((discrete && zeroSplit(input, found.age)) ||
+        cutInside(found.age, cutPoints) !== undefined)
+    )
+      return bisect(d);
   }
   if (coarse) return undefined;
   const widest = levels
@@ -1753,6 +1858,8 @@ export function refine(
     param,
     memory(ir, parsed.id),
     cutsOf(ir, parsed.id),
+    hasSince(ir, parsed.id),
+    hasDiscrete(ir, parsed.id),
     state,
     parsed.kind === "param" ? undefined : parsed,
     overlap,

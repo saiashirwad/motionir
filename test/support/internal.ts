@@ -36,4 +36,4 @@ export {
   type Obligation,
 } from "../../packages/motionir/src/rules.ts";
 export { legibleAt, oracle } from "./oracle.ts";
-export { horizonOf } from "../../packages/motionir/src/region.ts";
+export { horizonOf, regionView } from "../../packages/motionir/src/region.ts";

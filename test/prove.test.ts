@@ -1081,11 +1081,17 @@ describe("fits", () => {
       padding: 12,
       room: 120,
     });
-    passes(
+    failure(
       clipped,
       is(state, "short").implies(
         fits(card.title, card.bg, { padding: [12, 4] }),
       ),
+    );
+    passes(
+      clipped,
+      settled(state)
+        .and(is(state, "short"))
+        .implies(fits(card.title, card.bg, { padding: [12, 4] })),
     );
   });
 
