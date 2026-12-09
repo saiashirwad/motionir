@@ -19,7 +19,7 @@ svjeez builds an animation's full description before it plays: every value at ev
 
 ## Scenes
 
-Every motion is one **Scene**: a drawing over time that may respond to input. Stills, animations and interactives are not separate kinds; a scene reports its **capabilities** (animated, interactive, loops, holes, images) and a target says which it supports. A **Hole** is a node whose box is known and whose contents come from the host.
+Every motion is one **Scene**: a drawing over time that may respond to input. Stills, animations and interactives are not separate kinds; a scene reports its **capabilities** (animated, interactive, loops, images) and a target says which it supports.
 
 ## Non-goals
 

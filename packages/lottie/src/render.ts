@@ -925,27 +925,6 @@ function emitSubtree(
       });
       return;
     }
-
-    case "hole": {
-      const [w, h] = track(ctx.ir, layerId, "size", ctx.queryOptions).at(0);
-      ctx.notes.push({
-        feature: "layer.hole",
-        handling: "dropped",
-        layer: layerId,
-        detail: `host hole (${round(w, ctx.precision)}x${round(h, ctx.precision)}) has no standalone Lottie content; emitted empty null placeholder`,
-      });
-      scope.layers.push({
-        ...layerBase(
-          scope.nextInd++,
-          layerId,
-          buildTransform(layerId, effectiveOpacity, [0, 0, 0], ctx),
-          ctx,
-          parentInd,
-        ),
-        ty: 3,
-      });
-      return;
-    }
   }
 }
 

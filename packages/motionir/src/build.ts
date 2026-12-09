@@ -690,8 +690,6 @@ function makeScope(
     },
     image: (id, props) =>
       declareLayer(id, { kind: "image", src: props.src }, props, caller()),
-    hole: (id, props = {}) =>
-      declareLayer(id, { kind: "hole" }, props, caller()),
     span(id, options) {
       const source = caller();
       const clockId = full(id);

@@ -46,7 +46,6 @@ export function capabilities(scene: SceneLike): Capabilities {
     loops: chains.some((ids) =>
       ids.some((id) => ir.clocks[id]?.kind === "loop"),
     ),
-    holes: kinds.has("hole"),
     images: kinds.has("image"),
   };
 }

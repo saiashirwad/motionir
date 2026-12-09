@@ -216,8 +216,6 @@ export function draw(
         if (loaded?.complete) ctx.drawImage(loaded, -w / 2, -h / 2, w, h);
         break;
       }
-      case "hole":
-        break;
     }
     ctx.restore();
   };

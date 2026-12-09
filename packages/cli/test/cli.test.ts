@@ -330,7 +330,7 @@ describe("emit", () => {
       const slot = "packages/cli/test/fixtures/slot.ts";
       yield* run(["emit", slot, "--target", "svg", "--out", out]);
       expect(String((yield* TestConsole.logLines).at(-1))).toContain(
-        "dropped  avatar layer.hole",
+        "dropped  wheel paint.conic",
       );
       expect(
         yield* Effect.flip(

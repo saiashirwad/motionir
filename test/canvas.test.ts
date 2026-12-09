@@ -57,7 +57,7 @@ function recorder() {
 const layers: Readonly<Record<string, Layer>> = {
   root: {
     kind: "group",
-    children: ["box", "ghost", "label", "ring", "shape", "slot"],
+    children: ["box", "ghost", "label", "ring", "shape"],
   },
   box: { kind: "rect" },
   ghost: { kind: "rect" },
@@ -83,7 +83,6 @@ const layers: Readonly<Record<string, Layer>> = {
       { kind: "close" },
     ],
   },
-  slot: { kind: "hole" },
 };
 
 const ir: SceneIR = {
@@ -122,7 +121,6 @@ const ir: SceneIR = {
       },
     },
     shape: { fill: lit<Paint>(solid([0, 1, 0, 1])) },
-    slot: { size: lit<Vec>([10, 10]) },
   },
   clocks: {},
   params: {
@@ -163,7 +161,7 @@ describe("draw", () => {
     expect(names(calls)).toContain("stroke");
   });
 
-  test("invisible layers and holes draw nothing", () => {
+  test("invisible layers draw nothing", () => {
     const { context, calls } = recorder();
     draw(context, fixture, 0);
     expect(calls.filter((call) => call[0] === "roundRect")).toHaveLength(1);

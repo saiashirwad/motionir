@@ -187,11 +187,6 @@ export const protocol = scene({ size: [680, 380], duration: 6 }, (s) => {
     return { bg, label };
   });
 
-  const traceSlot = s.hole("traceSlot", {
-    size: [120, 36],
-    offset: [540, 326],
-  });
-
   return {
     mode,
     theme,
@@ -200,7 +195,6 @@ export const protocol = scene({ size: [680, 380], duration: 6 }, (s) => {
     badge,
     lanes,
     statusNote,
-    traceSlot,
   };
 });
 

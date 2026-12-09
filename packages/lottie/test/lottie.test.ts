@@ -227,7 +227,6 @@ describe("@motionir/lottie", () => {
     expect(supports["text.animated"]).toBe("native");
     expect(supports["paint.conic"]).toBe("dropped");
     expect(supports["paint.textGradient"]).toBe("dropped");
-    expect(supports["layer.hole"]).toBe("dropped");
   });
 
   test("emits valid Lottie JSON with reverse z-order, clip precomp+mask, curved path, gradients, and text", () => {
@@ -401,7 +400,7 @@ describe("@motionir/lottie", () => {
     ]);
   });
 
-  test("reports dropped conic/text gradients and dropped holes", () => {
+  test("reports dropped conic/text gradients", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
         size: [80, 80],
@@ -423,14 +422,13 @@ describe("@motionir/lottie", () => {
           ],
         ),
       });
-      b.hole("slot", { size: [60, 60], offset: [150, 100] });
     });
 
     const { output, report } = emit(s);
     validateLottie(output);
     expect(report.ok).toBe(false);
     expect(report.counts.approximated).toBe(0);
-    expect(report.counts.dropped).toBe(3);
+    expect(report.counts.dropped).toBe(2);
     expect(
       report.notes.some(
         (n) => n.feature === "paint.conic" && n.handling === "dropped",
@@ -439,11 +437,6 @@ describe("@motionir/lottie", () => {
     expect(
       report.notes.some(
         (n) => n.feature === "paint.textGradient" && n.handling === "dropped",
-      ),
-    ).toBe(true);
-    expect(
-      report.notes.some(
-        (n) => n.feature === "layer.hole" && n.handling === "dropped",
       ),
     ).toBe(true);
   });
@@ -498,16 +491,7 @@ describe("@motionir/lottie", () => {
       params: { mode: "async", theme: "dark", zoom: 1.1 },
       fps: 60,
     });
-    expect(protocolRes.report.ok).toBe(false);
-    expect(protocolRes.report.counts.dropped).toBe(1);
-    expect(
-      protocolRes.report.notes.some(
-        (n) => n.feature === "layer.hole" && n.layer === "traceSlot",
-      ),
-    ).toBe(true);
-    expect(
-      protocolRes.report.notes.some((n) => n.feature === "easing.overshoot"),
-    ).toBe(false);
+    expect(protocolRes.report.ok).toBe(true);
     validateLottie(protocolRes.output);
 
     const bar = findLayer(protocolRes.output, "lanes/bar") as LottieShapeLayer;

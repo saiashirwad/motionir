@@ -327,7 +327,6 @@ describe("props", () => {
         closed: true,
       });
       r.image("i", { src: "a.png" });
-      r.hole("h");
     });
     expect(s.ir.layers.t).toEqual({
       kind: "text",
@@ -349,7 +348,6 @@ describe("props", () => {
       ],
     });
     expect(s.ir.layers.i).toEqual({ kind: "image", src: "a.png" });
-    expect(s.ir.layers.h).toEqual({ kind: "hole" });
     expect(s.ir.bindings.t).toEqual({
       content: { kind: "const", value: "A A" },
     });

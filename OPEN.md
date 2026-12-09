@@ -9,7 +9,6 @@ Nothing here is decided.
 - How targets declare features, and how much approximation is allowed.
 - Whether the TypeScript or the IR is the source of truth.
 - The file format, and where fonts and images live.
-- What holes can contain, and which targets support them.
 
 ## Ideas (tracked in #25)
 

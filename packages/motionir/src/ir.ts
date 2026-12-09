@@ -131,8 +131,7 @@ export type Layer =
       readonly baseline: number;
       readonly metrics: Readonly<Record<string, Box>>;
     }
-  | { readonly kind: "image"; readonly src: string }
-  | { readonly kind: "hole" };
+  | { readonly kind: "image"; readonly src: string };
 
 export type LayerKind = Layer["kind"];
 

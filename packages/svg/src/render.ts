@@ -891,28 +891,6 @@ function renderLayer(
             ctx.pretty,
           );
         }
-
-        case "hole": {
-          const [w, h] = track(ctx.ir, layerId, "size", ctx.queryOptions).at(0);
-          ctx.notes.push({
-            feature: "layer.hole",
-            handling: "dropped",
-            layer: layerId,
-            detail: `host hole (${formatNumber(w, ctx.precision)}x${formatNumber(h, ctx.precision)}) has no standalone SVG content; emitted placeholder <g data-motionir-hole>`,
-          });
-          return element(
-            "g",
-            [
-              ...baseAttrs,
-              attr("data-motionir-hole", layerId),
-              attr("data-width", formatNumber(w, ctx.precision)),
-              attr("data-height", formatNumber(h, ctx.precision)),
-            ],
-            animLines,
-            d,
-            ctx.pretty,
-          );
-        }
       }
     },
     depth,

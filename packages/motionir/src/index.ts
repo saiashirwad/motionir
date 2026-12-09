@@ -48,7 +48,6 @@ export type {
   EllipseProps,
   GroupMembers,
   GroupProps,
-  HoleProps,
   ImageProps,
   Issue,
   LayerLike,

@@ -7,7 +7,7 @@ Every module section below lists its exact runtime exports.
 ## `motionir`
 
 - `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Scope `s` methods:
-  - Layers: `group(id, [props], body)`, `clip(id, { shape?: "rect" | "ellipse" | PathInput, size?, radius?, ...transform }, body)`, `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`, `hole(id, { size?, ...transform })`.
+  - Layers: `group(id, [props], body)`, `clip(id, { shape?: "rect" | "ellipse" | PathInput, size?, radius?, ...transform }, body)`, `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`.
   - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
   - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
 - `keyframes`: `keyframes(driver, [at, value, ease?], ...)` — binds a property to a `ClockRef` (including `time`) or `RangeRef`; `ease` applies to the segment leaving that keyframe (default `easing.linear`).
@@ -20,7 +20,7 @@ Every module section below lists its exact runtime exports.
 - `radial`: `radial(center: Vec, radius: number, stops: [at, color][]) => Paint` (`radius` scales by `max(width, height)`).
 - `conic`: `conic(center: Vec, angleDeg: number, stops: [at, color][]) => Paint`.
 - `path`: `path()` — immutable `PathBuilder` with `.move(to)`, `.line(to)`, `.quad(cp, to)`, `.cubic(c1, c2, to)`, `.arc(center, radius, startDeg, endDeg)`, `.close()`, `.segments`.
-- `capabilities`: `capabilities(sceneOrIR) => { animated, interactive, loops, holes, images }`.
+- `capabilities`: `capabilities(sceneOrIR) => { animated, interactive, loops, images }`.
 - `SceneError`: thrown by `scene()` on duplicate IDs, missing glyphs, invalid group returns, or IR validation errors; exposes `.issues: ReadonlyArray<{ path, message }>`.
 
 ## `motionir/expr`

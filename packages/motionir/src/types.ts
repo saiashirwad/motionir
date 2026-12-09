@@ -154,10 +154,6 @@ export interface ImageProps extends TransformProps {
   readonly size?: Prop<"size">;
 }
 
-export interface HoleProps extends TransformProps {
-  readonly size?: Prop<"size">;
-}
-
 export interface SpanOptions {
   readonly start?: number;
   readonly after?: ClockRef;
@@ -200,7 +196,6 @@ export interface Scope {
   path(id: string, props: PathProps): LayerRef<"path">;
   text(id: string, props: TextProps): LayerRef<"text">;
   image(id: string, props: ImageProps): LayerRef<"image">;
-  hole(id: string, props?: HoleProps): LayerRef<"hole">;
   span(id: string, options: SpanOptions): ClockRef;
   stagger(id: string, options: StaggerOptions): ReadonlyArray<ClockRef>;
   loop(
@@ -360,7 +355,6 @@ export interface Capabilities {
   readonly animated: boolean;
   readonly interactive: boolean;
   readonly loops: boolean;
-  readonly holes: boolean;
   readonly images: boolean;
 }
 

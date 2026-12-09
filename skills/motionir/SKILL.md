@@ -51,7 +51,7 @@ import { check } from "motionir/prove";
 ```
 
 - **Scene**: `scene({ size: [w, h], duration, fonts? }, (s) => ({ ...refs }))`.
-- **Layers**: `s.group(id, [props], body)`, `s.clip(id, { shape?, size?, radius?, ...transform }, body)`, `s.rect(id, props)`, `s.ellipse(id, props)`, `s.path(id, { segments } | { points, closed? })`, `s.text(id, { content, fill, fontSize?, weight?, anchor?, ...transform })`, `s.image(id, { src, size? })`, `s.hole(id, { size? })`.
+- **Layers**: `s.group(id, [props], body)`, `s.clip(id, { shape?, size?, radius?, ...transform }, body)`, `s.rect(id, props)`, `s.ellipse(id, props)`, `s.path(id, { segments } | { points, closed? })`, `s.text(id, { content, fill, fontSize?, weight?, anchor?, ...transform })`, `s.image(id, { src, size? })`.
 - **Params**:
   - `s.choice(id, values, { initial? })` -> `.match(cases, { default? })`, `.is(...values)`.
   - `s.range(id, { min, max, initial? })` -> drive via `keyframes(rangeRef, [min, v0], [max, v1])`.

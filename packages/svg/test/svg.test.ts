@@ -192,7 +192,6 @@ describe("@motionir/svg", () => {
     expect(supports["layer.rect"]).toBe("native");
     expect(supports["paint.conic"]).toBe("dropped");
     expect(supports["easing.overshoot"]).toBe("baked");
-    expect(supports["layer.hole"]).toBe("dropped");
   });
 
   test("emits valid static SVG with rect, ellipse, curved path, clip, gradients, and text", () => {
@@ -292,7 +291,7 @@ describe("@motionir/svg", () => {
     }
   });
 
-  test("reports dropped conic gradient and dropped holes", () => {
+  test("reports dropped conic gradient", () => {
     const s = scene({ size: [200, 200] }, (b) => {
       b.rect("wheel", {
         size: [80, 80],
@@ -302,24 +301,17 @@ describe("@motionir/svg", () => {
           [1, "#3b82f6"],
         ]),
       });
-      b.hole("slot", { size: [60, 60], offset: [150, 100] });
     });
 
-    const { output, report } = emit(s);
+    const { report } = emit(s);
     expect(report.ok).toBe(false);
     expect(report.counts.approximated).toBe(0);
-    expect(report.counts.dropped).toBe(2);
+    expect(report.counts.dropped).toBe(1);
     expect(
       report.notes.some(
         (n) => n.feature === "paint.conic" && n.handling === "dropped",
       ),
     ).toBe(true);
-    expect(
-      report.notes.some(
-        (n) => n.feature === "layer.hole" && n.handling === "dropped",
-      ),
-    ).toBe(true);
-    expect(output).toContain('data-motionir-hole="slot"');
   });
 
   test("lowers animated text content to discrete visibility-switched elements", () => {
@@ -420,13 +412,8 @@ describe("@motionir/svg", () => {
     const protocolRes = emit(protocol, {
       params: { mode: "async", theme: "dark", zoom: 1.1 },
     });
-    expect(protocolRes.report.ok).toBe(false);
-    expect(protocolRes.report.counts.dropped).toBe(1);
-    expect(
-      protocolRes.report.notes.some(
-        (n) => n.feature === "layer.hole" && n.layer === "traceSlot",
-      ),
-    ).toBe(true);
+    expect(protocolRes.report.ok).toBe(true);
+    expect(protocolRes.report.counts.dropped).toBe(0);
     expect(
       protocolRes.report.notes.some(
         (n) => n.feature === "easing.overshoot" && n.layer === "badge",

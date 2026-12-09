@@ -157,7 +157,6 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
     ),
   }),
   Schema.Struct({ kind: Schema.Literal("image"), src: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("hole") }),
 ]);
 
 const Bindings: Schema.Codec<Bindings> = Schema.Struct({
@@ -535,7 +534,6 @@ export const EmitReportSchema: Schema.Codec<EmitReport> = Schema.Struct({
     animated: Schema.Boolean,
     interactive: Schema.Boolean,
     loops: Schema.Boolean,
-    holes: Schema.Boolean,
     images: Schema.Boolean,
   }),
   counts: Schema.Struct({

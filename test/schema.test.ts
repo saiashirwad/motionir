@@ -171,7 +171,7 @@ describe("decode errors", () => {
     expect(
       issuesOf(mutate((d) => d.layers.root.children.push("a")))[0],
     ).toEqual({ path: "layers.root", message: "duplicate child a" });
-    expect(issuesOf(mutate((d) => (d.layers.b = { kind: "hole" })))).toEqual([
+    expect(issuesOf(mutate((d) => (d.layers.b = { kind: "rect" })))).toEqual([
       { path: "layers.b", message: "is not reachable from the root" },
     ]);
     expect(
@@ -273,7 +273,6 @@ describe("capabilities", () => {
       animated: true,
       interactive: true,
       loops: true,
-      holes: false,
       images: false,
     });
   });
@@ -289,7 +288,6 @@ describe("capabilities", () => {
       animated: false,
       interactive: false,
       loops: false,
-      holes: false,
       images: false,
     });
   });
@@ -312,12 +310,11 @@ describe("capabilities", () => {
     });
   });
 
-  test("holes and images", () => {
+  test("images", () => {
     const s = scene({ size: [5, 5] }, (r) => {
-      r.hole("h");
       r.image("i", { src: "a.png" });
     });
-    expect(capabilities(s)).toMatchObject({ holes: true, images: true });
+    expect(capabilities(s)).toMatchObject({ images: true });
   });
 
   test("unused loops do not count", () => {

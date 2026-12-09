@@ -25,7 +25,6 @@ export const supports: Readonly<Record<string, Handling>> = {
   "layer.path": "native",
   "layer.text": "native",
   "layer.image": "native",
-  "layer.hole": "dropped",
   "paint.solid": "native",
   "paint.linear": "native",
   "paint.radial": "native",
