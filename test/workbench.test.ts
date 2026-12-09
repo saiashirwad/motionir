@@ -6,7 +6,7 @@ import { Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { prove } from "motionir/prove";
 import { at } from "motionir/query";
-import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
+import { telemetry } from "./fixtures/telemetry.ts";
 import { Loaded, loadedOf } from "../workbench/load.ts";
 import {
   failingNow,
@@ -91,7 +91,7 @@ test("a loaded example survives the trip through JSON with working proofs", () =
 });
 
 test("proofs come from the report, failures first, each with its check", () => {
-  expect(loaded.proofs.length).toBe(telemetryChecks.length);
+  expect(loaded.proofs.length).toBe(telemetry.checks.length);
   const failures = loaded.proofs.filter((proof) => proof.status === "fail");
   expect(failures.length).toBeGreaterThan(0);
   expect(
@@ -100,7 +100,7 @@ test("proofs come from the report, failures first, each with its check", () => {
       .every((proof) => proof.status === "fail"),
   ).toBe(true);
   expect(loaded.proofs.map((proof) => proof.label).toSorted()).toEqual(
-    telemetryChecks.map((check) => check.label).toSorted(),
+    telemetry.checks.map((check) => check.label).toSorted(),
   );
   expect(proofsOf([])).toEqual([]);
 });

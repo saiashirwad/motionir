@@ -3,16 +3,13 @@ import { cubic, easing, keyframes, scene, time } from "motionir";
 import { fits, onStage } from "motionir/expr";
 import { check } from "motionir/prove";
 import { at } from "motionir/query";
-import {
-  bugDiagramOverlap,
-  bugDiagramOverlapChecks,
-} from "../../examples/bug-diagram-overlap.ts";
-import { requestFlow, requestFlowChecks } from "../../examples/request-flow.ts";
+import { bugDiagramOverlap } from "../../examples/bug-diagram-overlap.ts";
+import { requestFlow } from "../../examples/request-flow.ts";
 import { oracleCheck, oracleChecks } from "./oracle.ts";
 
 test("oracle passes every check in examples/request-flow.ts", () => {
-  const results = oracleChecks(requestFlow, requestFlowChecks);
-  expect(results.length).toBe(requestFlowChecks.length);
+  const results = oracleChecks(requestFlow, requestFlow.checks);
+  expect(results.length).toBe(requestFlow.checks.length);
   for (const res of results) {
     expect(res.status).toBe("pass");
     expect(res.violation).toBeUndefined();
@@ -20,10 +17,10 @@ test("oracle passes every check in examples/request-flow.ts", () => {
 });
 
 test("oracle catches every bug in examples/bug-diagram-overlap.ts and passes clean checks", () => {
-  const results = oracleChecks(bugDiagramOverlap, bugDiagramOverlapChecks);
-  expect(results.length).toBe(bugDiagramOverlapChecks.length);
-  for (let i = 0; i < bugDiagramOverlapChecks.length; i++) {
-    const chk = bugDiagramOverlapChecks[i]!;
+  const results = oracleChecks(bugDiagramOverlap, bugDiagramOverlap.checks);
+  expect(results.length).toBe(bugDiagramOverlap.checks.length);
+  for (let i = 0; i < bugDiagramOverlap.checks.length; i++) {
+    const chk = bugDiagramOverlap.checks[i]!;
     const res = results[i]!;
     const isBug = chk.label.startsWith("BUG:");
     if (isBug) {

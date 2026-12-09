@@ -4,10 +4,7 @@ import { sceneModule } from "@motionir/effect/schema";
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import {
-  architecture,
-  architectureChecks,
-} from "../../../test/fixtures/architecture.ts";
+import { architecture } from "../../../test/fixtures/architecture.ts";
 
 const effect = <A, E>(
   name: string,
@@ -34,26 +31,23 @@ describe("Prover", () => {
     Effect.gen(function* () {
       const prover = yield* Prover;
       const proved = yield* Stream.runCollect(
-        prover.outcomes(architecture, architectureChecks),
+        prover.outcomes(architecture, architecture.checks),
       );
       expect(proved.map(({ outcome, ms }) => [outcome.status, ms])).toEqual(
-        architectureChecks.map(() => ["pass", 0]),
+        architecture.checks.map(() => ["pass", 0]),
       );
     }),
   );
 });
 
 describe("sceneModule", () => {
-  test("finds every scene and every check among a module's exports", () => {
-    const { scenes, checks } = sceneModule({
+  test("finds every scene among a module's exports", () => {
+    const scenes = sceneModule({
       architecture,
-      architectureChecks,
-      more: architectureChecks.slice(0, 1),
       size: 3,
       empty: [],
     });
     expect(Object.keys(scenes)).toEqual(["architecture"]);
-    expect(checks).toEqual([...architectureChecks, architectureChecks[0]!]);
   });
 });
 

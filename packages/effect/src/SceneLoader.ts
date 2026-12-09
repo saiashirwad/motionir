@@ -111,7 +111,7 @@ export class SceneLoader extends Context.Service<
               }),
           });
 
-        const { scenes, checks } = sceneModule(exported);
+        const scenes = sceneModule(exported);
         const [first, ...rest] = Object.keys(scenes);
         if (first === undefined)
           return yield* fail("exports no scene; export the result of scene()");
@@ -126,6 +126,10 @@ export class SceneLoader extends Context.Service<
             `exports no scene named ${name}; it exports ${[first, ...rest].join(", ")}`,
           );
 
+        const checks = scene.checks.map((check) => ({
+          ...check,
+          ...(check.source && { source: local(check.source) }),
+        }));
         return {
           file,
           name,
@@ -133,11 +137,9 @@ export class SceneLoader extends Context.Service<
             ir: scene.ir,
             refs: scene.refs,
             sources: Record.map(scene.sources, local),
+            checks,
           }),
-          checks: checks.map((check) => ({
-            ...check,
-            ...(check.source && { source: local(check.source) }),
-          })),
+          checks,
         };
       });
 

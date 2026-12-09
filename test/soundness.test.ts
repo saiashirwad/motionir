@@ -27,9 +27,9 @@ import {
 } from "motionir/expr";
 import { check, prove, type Check } from "motionir/prove";
 import { at } from "motionir/query";
-import { architecture, architectureChecks } from "./fixtures/architecture.ts";
-import { protocol, protocolChecks } from "./fixtures/protocol.ts";
-import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
+import { architecture } from "./fixtures/architecture.ts";
+import { protocol } from "./fixtures/protocol.ts";
+import { telemetry } from "./fixtures/telemetry.ts";
 import {
   failingIntervals,
   holdsAt,
@@ -602,9 +602,9 @@ describe("prove is sound", () => {
 
 describe("counterexamples replay", () => {
   const fixtures: ReadonlyArray<readonly [Scene, ReadonlyArray<Check>]> = [
-    [telemetry, telemetryChecks],
-    [architecture, architectureChecks],
-    [protocol, protocolChecks],
+    [telemetry, telemetry.checks],
+    [architecture, architecture.checks],
+    [protocol, protocol.checks],
     [fast, [check("apart", apart("a", "b"))]],
     [
       blink,
@@ -656,10 +656,10 @@ describe("counterexamples replay", () => {
 
 describe("speed", () => {
   test("telemetry proves in under 100 ms warm", () => {
-    prove(telemetry, telemetryChecks);
+    prove(telemetry, telemetry.checks);
     const times = Array.from({ length: 5 }, () => {
       const started = performance.now();
-      prove(telemetry, telemetryChecks);
+      prove(telemetry, telemetry.checks);
       return performance.now() - started;
     }).sort((a, b) => a - b);
     console.log(`telemetry prove: ${times[2]!.toFixed(1)} ms warm`);

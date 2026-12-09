@@ -22,10 +22,10 @@ const examples = await Promise.all(
         .map((file) => [dir, file] as const),
     )
     .map(async ([dir, file]) => {
-      const { scenes, checks } = sceneModule(await import(join(dir, file)));
+      const scenes = sceneModule(await import(join(dir, file)));
       const [scene] = Object.values(scenes);
       if (scene === undefined) throw new Error(`${file} exports no scene`);
-      return { name: file.slice(0, -3), dir, scene, checks };
+      return { name: file.slice(0, -3), dir, scene, checks: scene.checks };
     }),
 );
 

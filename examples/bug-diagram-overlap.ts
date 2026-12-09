@@ -129,39 +129,35 @@ export const bugDiagramOverlap = scene(
       packet,
     };
   },
+  ({ backdrop, title, gateway, worker, storage, callout, packet }) => [
+    check(
+      "BUG: packet badge never overlaps callout box",
+      apart(packet, callout.box),
+    ),
+    check(
+      "BUG: worker label fits inside worker box",
+      fits(worker.label, worker.box),
+    ),
+    check(
+      "All diagram nodes and packet stay on stage",
+      onStage(gateway.box)
+        .and(onStage(worker.box))
+        .and(onStage(storage.box))
+        .and(onStage(callout.box))
+        .and(onStage(packet)),
+    ),
+    check(
+      "All diagram text is legible in both themes",
+      legible({ layers: [title], background: backdrop })
+        .and(legible({ layers: [gateway.label], background: gateway.box }))
+        .and(legible({ layers: [worker.label], background: worker.box }))
+        .and(legible({ layers: [storage.label], background: storage.box }))
+        .and(legible({ layers: [callout.label], background: callout.box })),
+    ),
+    check(
+      "Service nodes and callout box never collide",
+      apart(gateway.box, worker.box, storage.box, callout.box),
+    ),
+    check("All text is at least 12px", readableSize()),
+  ],
 );
-
-const { backdrop, title, gateway, worker, storage, callout, packet } =
-  bugDiagramOverlap.refs;
-
-export const bugDiagramOverlapChecks = [
-  check(
-    "BUG: packet badge never overlaps callout box",
-    apart(packet, callout.box),
-  ),
-  check(
-    "BUG: worker label fits inside worker box",
-    fits(worker.label, worker.box),
-  ),
-  check(
-    "All diagram nodes and packet stay on stage",
-    onStage(gateway.box)
-      .and(onStage(worker.box))
-      .and(onStage(storage.box))
-      .and(onStage(callout.box))
-      .and(onStage(packet)),
-  ),
-  check(
-    "All diagram text is legible in both themes",
-    legible({ layers: [title], background: backdrop })
-      .and(legible({ layers: [gateway.label], background: gateway.box }))
-      .and(legible({ layers: [worker.label], background: worker.box }))
-      .and(legible({ layers: [storage.label], background: storage.box }))
-      .and(legible({ layers: [callout.label], background: callout.box })),
-  ),
-  check(
-    "Service nodes and callout box never collide",
-    apart(gateway.box, worker.box, storage.box, callout.box),
-  ),
-  check("All text is at least 12px", readableSize()),
-];

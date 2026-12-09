@@ -595,12 +595,10 @@ export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
     fill: "#ffffff",
   });
   return { mode, box, label };
-});
-
-export const checks = [
-  check("label fits box", fits(card.refs.label, card.refs.box, { padding: 8 })),
-  check("box stays on stage", onStage(card.refs.box)),
-];
+}, (refs) => [
+  check("label fits box", fits(refs.label, refs.box, { padding: 8 })),
+  check("box stays on stage", onStage(refs.box)),
+]);
 `;
 
   const sceneV2 = `import { scene } from "motionir";
@@ -617,13 +615,11 @@ export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
     fill: "#ffffff",
   });
   return { mode, box, label };
-});
-
-export const checks = [
-  check("label fits box", fits(card.refs.label, card.refs.box, { padding: 8 })),
-  check("box stays on stage", onStage(card.refs.box)),
-  check("label is legible", legible({ layers: [card.refs.label], background: card.refs.box })),
-];
+}, (refs) => [
+  check("label fits box", fits(refs.label, refs.box, { padding: 8 })),
+  check("box stays on stage", onStage(refs.box)),
+  check("label is legible", legible({ layers: [refs.label], background: refs.box })),
+]);
 `;
 
   test("diffs two commits via git show into a scoped temp dir without worktrees", () =>
@@ -730,8 +726,7 @@ import { check } from "motionir/prove";
 export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
   const b = s.rect("b", { size: [40, 40], offset: [100, 50], fill: "#fff" });
   return { b };
-});
-export const checks = [check("b on stage", onStage(demo.refs.b))];
+}, (refs) => [check("b on stage", onStage(refs.b))]);
 `;
         const failing = passing.replace("[100, 50]", "[300, 50]");
 
@@ -772,8 +767,8 @@ export const checks = [check("b on stage", onStage(demo.refs.b))];
         yield* fs.writeFileString(
           path.join(repo, "renamed-failing.ts"),
           failing.replace(
-            `export const checks = [check("b on stage", onStage(demo.refs.b))];`,
-            `export const checks = [];`,
+            `}, (refs) => [check("b on stage", onStage(refs.b))]);`,
+            `}, () => []);`,
           ),
         );
         yield* execGit(repo, ["add", "renamed-failing.ts"]);
@@ -806,8 +801,7 @@ import { bg } from "./tokens.ts";
 export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
   const b = s.rect("b", { size: [40, 40], offset: [100, 50], fill: bg });
   return { b };
-});
-export const checks = [check("b on stage", onStage(demo.refs.b))];
+}, (refs) => [check("b on stage", onStage(refs.b))]);
 `,
         );
         yield* fs.writeFileString(

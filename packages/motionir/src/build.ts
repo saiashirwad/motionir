@@ -24,6 +24,7 @@ import { baselineOf, boxOf, stackOf, uncovered } from "./text.ts";
 import {
   mkScene,
   SceneError,
+  type Check,
   type ChoiceRef,
   type ClipProps,
   type ClockRef,
@@ -751,6 +752,9 @@ const rootId = "root";
 export function scene<R>(
   options: SceneOptions,
   body: (s: Scope) => R,
+  checks?:
+    | ((refs: R, scene: Scene<R>) => ReadonlyArray<Check>)
+    | ReadonlyArray<Check>,
 ): Scene<R> {
   const state: State = {
     layers: { [rootId]: { kind: "group", children: [] } },
@@ -791,5 +795,8 @@ export function scene<R>(
   const issues = validateIR(draft);
   if (issues.length > 0) throw new SceneError(issues);
   const ir: SceneIR = JSON.parse(JSON.stringify(draft));
-  return mkScene({ ir, refs, sources: state.sources });
+  const base = mkScene({ ir, refs, sources: state.sources, checks: [] });
+  if (checks === undefined) return base;
+  const list = typeof checks === "function" ? checks(refs, base) : checks;
+  return mkScene({ ir, refs, sources: state.sources, checks: [...list] });
 }

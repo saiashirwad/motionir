@@ -34,7 +34,7 @@ const examples = await Promise.all(
     .filter((file) => file.endsWith(".ts"))
     .sort()
     .map(async (file) => {
-      const { scenes } = sceneModule(await import(join(examplesDir, file)));
+      const scenes = sceneModule(await import(join(examplesDir, file)));
       const [found] = Object.values(scenes);
       if (found === undefined) throw new Error(`${file} exports no scene`);
       return { name: file.slice(0, -3), scene: found };

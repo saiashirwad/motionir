@@ -344,7 +344,10 @@ export function summarize(outcomes: ReadonlyArray<Outcome>): Summary {
   };
 }
 
-export function prove(scene: SceneLike, checks: ReadonlyArray<Check>): Report {
+export function prove(
+  scene: SceneLike,
+  checks: ReadonlyArray<Check> = "checks" in scene ? scene.checks : [],
+): Report {
   const outcomes = checks.map((item) => proveCheck(scene, item));
   return { ...summarize(outcomes), outcomes };
 }

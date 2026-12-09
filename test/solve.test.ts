@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { keyframes, scene, time, type Scene, type Trace } from "motionir";
 import type { Check } from "motionir/prove";
-import { architecture, architectureChecks } from "./fixtures/architecture.ts";
-import { protocol, protocolChecks } from "./fixtures/protocol.ts";
-import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
+import { architecture } from "./fixtures/architecture.ts";
+import { protocol } from "./fixtures/protocol.ts";
+import { telemetry } from "./fixtures/telemetry.ts";
 import {
   expr as E,
   failingIntervals,
@@ -121,9 +121,9 @@ const legibleTargets = (checks: ReadonlyArray<Check>) =>
 
 describe("contrast atom", () => {
   test.each([
-    ["telemetry", telemetry, telemetryChecks],
-    ["architecture", architecture, architectureChecks],
-    ["protocol", protocol, protocolChecks],
+    ["telemetry", telemetry, telemetry.checks],
+    ["architecture", architecture, architecture.checks],
+    ["protocol", protocol, protocol.checks],
   ] as const)(
     "agrees with legible on %s",
     (_, target, checks) => {

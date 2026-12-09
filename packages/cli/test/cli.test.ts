@@ -97,7 +97,7 @@ describe("prove", () => {
         expect.stringMatching(
           /^✗ 1 BUG: packet badge never overlaps callout box  \(apart, [\d.]+ ms\)$/,
         ),
-        "    at     examples/bug-diagram-overlap.ts:138:3",
+        "    at     examples/bug-diagram-overlap.ts:133:5",
         "    why    packet overlaps callout/box",
         "    layer  callout/box at examples/bug-diagram-overlap.ts:98:21",
         "    layer  packet at examples/bug-diagram-overlap.ts:113:22",
@@ -126,7 +126,7 @@ describe("prove", () => {
       expect(report.outcomes[1]).toMatchObject({
         index: 2,
         outcome: {
-          check: { source: { file: diagram, line: 142 } },
+          check: { source: { file: diagram, line: 137 } },
           counterexample: { trace: { params: { density: "verbose" } } },
         },
         sources: { "worker/label": { file: diagram } },

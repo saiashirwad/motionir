@@ -6,7 +6,7 @@ Every module section below lists its exact runtime exports.
 
 ## `motionir`
 
-- `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Returned `Scene` exposes `.ir`, `.refs`, `.sources`, and `.layer("a/b/c")` path lookup (throws `SceneError` on unknown id). Scope `s` methods:
+- `scene`: `scene({ size: [w, h], duration?, fonts? }, (s) => refs, (refs) => checks?) => Scene<R>`. Default `duration` is `0`; default `fonts` is `inter`. Returned `Scene` exposes `.ir`, `.refs`, `.sources`, `.checks`, and `.layer("a/b/c")` path lookup (throws `SceneError` on unknown id). Scope `s` methods:
   - Layers: `group(id, [props], body)`, `clip(id, { shape?: "rect" | "ellipse" | PathInput, size?, radius?, ...transform }, body)`, `rect(id, props?)`, `ellipse(id, props?)`, `path(id, { segments } | { points, closed? })`, `text(id, { content, fill?, fontSize?: 16, weight?: 400, anchor?: "middle" | "start" | "end", ...transform })`, `image(id, { src, size?, ...transform })`.
   - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, parent? })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
   - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
@@ -78,7 +78,7 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 ## `motionir/prove`
 
 - `check`: `check(label, predicate, { severity?: "error" | "warning" }?) => Check` — captures source location.
-- `prove`: `prove(scene, checks) => Report` — verifies all checks across timelines and param states; returns `{ ok, pass, fail, outcomes }`.
+- `prove`: `prove(scene, checks?) => Report` — verifies all checks across timelines and param states (defaults to `scene.checks` when omitted); returns `{ ok, pass, fail, outcomes }`.
 - `proveCheck`: `proveCheck(scene, check) => Outcome` — verifies a single check (`status: "pass" | "fail"`).
 - `summarize`: `summarize(outcomes) => Summary` (`{ ok, pass, fail }`).
 
@@ -180,7 +180,7 @@ Shared compiler contract and lowering helpers for target backends:
 - `FontAssetSchema`: codec for `{ family, weight, src }` font asset entries.
 - `SerializedSceneSchema`: codec for `{ ir, fonts? }` JSON payloads consumed by `@motionir/player`.
 - `decodeSerializedScene`: `decodeSerializedScene(unknown) => Effect<SerializedScene, SchemaError>` (validates and freezes).
-- `sceneModule`: `sceneModule(exported) => { scenes, checks }` — extracts scenes and check arrays from module exports.
+- `sceneModule`: `sceneModule(exported) => Record<string, Scene>` — extracts scenes from module exports.
 
 ## `@motionir/player`
 

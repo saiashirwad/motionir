@@ -172,45 +172,42 @@ export const architecture = scene(
       stream,
     };
   },
-);
-
-const { refs } = architecture;
-
-export const architectureChecks = [
-  check(
-    "Diagram title is legible",
-    legible({ layers: [refs.title], background: refs.backdrop }),
-  ),
-  check(
-    "Service labels fit inside their boxes",
-    fits(refs.ingress.label, refs.ingress.box)
-      .and(fits(refs.compute.label, refs.compute.box))
-      .and(fits(refs.store.label, refs.store.box)),
-  ),
-  check(
-    "Packet stays inside the stream track",
-    inside(refs.stream.packet, refs.stream.track),
-  ),
-  check(
-    "Title, nodes, and stream never collide",
-    apart(refs.title, refs.ingress, refs.compute, refs.store, refs.stream),
-  ),
-  check(
-    "All diagram groups stay on stage",
-    onStage(refs.title)
-      .and(onStage(refs.ingress))
-      .and(onStage(refs.compute))
-      .and(onStage(refs.store))
-      .and(onStage(refs.stream)),
-  ),
-  check("All text is at least 12px", readableSize()),
-  check(
-    "Packet motion stays calm and bounded",
-    speedLimit(refs.stream.packet, { max: 2000 }).and(
-      within(refs.stream.packet, "offset", [
-        [-210, -12],
-        [210, 12],
-      ]),
+  (refs) => [
+    check(
+      "Diagram title is legible",
+      legible({ layers: [refs.title], background: refs.backdrop }),
     ),
-  ),
-];
+    check(
+      "Service labels fit inside their boxes",
+      fits(refs.ingress.label, refs.ingress.box)
+        .and(fits(refs.compute.label, refs.compute.box))
+        .and(fits(refs.store.label, refs.store.box)),
+    ),
+    check(
+      "Packet stays inside the stream track",
+      inside(refs.stream.packet, refs.stream.track),
+    ),
+    check(
+      "Title, nodes, and stream never collide",
+      apart(refs.title, refs.ingress, refs.compute, refs.store, refs.stream),
+    ),
+    check(
+      "All diagram groups stay on stage",
+      onStage(refs.title)
+        .and(onStage(refs.ingress))
+        .and(onStage(refs.compute))
+        .and(onStage(refs.store))
+        .and(onStage(refs.stream)),
+    ),
+    check("All text is at least 12px", readableSize()),
+    check(
+      "Packet motion stays calm and bounded",
+      speedLimit(refs.stream.packet, { max: 2000 }).and(
+        within(refs.stream.packet, "offset", [
+          [-210, -12],
+          [210, 12],
+        ]),
+      ),
+    ),
+  ],
+);

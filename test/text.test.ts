@@ -86,7 +86,7 @@ const examples = join(import.meta.dir, "..", "examples");
 const texts = (
   await Promise.all(
     readdirSync(examples).map(async (file) =>
-      Object.values(sceneModule(await import(join(examples, file))).scenes),
+      Object.values(sceneModule(await import(join(examples, file)))),
     ),
   )
 ).flatMap((scenes) =>

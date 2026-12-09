@@ -21,9 +21,9 @@ import {
   type Rule,
 } from "motionir/expr";
 import { check, prove } from "motionir/prove";
-import { architecture, architectureChecks } from "./fixtures/architecture.ts";
-import { protocol, protocolChecks } from "./fixtures/protocol.ts";
-import { telemetry, telemetryChecks } from "./fixtures/telemetry.ts";
+import { architecture } from "./fixtures/architecture.ts";
+import { protocol } from "./fixtures/protocol.ts";
+import { telemetry } from "./fixtures/telemetry.ts";
 import {
   expr,
   lower,
@@ -95,9 +95,9 @@ const differences = (
 
 describe("lowered checks agree with the reference oracle", () => {
   test.each([
-    ["architecture", architecture, architectureChecks],
-    ["telemetry", telemetry, telemetryChecks],
-    ["protocol", protocol, protocolChecks],
+    ["architecture", architecture, architecture.checks],
+    ["telemetry", telemetry, telemetry.checks],
+    ["protocol", protocol, protocol.checks],
   ] as const)(
     "%s",
     (_, target, checks) => {

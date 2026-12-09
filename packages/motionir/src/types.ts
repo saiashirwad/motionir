@@ -219,9 +219,14 @@ export interface SceneData<R = unknown> {
   readonly ir: SceneIR;
   readonly refs: R;
   readonly sources: Readonly<Record<string, Location>>;
+  readonly checks?: ReadonlyArray<Check>;
 }
 
-export interface Scene<R = unknown> extends SceneData<R> {
+export interface Scene<R = unknown> {
+  readonly ir: SceneIR;
+  readonly refs: R;
+  readonly sources: Readonly<Record<string, Location>>;
+  readonly checks: ReadonlyArray<Check>;
   layer(id: string): LayerRef;
 }
 
@@ -244,7 +249,14 @@ export const isScene = (value: unknown): value is Scene =>
   Object.getPrototypeOf(value) === sceneProto;
 
 export function mkScene<R>(data: SceneData<R>): Scene<R> {
-  return freeze(Object.assign(Object.create(sceneProto), data));
+  return freeze(
+    Object.assign(Object.create(sceneProto), {
+      ir: data.ir,
+      refs: data.refs,
+      sources: data.sources,
+      checks: data.checks ?? [],
+    }),
+  );
 }
 
 export type SceneLike = Scene | SceneIR;

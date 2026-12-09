@@ -441,15 +441,6 @@ export const LocationSchema: Schema.Codec<Location> = Schema.Struct({
   column: Schema.Finite,
 });
 
-const SceneStruct = Schema.Struct({
-  ir: SceneIRSchema,
-  refs: Schema.Unknown,
-  sources: Schema.Record(Schema.String, LocationSchema),
-});
-
-export const SceneSchema: Schema.Codec<Scene, typeof SceneStruct.Encoded> =
-  withOps(SceneStruct, isScene, mkScene);
-
 const CheckStruct = Schema.Struct({
   label: Schema.String,
   severity: Severity,
@@ -460,14 +451,22 @@ const CheckStruct = Schema.Struct({
 export const CheckSchema: Schema.Codec<Check, typeof CheckStruct.Encoded> =
   CheckStruct;
 
-export const sceneModule = (exported: Readonly<Record<string, unknown>>) => ({
-  scenes: Record.map(Record.filter(exported, Schema.is(SceneStruct)), (value) =>
-    isScene(value) ? value : mkScene(value),
-  ),
-  checks: Object.values(exported)
-    .filter(Schema.is(Schema.Array(CheckSchema)))
-    .flat(),
+const SceneStruct = Schema.Struct({
+  ir: SceneIRSchema,
+  refs: Schema.Unknown,
+  sources: Schema.Record(Schema.String, LocationSchema),
+  checks: Schema.optionalKey(Schema.Array(CheckSchema)),
 });
+
+export const SceneSchema: Schema.Codec<Scene, typeof SceneStruct.Encoded> =
+  withOps(SceneStruct, isScene, mkScene);
+
+export const sceneModule = (
+  exported: Readonly<Record<string, unknown>>,
+): Record<string, Scene> =>
+  Record.map(Record.filter(exported, Schema.is(SceneStruct)), (value) =>
+    isScene(value) ? value : mkScene(value),
+  );
 
 export const ParamsSchema: Schema.Codec<Trace["params"]> = Schema.Record(
   Schema.String,

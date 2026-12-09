@@ -9,7 +9,7 @@ Build scenes with a tight verification loop: every invariant is checked determin
 
 ## The Loop
 
-1. **Author** `scene.ts`: export one `scene(...)` and an exported array of `check(...)` invariants covering layout, legibility, bounds, collisions, and motion constraints.
+1. **Author** `scene.ts`: export one `scene(...)` attaching checks directly as the third argument `(refs) => [...]`.
 2. **Prove**: run `bun run motionir prove scene.ts --json` (or `motionir prove scene.ts --json` if installed on `PATH`).
 3. **Inspect failures & visuals**:
    - On any `"fail"`, render its counterexample: `motionir frame scene.ts --check <index> --json`, then open/inspect the output PNG (failing layers are outlined).
@@ -50,7 +50,7 @@ import { inter, notoSansJP } from "motionir/fonts";
 import { check } from "motionir/prove";
 ```
 
-- **Scene**: `scene({ size: [w, h], duration, fonts? }, (s) => ({ ...refs }))`.
+- **Scene**: `scene({ size: [w, h], duration, fonts? }, (s) => ({ ...refs }), (refs) => [...])`. Exposed `.checks` on the returned scene.
 - **Layers**: `s.group(id, { clip?: { shape?, size?, radius? }, ...transform }, body)`, `s.rect(id, props)`, `s.ellipse(id, props)`, `s.path(id, { segments } | { points, closed? })`, `s.text(id, { content, fill, fontSize?, weight?, anchor?, ...transform })`, `s.image(id, { src, size? })`.
 - **Params**:
   - `s.choice(id, values, { initial? })` -> `.match(cases, { default? })`, `.is(...values)`.
@@ -127,30 +127,33 @@ import { cubic, keyframes, scene } from "motionir";
 import { apart, fits, legible, onStage } from "motionir/expr";
 import { check } from "motionir/prove";
 
-export const requestFlow = scene({ size: [600, 300], duration: 3 }, (s) => {
-  const mode = s.choice("mode", ["client", "server"], { initial: "client" });
-  s.rect("bg", { size: [600, 300], offset: [300, 150], fill: "#0f172a" });
-  const clientBox = s.rect("client", {
-    size: [140, 80],
-    offset: [120, 150],
-    fill: "#3b82f6",
-    radius: 12,
-  });
-  const serverBox = s.rect("server", {
-    size: [140, 80],
-    offset: [480, 150],
-    fill: "#10b981",
-    radius: 12,
-  });
-  return { mode, clientBox, serverBox };
-});
-
-const { clientBox, serverBox } = requestFlow.refs;
-
-export const checks = [
-  check("Boxes never overlap", apart(clientBox, serverBox)),
-  check("Boxes stay on stage", onStage(clientBox).and(onStage(serverBox))),
-];
+export const requestFlow = scene(
+  { size: [600, 300], duration: 3 },
+  (s) => {
+    const mode = s.choice("mode", ["client", "server"], { initial: "client" });
+    s.rect("bg", { size: [600, 300], offset: [300, 150], fill: "#0f172a" });
+    const clientBox = s.rect("client", {
+      size: [140, 80],
+      offset: [120, 150],
+      fill: "#3b82f6",
+      radius: 12,
+    });
+    const serverBox = s.rect("server", {
+      size: [140, 80],
+      offset: [480, 150],
+      fill: "#10b981",
+      radius: 12,
+    });
+    return { mode, clientBox, serverBox };
+  },
+  (refs) => [
+    check("Boxes never overlap", apart(refs.clientBox, refs.serverBox)),
+    check(
+      "Boxes stay on stage",
+      onStage(refs.clientBox).and(onStage(refs.serverBox)),
+    ),
+  ],
+);
 ```
 
 ### 2. Diagram Element Overlap (`examples/bug-diagram-overlap.ts`)
@@ -177,13 +180,10 @@ export const bugDiagramOverlap = scene(
     });
     return { boxA, boxB };
   },
+  (refs) => [
+    check("Boxes never overlap", apart(refs.boxA, refs.boxB)),
+    check("Box A on stage", onStage(refs.boxA)),
+    check("Box B on stage", onStage(refs.boxB)),
+  ],
 );
-
-const { boxA, boxB } = bugDiagramOverlap.refs;
-
-export const checks = [
-  check("Boxes never overlap", apart(boxA, boxB)),
-  check("Box A on stage", onStage(boxA)),
-  check("Box B on stage", onStage(boxB)),
-];
 ```
