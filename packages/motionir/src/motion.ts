@@ -116,6 +116,10 @@ function keyed(binding: Binding<unknown>): ReadonlyArray<Keyed> {
         ...Object.values(binding.cases),
         ...(binding.default === undefined ? [] : [binding.default]),
       ].flatMap(keyed);
+    case "vec":
+      return [...keyed(binding.x), ...keyed(binding.y)];
+    case "add":
+      return binding.terms.flatMap(keyed);
   }
 }
 

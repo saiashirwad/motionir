@@ -105,6 +105,15 @@ function collectRangeBreaks(
         );
       return;
     }
+    if (binding.kind === "vec") {
+      walk(binding.x);
+      walk(binding.y);
+      return;
+    }
+    if (binding.kind === "add") {
+      for (const term of binding.terms) walk(term);
+      return;
+    }
     for (const inner of Object.values(binding.cases)) walk(inner);
     if (binding.default !== undefined) walk(binding.default);
   };

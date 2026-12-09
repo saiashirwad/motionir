@@ -98,6 +98,15 @@ function collectSignals(ir: SceneIR): SceneSignals {
       if (binding.default !== undefined) walkBinding(binding.default);
       return;
     }
+    if (binding.kind === "vec") {
+      walkBinding(binding.x);
+      walkBinding(binding.y);
+      return;
+    }
+    if (binding.kind === "add") {
+      for (const term of binding.terms) walkBinding(term);
+      return;
+    }
     const driver = binding.clock;
     if (driver === "time") {
       for (const kf of binding.keyframes) timeKnots.add(kf.at);

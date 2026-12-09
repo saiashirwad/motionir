@@ -118,7 +118,25 @@ export type Binding<T> =
       readonly param: string;
       readonly cases: Readonly<Record<string, Binding<T>>>;
       readonly default?: Binding<T>;
-    };
+    }
+  | ([Vec] extends [T]
+      ? {
+          readonly kind: "vec";
+          readonly x: Binding<number>;
+          readonly y: Binding<number>;
+        }
+      : never)
+  | ([number] extends [T]
+      ? {
+          readonly kind: "add";
+          readonly terms: ReadonlyArray<Binding<T>>;
+        }
+      : [Vec] extends [T]
+        ? {
+            readonly kind: "add";
+            readonly terms: ReadonlyArray<Binding<T>>;
+          }
+        : never);
 
 export type Bindings = { readonly [P in Property]?: Binding<PropertyMap[P]> };
 

@@ -229,25 +229,67 @@ export function evalBinding<P extends Property>(
   binding: Binding<PropertyMap[P]>,
   t: number,
 ): PropertyMap[P] {
-  switch (binding.kind) {
+  const anyBinding = binding as Binding<unknown>;
+  switch (anyBinding.kind) {
     case "const":
-      return binding.value;
+      return anyBinding.value as PropertyMap[P];
     case "keyframes":
       return sample(
         property,
-        binding.keyframes,
-        clockTime(env, binding.clock, t),
+        anyBinding.keyframes as ReadonlyArray<Keyframe<PropertyMap[P]>>,
+        clockTime(env, anyBinding.clock, t),
         mixer(property),
       );
     case "match":
-      return matched(env, property, binding, t);
+      return matched(
+        env,
+        property,
+        {
+          param: anyBinding.param,
+          cases: anyBinding.cases as Readonly<
+            Record<string, Binding<PropertyMap[P]>>
+          >,
+          ...(anyBinding.default === undefined
+            ? {}
+            : { default: anyBinding.default as Binding<PropertyMap[P]> }),
+        },
+        t,
+      );
+    case "vec":
+      return [
+        evalBinding(env, "rotate", anyBinding.x, t),
+        evalBinding(env, "rotate", anyBinding.y, t),
+      ] as unknown as PropertyMap[P];
+    case "add": {
+      if (anyBinding.terms.length === 0) return defaults[property];
+      const values = anyBinding.terms.map((term) =>
+        evalBinding(env, property, term as Binding<PropertyMap[P]>, t),
+      );
+      if (typeof values[0] === "number") {
+        let sum = 0;
+        for (const v of values) sum += v as number;
+        return sum as PropertyMap[P];
+      }
+      let x = 0;
+      let y = 0;
+      for (const v of values) {
+        const pair = v as Vec;
+        x += pair[0];
+        y += pair[1];
+      }
+      return [x, y] as unknown as PropertyMap[P];
+    }
   }
 }
 
 function matched<P extends Property>(
   env: Env,
   property: P,
-  binding: Extract<Binding<PropertyMap[P]>, { kind: "match" }>,
+  binding: {
+    readonly param: string;
+    readonly cases: Readonly<Record<string, Binding<PropertyMap[P]>>>;
+    readonly default?: Binding<PropertyMap[P]>;
+  },
   t: number,
 ): PropertyMap[P] {
   const value = choiceValue(env, binding.param);

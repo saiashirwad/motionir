@@ -1,4 +1,5 @@
 export {
+  add,
   conic,
   cubic,
   easing,
@@ -97,4 +98,5 @@ export type {
   TextStyle,
   TransformProps,
   Value,
+  VecValue,
 } from "./types.ts";

@@ -102,6 +102,15 @@ export function mapVecBinding(
             default: mapVecBinding(binding.default, map),
           };
     }
+    case "vec":
+    case "add": {
+      const zero = map([0, 0]);
+      if (zero[0] === 0 && zero[1] === 0) return binding;
+      return {
+        kind: "add",
+        terms: [binding, { kind: "const", value: zero }],
+      };
+    }
   }
 }
 
@@ -111,6 +120,13 @@ export function translateBinding(
 ): Binding<Vec> {
   if (delta[0] === 0 && delta[1] === 0 && binding !== undefined) return binding;
   if (binding === undefined) return { kind: "const", value: delta };
+  if (binding.kind === "vec" || binding.kind === "add") {
+    const terms: ReadonlyArray<Binding<Vec>> =
+      binding.kind === "add"
+        ? [...binding.terms, { kind: "const", value: delta }]
+        : [binding, { kind: "const", value: delta }];
+    return { kind: "add", terms };
+  }
   return mapVecBinding(binding, ([x, y]) => [x + delta[0], y + delta[1]]);
 }
 
@@ -120,20 +136,45 @@ function restValue<T>(
   fallback: T,
 ): T {
   if (binding === undefined) return fallback;
-  switch (binding.kind) {
+  const anyBinding = binding as Binding<unknown>;
+  switch (anyBinding.kind) {
     case "const":
-      return binding.value;
+      return anyBinding.value as T;
     case "keyframes": {
-      if (binding.keyframes.length === 0) return fallback;
-      const clock = own(state.clocks, binding.clock);
-      if (clock?.kind === "loop") return binding.keyframes[0]!.value;
-      return binding.keyframes[binding.keyframes.length - 1]!.value;
+      if (anyBinding.keyframes.length === 0) return fallback;
+      const clock = own(state.clocks, anyBinding.clock);
+      if (clock?.kind === "loop") return anyBinding.keyframes[0]!.value as T;
+      return anyBinding.keyframes[anyBinding.keyframes.length - 1]!.value as T;
     }
     case "match": {
-      const param = own(state.params, binding.param);
+      const param = own(state.params, anyBinding.param);
       if (param?.kind !== "choice") return fallback;
-      const branch = own(binding.cases, param.initial) ?? binding.default;
-      return restValue(state, branch, fallback);
+      const branch = own(anyBinding.cases, param.initial) ?? anyBinding.default;
+      return restValue(state, branch as Binding<T> | undefined, fallback);
+    }
+    case "vec": {
+      const fb = Array.isArray(fallback) ? (fallback as Vec) : [0, 0];
+      return [
+        restValue(state, anyBinding.x, fb[0]!),
+        restValue(state, anyBinding.y, fb[1]!),
+      ] as T;
+    }
+    case "add": {
+      if (anyBinding.terms.length === 0) return fallback;
+      if (typeof fallback === "number") {
+        let sum = 0;
+        for (const term of anyBinding.terms)
+          sum += restValue(state, term as Binding<number>, 0);
+        return sum as T;
+      }
+      let x = 0;
+      let y = 0;
+      for (const term of anyBinding.terms) {
+        const [tx, ty] = restValue(state, term as Binding<Vec>, [0, 0]);
+        x += tx;
+        y += ty;
+      }
+      return [x, y] as T;
     }
   }
 }
@@ -162,6 +203,9 @@ function vecValuesOf(
         ),
       );
     }
+    case "vec":
+    case "add":
+      return [restValue(state, binding, fallback)];
   }
 }
 

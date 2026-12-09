@@ -66,6 +66,7 @@ import {
   type TextStyle,
   type UnwrapValue,
   type Value,
+  type VecValue,
 } from "./types.ts";
 import { validateIR } from "./validate.ts";
 
@@ -290,6 +291,8 @@ const isBindingValue = <T extends BuilderScalar>(
     case "const":
     case "keyframes":
     case "match":
+    case "vec":
+    case "add":
       return true;
     case "solid":
     case "linear":
@@ -302,6 +305,104 @@ const isBindingValue = <T extends BuilderScalar>(
 const toBinding = <T extends BuilderScalar>(value: Value<T>): Binding<T> =>
   isBindingValue(value) ? value : { kind: "const", value };
 
+function toVecBinding(value: VecValue): Binding<Vec> {
+  if (Array.isArray(value)) {
+    const x = toBinding<number>(value[0]);
+    const y = toBinding<number>(value[1]);
+    if (x.kind === "const" && y.kind === "const")
+      return { kind: "const", value: [x.value, y.value] };
+    return { kind: "vec", x, y };
+  }
+  return value as Binding<Vec>;
+}
+
+function isVecInput(value: Value<number> | VecValue): value is VecValue {
+  if (typeof value === "number") return false;
+  if (Array.isArray(value)) return true;
+  const binding = value as Binding<unknown>;
+  switch (binding.kind) {
+    case "const":
+      return Array.isArray(binding.value);
+    case "keyframes":
+      return Array.isArray(binding.keyframes[0]?.value);
+    case "match": {
+      const sample = Object.values(binding.cases)[0] ?? binding.default;
+      return (
+        sample !== undefined && isVecInput(sample as Value<number> | VecValue)
+      );
+    }
+    case "vec":
+      return true;
+    case "add":
+      return (
+        binding.terms.length > 0 &&
+        isVecInput(binding.terms[0]! as Value<number> | VecValue)
+      );
+  }
+}
+
+export function add(
+  first: Value<number>,
+  second: Value<number>,
+  ...rest: ReadonlyArray<Value<number>>
+): Binding<number>;
+export function add(
+  first: VecValue,
+  second: VecValue,
+  ...rest: ReadonlyArray<VecValue>
+): Binding<Vec>;
+export function add(
+  first: Value<number> | VecValue,
+  second: Value<number> | VecValue,
+  ...rest: ReadonlyArray<Value<number> | VecValue>
+): Binding<number> | Binding<Vec> {
+  const all = [first, second, ...rest];
+  if (all.some(isVecInput)) {
+    const flat: Binding<Vec>[] = [];
+    let cx = 0;
+    let cy = 0;
+    for (const item of all) {
+      const bound = toVecBinding(item as VecValue);
+      if (bound.kind === "const") {
+        cx += bound.value[0];
+        cy += bound.value[1];
+      } else if (bound.kind === "add") {
+        for (const term of bound.terms) {
+          if (term.kind === "const") {
+            cx += term.value[0];
+            cy += term.value[1];
+          } else {
+            flat.push(term);
+          }
+        }
+      } else {
+        flat.push(bound);
+      }
+    }
+    if (flat.length === 0) return { kind: "const", value: [cx, cy] };
+    if (cx !== 0 || cy !== 0) flat.push({ kind: "const", value: [cx, cy] });
+    return flat.length === 1 ? flat[0]! : { kind: "add", terms: flat };
+  }
+  const flat: Binding<number>[] = [];
+  let sum = 0;
+  for (const item of all) {
+    const bound = toBinding(item as Value<number>);
+    if (bound.kind === "const") {
+      sum += bound.value;
+    } else if (bound.kind === "add") {
+      for (const term of bound.terms) {
+        if (term.kind === "const") sum += term.value;
+        else flat.push(term);
+      }
+    } else {
+      flat.push(bound);
+    }
+  }
+  if (flat.length === 0) return { kind: "const", value: sum };
+  if (sum !== 0) flat.push({ kind: "const", value: sum });
+  return flat.length === 1 ? flat[0]! : { kind: "add", terms: flat };
+}
+
 const toPaint = (value: PaintInput): Paint =>
   typeof value === "string"
     ? { kind: "solid", color: hex(value) }
@@ -313,35 +414,57 @@ function mapBinding<A, B>(
   binding: Binding<A>,
   map: (value: A) => B,
 ): Binding<B> {
-  switch (binding.kind) {
+  const anyBinding = binding as Binding<unknown>;
+  switch (anyBinding.kind) {
     case "const":
-      return { kind: "const", value: map(binding.value) };
+      return { kind: "const", value: map(anyBinding.value as A) };
     case "keyframes":
       return {
         kind: "keyframes",
-        clock: binding.clock,
-        keyframes: binding.keyframes.map((key) => ({
+        clock: anyBinding.clock,
+        keyframes: anyBinding.keyframes.map((key) => ({
           ...key,
-          value: map(key.value),
+          value: map(key.value as A),
         })),
       };
     case "match": {
       const cases = Object.fromEntries(
-        Object.entries(binding.cases).map(([key, each]) => [
+        Object.entries(anyBinding.cases).map(([key, each]) => [
           key,
-          mapBinding(each, map),
+          mapBinding(each as Binding<A>, map),
         ]),
       );
-      return binding.default === undefined
-        ? { kind: "match", param: binding.param, cases }
+      return anyBinding.default === undefined
+        ? { kind: "match", param: anyBinding.param, cases }
         : {
             kind: "match",
-            param: binding.param,
+            param: anyBinding.param,
             cases,
-            default: mapBinding(binding.default, map),
+            default: mapBinding(anyBinding.default as Binding<A>, map),
           };
     }
+    case "vec":
+    case "add":
+      throw new Error(`cannot map ${anyBinding.kind} binding`);
   }
+}
+
+function negateNumber(binding: Binding<number>): Binding<number> {
+  if (binding.kind === "add")
+    return { kind: "add", terms: binding.terms.map(negateNumber) };
+  return mapBinding(binding, (n) => -n);
+}
+
+function negateVec(binding: Binding<Vec>): Binding<Vec> {
+  if (binding.kind === "vec")
+    return {
+      kind: "vec",
+      x: negateNumber(binding.x),
+      y: negateNumber(binding.y),
+    };
+  if (binding.kind === "add")
+    return { kind: "add", terms: binding.terms.map(negateVec) };
+  return mapBinding(binding, ([x, y]): Vec => [-x, -y]);
 }
 
 const reservedKeys = ["ref", "id", "kind"] as const;
@@ -375,16 +498,18 @@ interface BindableProps {
 
 function propBindings(props: BindableProps): Bindings {
   return {
-    ...(props.offset === undefined ? {} : { offset: toBinding(props.offset) }),
+    ...(props.offset === undefined
+      ? {}
+      : { offset: toVecBinding(props.offset) }),
     ...(props.rotate === undefined ? {} : { rotate: toBinding(props.rotate) }),
-    ...(props.scale === undefined ? {} : { scale: toBinding(props.scale) }),
+    ...(props.scale === undefined ? {} : { scale: toVecBinding(props.scale) }),
     ...(props.opacity === undefined
       ? {}
       : { opacity: toBinding(props.opacity) }),
     ...(props.visible === undefined
       ? {}
       : { visible: toBinding(props.visible) }),
-    ...(props.size === undefined ? {} : { size: toBinding(props.size) }),
+    ...(props.size === undefined ? {} : { size: toVecBinding(props.size) }),
     ...(props.radius === undefined ? {} : { radius: toBinding(props.radius) }),
     ...(props.fill === undefined
       ? {}
@@ -402,7 +527,7 @@ function propBindings(props: BindableProps): Bindings {
         }),
     ...(props.stroke?.trim === undefined
       ? {}
-      : { strokeTrim: toBinding(props.stroke.trim) }),
+      : { strokeTrim: toVecBinding(props.stroke.trim) }),
   };
 }
 
@@ -585,6 +710,9 @@ function validateZoomBinding(binding: Binding<number>, path: string): void {
         validateZoomBinding(each, path);
       if (binding.default !== undefined)
         validateZoomBinding(binding.default, path);
+      return;
+    case "add":
+      for (const term of binding.terms) validateZoomBinding(term, path);
       return;
   }
 }
@@ -1105,16 +1233,18 @@ function makeScope(
     if (zoomBinding !== undefined) {
       validateZoomBinding(zoomBinding, `layers.${full(id)}.zoom`);
     }
-    const scaleBinding =
+    const scaleBinding: Binding<Vec> | undefined =
       zoomBinding === undefined
         ? undefined
-        : mapBinding(zoomBinding, (z): Vec => [z, z]);
+        : zoomBinding.kind === "add"
+          ? { kind: "vec", x: zoomBinding, y: zoomBinding }
+          : mapBinding(zoomBinding, (z): Vec => [z, z]);
     const rotateBinding =
       props.rotate === undefined
         ? undefined
-        : mapBinding(toBinding(props.rotate), (deg) => -deg);
-    const focusBinding = toBinding(props.focus ?? center);
-    const panOffset = mapBinding(focusBinding, ([x, y]): Vec => [-x, -y]);
+        : negateNumber(toBinding(props.rotate));
+    const focusBinding = toVecBinding(props.focus ?? center);
+    const panOffset = negateVec(focusBinding);
 
     const outerRef = declareGroupLayer(
       id,

@@ -44,7 +44,8 @@ export type Shape<T> =
       readonly from: T;
       readonly to: T;
       readonly ease: Cubic;
-    };
+    }
+  | { readonly kind: "eval"; readonly at: (t: number) => T };
 
 export interface Track<T> {
   readonly knots: Float64Array;
@@ -97,6 +98,8 @@ export function shapeAt<T>(shape: Shape<T>, t: number, lerp: Mix<T>): T {
         shape.to,
         ease(shape.ease, progress(t, shape.t0, shape.t1)),
       );
+    case "eval":
+      return shape.at(t);
   }
 }
 
@@ -342,7 +345,11 @@ function sampleKeyframes<T>(
 function keyframesLine<P extends Property>(
   ctx: Context,
   property: P,
-  binding: Extract<Binding<PropertyMap[P]>, { kind: "keyframes" }>,
+  binding: {
+    readonly kind: "keyframes";
+    readonly clock: string;
+    readonly keyframes: ReadonlyArray<Keyframe<PropertyMap[P]>>;
+  },
 ): Line<PropertyMap[P]> {
   const { src } = ctx;
   const timing = src.timing(binding.clock);
@@ -417,7 +424,12 @@ function keyframesLine<P extends Property>(
 function matchLine<P extends Property>(
   ctx: Context,
   property: P,
-  binding: Extract<Binding<PropertyMap[P]>, { kind: "match" }>,
+  binding: {
+    readonly kind: "match";
+    readonly param: string;
+    readonly cases: Readonly<Record<string, Binding<PropertyMap[P]>>>;
+    readonly default?: Binding<PropertyMap[P]>;
+  },
 ): Line<PropertyMap[P]> {
   const { src } = ctx;
   const param = own(src.ir.params, binding.param);
@@ -434,18 +446,221 @@ function matchLine<P extends Property>(
 
 const constant = <T>(value: T): Line<T> => start(value, hold(value));
 
+function lineAt<T>(line: Line<T>, t: number, lerp: Mix<T>): T {
+  const i = locate(line.knots, t);
+  return line.knots[i] === t
+    ? line.points[i]!
+    : shapeAt(line.shapes[i]!, t, lerp);
+}
+
+const sameCubic = (a: Cubic, b: Cubic): boolean =>
+  a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
+
+function combineVecShape(
+  sx: Shape<number>,
+  sy: Shape<number>,
+  s0: number,
+  s1: number,
+): Shape<Vec> {
+  if (sx.kind === "hold" && sy.kind === "hold")
+    return hold([sx.value, sy.value]);
+  if (
+    (sx.kind === "hold" || sx.kind === "ramp") &&
+    (sy.kind === "hold" || sy.kind === "ramp") &&
+    Number.isFinite(s0) &&
+    Number.isFinite(s1)
+  ) {
+    return {
+      kind: "ramp",
+      t0: s0,
+      t1: s1,
+      from: [shapeAt(sx, s0, mix.rotate), shapeAt(sy, s0, mix.rotate)],
+      to: [shapeAt(sx, s1, mix.rotate), shapeAt(sy, s1, mix.rotate)],
+    };
+  }
+  if (
+    sx.kind === "ease" &&
+    sy.kind === "ease" &&
+    sx.t0 === sy.t0 &&
+    sx.t1 === sy.t1 &&
+    sameCubic(sx.ease, sy.ease)
+  ) {
+    return {
+      kind: "ease",
+      t0: sx.t0,
+      t1: sx.t1,
+      from: [sx.from, sy.from],
+      to: [sx.to, sy.to],
+      ease: sx.ease,
+    };
+  }
+  return {
+    kind: "eval",
+    at: (t) => [shapeAt(sx, t, mix.rotate), shapeAt(sy, t, mix.rotate)],
+  };
+}
+
+function vecLine(
+  ctx: Context,
+  binding: {
+    readonly kind: "vec";
+    readonly x: Binding<number>;
+    readonly y: Binding<number>;
+  },
+): Line<Vec> {
+  const lx = lineOf(ctx, "rotate", binding.x);
+  const ly = lineOf(ctx, "rotate", binding.y);
+  const cuts = sortedUnique([...lx.knots.slice(1), ...ly.knots.slice(1)], 0);
+  const b = start<Vec>(
+    [lx.points[0]!, ly.points[0]!],
+    combineVecShape(
+      lx.shapes[0]!,
+      ly.shapes[0]!,
+      -Infinity,
+      cuts[0] ?? Infinity,
+    ),
+  );
+  for (let i = 0; i < cuts.length; i++) {
+    const s0 = cuts[i]!;
+    const s1 = cuts[i + 1] ?? Infinity;
+    const mid = Number.isFinite(s1) ? (s0 + s1) / 2 : s0 + 1;
+    const sx = lx.shapes[locate(lx.knots, mid)]!;
+    const sy = ly.shapes[locate(ly.knots, mid)]!;
+    knot(
+      b,
+      s0,
+      [lineAt(lx, s0, mix.rotate), lineAt(ly, s0, mix.rotate)],
+      combineVecShape(sx, sy, s0, s1),
+    );
+  }
+  return simplify(b);
+}
+
+function sumValues<T extends number | Vec>(values: ReadonlyArray<T>): T {
+  const first = values[0]!;
+  if (typeof first === "number") {
+    let acc = 0;
+    for (const v of values) acc += v as number;
+    return acc as T;
+  }
+  let x = 0;
+  let y = 0;
+  for (const v of values) {
+    const pair = v as Vec;
+    x += pair[0];
+    y += pair[1];
+  }
+  return [x, y] as unknown as T;
+}
+
+function combineAddShape<T extends number | Vec>(
+  shapes: ReadonlyArray<Shape<T>>,
+  lerp: Mix<T>,
+  s0: number,
+  s1: number,
+): Shape<T> {
+  if (shapes.every((s) => s.kind === "hold")) {
+    return hold(
+      sumValues(
+        shapes.map((s) => (s as Extract<Shape<T>, { kind: "hold" }>).value),
+      ),
+    );
+  }
+  if (
+    shapes.every((s) => s.kind === "hold" || s.kind === "ramp") &&
+    Number.isFinite(s0) &&
+    Number.isFinite(s1)
+  ) {
+    return {
+      kind: "ramp",
+      t0: s0,
+      t1: s1,
+      from: sumValues(shapes.map((s) => shapeAt(s, s0, lerp))),
+      to: sumValues(shapes.map((s) => shapeAt(s, s1, lerp))),
+    };
+  }
+  return {
+    kind: "eval",
+    at: (t) => sumValues(shapes.map((s) => shapeAt(s, t, lerp))),
+  };
+}
+
+function addLine<P extends Property>(
+  ctx: Context,
+  property: P,
+  terms: ReadonlyArray<Binding<PropertyMap[P]>>,
+): Line<PropertyMap[P]> {
+  if (terms.length === 0) return constant(defaults[property]);
+  if (terms.length === 1) return lineOf(ctx, property, terms[0]!);
+  type NumOrVec = number | Vec;
+  const lerp = mix[property] as unknown as Mix<NumOrVec>;
+  const lines = terms.map(
+    (term) => lineOf(ctx, property, term) as unknown as Line<NumOrVec>,
+  );
+  const cuts = sortedUnique(
+    lines.flatMap((line) => line.knots.slice(1)),
+    0,
+  );
+  const b = start<NumOrVec>(
+    sumValues(lines.map((line) => line.points[0]!)),
+    combineAddShape(
+      lines.map((line) => line.shapes[0]!),
+      lerp,
+      -Infinity,
+      cuts[0] ?? Infinity,
+    ),
+  );
+  for (let i = 0; i < cuts.length; i++) {
+    const s0 = cuts[i]!;
+    const s1 = cuts[i + 1] ?? Infinity;
+    const mid = Number.isFinite(s1) ? (s0 + s1) / 2 : s0 + 1;
+    const shapes = lines.map((line) => line.shapes[locate(line.knots, mid)]!);
+    knot(
+      b,
+      s0,
+      sumValues(lines.map((line) => lineAt(line, s0, lerp))),
+      combineAddShape(shapes, lerp, s0, s1),
+    );
+  }
+  return simplify(b) as unknown as Line<PropertyMap[P]>;
+}
+
 function lineOf<P extends Property>(
   ctx: Context,
   property: P,
   binding: Binding<PropertyMap[P]>,
 ): Line<PropertyMap[P]> {
-  switch (binding.kind) {
+  const anyBinding = binding as Binding<unknown>;
+  switch (anyBinding.kind) {
     case "const":
-      return constant(binding.value);
+      return constant(anyBinding.value as PropertyMap[P]);
     case "keyframes":
-      return keyframesLine(ctx, property, binding);
+      return keyframesLine(ctx, property, {
+        kind: "keyframes",
+        clock: anyBinding.clock,
+        keyframes: anyBinding.keyframes as ReadonlyArray<
+          Keyframe<PropertyMap[P]>
+        >,
+      });
     case "match":
-      return matchLine(ctx, property, binding);
+      return matchLine(ctx, property, {
+        kind: "match",
+        param: anyBinding.param,
+        cases: anyBinding.cases as Readonly<
+          Record<string, Binding<PropertyMap[P]>>
+        >,
+        ...(anyBinding.default === undefined
+          ? {}
+          : { default: anyBinding.default as Binding<PropertyMap[P]> }),
+      });
+    case "vec":
+      return vecLine(ctx, anyBinding) as Line<PropertyMap[P]>;
+    case "add":
+      return addLine(
+        ctx,
+        property,
+        anyBinding.terms as ReadonlyArray<Binding<PropertyMap[P]>>,
+      );
   }
 }
 

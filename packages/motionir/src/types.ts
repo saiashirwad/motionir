@@ -91,11 +91,15 @@ export interface ChoiceRef<V extends string = string> {
 
 export type Driver = ClockRef | RangeRef;
 
+export type VecValue = Value<Vec> | readonly [Value<number>, Value<number>];
+
 export type Prop<P extends Property> = P extends "fill"
   ? Value<PaintInput>
   : P extends "strokeColor"
     ? Value<ColorInput>
-    : Value<PropertyMap[P]>;
+    : PropertyMap[P] extends Vec
+      ? VecValue
+      : Value<PropertyMap[P]>;
 
 export interface StrokeProps {
   readonly width?: Prop<"strokeWidth">;

@@ -162,29 +162,46 @@ function easeIssues(path: string, ease: Ease): ReadonlyArray<Issue> {
 const isDriver = (ir: SceneIR, id: string): boolean =>
   id === rootClock || has(ir.clocks, id) || ir.params[id]?.kind === "range";
 
+const vecProperties = new Set<Property>([
+  "offset",
+  "scale",
+  "size",
+  "strokeTrim",
+]);
+
+const scalarProperties = new Set<Property>([
+  "rotate",
+  "opacity",
+  "radius",
+  "strokeWidth",
+]);
+
 function bindingIssues<P extends Property>(
   ir: SceneIR,
   path: string,
   property: P,
   binding: Binding<PropertyMap[P]>,
 ): ReadonlyArray<Issue> {
-  switch (binding.kind) {
+  const anyBinding = binding as Binding<unknown>;
+  switch (anyBinding.kind) {
     case "const": {
-      const message = valueMessage[property](binding.value);
+      const message = valueMessage[property](
+        anyBinding.value as PropertyMap[P],
+      );
       return message === undefined ? [] : [issue(path, message)];
     }
     case "keyframes": {
-      const out = isDriver(ir, binding.clock)
+      const out = isDriver(ir, anyBinding.clock)
         ? []
-        : [issue(path, `unknown clock or range ${binding.clock}`)];
-      if (binding.keyframes.length === 0)
+        : [issue(path, `unknown clock or range ${anyBinding.clock}`)];
+      if (anyBinding.keyframes.length === 0)
         return [...out, issue(path, "keyframes must not be empty")];
       return [
         ...out,
-        ...binding.keyframes.flatMap((kf, i) => {
+        ...anyBinding.keyframes.flatMap((kf, i) => {
           const at = `${path}.keyframes.${i}`;
-          const before = binding.keyframes[i - 1];
-          const message = valueMessage[property](kf.value);
+          const before = anyBinding.keyframes[i - 1];
+          const message = valueMessage[property](kf.value as PropertyMap[P]);
           return [
             ...(!finite(kf.at)
               ? [issue(at, "at must be a finite number")]
@@ -205,27 +222,67 @@ function bindingIssues<P extends Property>(
       ];
     }
     case "match": {
-      const param = ir.params[binding.param];
+      const param = ir.params[anyBinding.param];
       if (param === undefined)
-        return [issue(path, `unknown param ${binding.param}`)];
+        return [issue(path, `unknown param ${anyBinding.param}`)];
       if (param.kind !== "choice")
-        return [issue(path, `match param ${binding.param} is not a choice`)];
+        return [issue(path, `match param ${anyBinding.param} is not a choice`)];
       return [
-        ...Object.entries(binding.cases).flatMap(([value, each]) => [
+        ...Object.entries(anyBinding.cases).flatMap(([value, each]) => [
           ...(param.values.includes(value)
             ? []
             : [
                 issue(
                   `${path}.cases.${value}`,
-                  `${value} is not a value of ${binding.param}`,
+                  `${value} is not a value of ${anyBinding.param}`,
                 ),
               ]),
-          ...bindingIssues(ir, `${path}.cases.${value}`, property, each),
+          ...bindingIssues(
+            ir,
+            `${path}.cases.${value}`,
+            property,
+            each as Binding<PropertyMap[P]>,
+          ),
         ]),
-        ...(binding.default === undefined
+        ...(anyBinding.default === undefined
           ? []
-          : bindingIssues(ir, `${path}.default`, property, binding.default)),
+          : bindingIssues(
+              ir,
+              `${path}.default`,
+              property,
+              anyBinding.default as Binding<PropertyMap[P]>,
+            )),
       ];
+    }
+    case "vec": {
+      if (!vecProperties.has(property))
+        return [issue(path, `vec binding is not valid for ${property}`)];
+      return [
+        ...bindingIssues(ir, `${path}.x`, "rotate", anyBinding.x),
+        ...bindingIssues(ir, `${path}.y`, "rotate", anyBinding.y),
+      ];
+    }
+    case "add": {
+      if (!vecProperties.has(property) && !scalarProperties.has(property))
+        return [issue(path, `add binding is not valid for ${property}`)];
+      if (anyBinding.terms.length === 0)
+        return [issue(path, "add binding must have at least one term")];
+      const termProperty =
+        property === "opacity" ||
+        property === "radius" ||
+        property === "strokeWidth"
+          ? "rotate"
+          : property === "size" || property === "strokeTrim"
+            ? "offset"
+            : property;
+      return anyBinding.terms.flatMap((term, i) =>
+        bindingIssues(
+          ir,
+          `${path}.terms.${i}`,
+          termProperty,
+          term as Binding<PropertyMap[typeof termProperty]>,
+        ),
+      );
     }
   }
 }

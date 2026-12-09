@@ -12,6 +12,10 @@ function drivers(binding: Binding<unknown>): ReadonlyArray<string> {
         ...Object.values(binding.cases),
         ...(binding.default === undefined ? [] : [binding.default]),
       ].flatMap(drivers);
+    case "vec":
+      return [...drivers(binding.x), ...drivers(binding.y)];
+    case "add":
+      return binding.terms.flatMap(drivers);
   }
 }
 

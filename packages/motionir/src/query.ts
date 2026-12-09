@@ -126,6 +126,15 @@ function segmentOf<T>(
             exact: false,
           };
     }
+    case "eval":
+      return {
+        from,
+        to,
+        start: shape.at(from),
+        end: shape.at(to),
+        ease: linearEase,
+        exact: false,
+      };
   }
 }
 

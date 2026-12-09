@@ -132,6 +132,67 @@ const bindingOf = <T, E>(
   return self;
 };
 
+const NumberBinding: Schema.Codec<Binding<number>> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("const"), value: Schema.Finite }),
+  Schema.Struct({
+    kind: Schema.Literal("keyframes"),
+    clock: Schema.String,
+    keyframes: Schema.Array(
+      Schema.Struct({ at: Schema.Finite, value: Schema.Finite, ease: Ease }),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("match"),
+    param: Schema.String,
+    cases: Schema.Record(
+      Schema.String,
+      Schema.suspend((): Schema.Codec<Binding<number>> => NumberBinding),
+    ),
+    default: Schema.optionalKey(
+      Schema.suspend((): Schema.Codec<Binding<number>> => NumberBinding),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("add"),
+    terms: Schema.Array(
+      Schema.suspend((): Schema.Codec<Binding<number>> => NumberBinding),
+    ),
+  }),
+]);
+
+const VecBinding: Schema.Codec<Binding<Vec>> = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("const"), value: Vec }),
+  Schema.Struct({
+    kind: Schema.Literal("keyframes"),
+    clock: Schema.String,
+    keyframes: Schema.Array(
+      Schema.Struct({ at: Schema.Finite, value: Vec, ease: Ease }),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("match"),
+    param: Schema.String,
+    cases: Schema.Record(
+      Schema.String,
+      Schema.suspend((): Schema.Codec<Binding<Vec>> => VecBinding),
+    ),
+    default: Schema.optionalKey(
+      Schema.suspend((): Schema.Codec<Binding<Vec>> => VecBinding),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("vec"),
+    x: NumberBinding,
+    y: NumberBinding,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("add"),
+    terms: Schema.Array(
+      Schema.suspend((): Schema.Codec<Binding<Vec>> => VecBinding),
+    ),
+  }),
+]);
+
 const StrokeStyleSchema: Schema.Codec<StrokeStyle> = Schema.Struct({
   cap: Schema.optionalKey(Schema.Literals(["butt", "round", "square"])),
   join: Schema.optionalKey(Schema.Literals(["miter", "round", "bevel"])),
@@ -186,16 +247,16 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
 ]);
 
 const Bindings: Schema.Codec<Bindings> = Schema.Struct({
-  offset: Schema.optionalKey(bindingOf(Vec)),
-  rotate: Schema.optionalKey(bindingOf(Schema.Finite)),
-  scale: Schema.optionalKey(bindingOf(Vec)),
-  opacity: Schema.optionalKey(bindingOf(Schema.Finite)),
-  size: Schema.optionalKey(bindingOf(Vec)),
+  offset: Schema.optionalKey(VecBinding),
+  rotate: Schema.optionalKey(NumberBinding),
+  scale: Schema.optionalKey(VecBinding),
+  opacity: Schema.optionalKey(NumberBinding),
+  size: Schema.optionalKey(VecBinding),
   fill: Schema.optionalKey(bindingOf(Paint)),
-  radius: Schema.optionalKey(bindingOf(Schema.Finite)),
-  strokeWidth: Schema.optionalKey(bindingOf(Schema.Finite)),
+  radius: Schema.optionalKey(NumberBinding),
+  strokeWidth: Schema.optionalKey(NumberBinding),
   strokeColor: Schema.optionalKey(bindingOf(Color)),
-  strokeTrim: Schema.optionalKey(bindingOf(Vec)),
+  strokeTrim: Schema.optionalKey(VecBinding),
   visible: Schema.optionalKey(bindingOf(Schema.Boolean)),
   content: Schema.optionalKey(bindingOf(Schema.String)),
 });

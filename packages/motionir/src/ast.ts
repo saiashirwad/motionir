@@ -770,6 +770,14 @@ export function referenced(
       for (const inner of Object.values(binding.cases))
         referenced(ir, inner, into);
       if (binding.default !== undefined) referenced(ir, binding.default, into);
+      return;
+    case "vec":
+      referenced(ir, binding.x, into);
+      referenced(ir, binding.y, into);
+      return;
+    case "add":
+      for (const term of binding.terms) referenced(ir, term, into);
+      return;
   }
 }
 

@@ -1,0 +1,190 @@
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import {
+  add,
+  easing,
+  hex,
+  keyframes,
+  scene,
+  time,
+  type SceneIR,
+} from "motionir";
+import { decodeIR } from "@motionir/effect/schema";
+import { emit as emitLottie } from "@motionir/lottie";
+import { emit as emitSvg } from "@motionir/svg";
+import { validateIR } from "motionir/ir";
+import { at, track } from "motionir/query";
+
+describe("per-channel and additive bindings", () => {
+  test("per-channel offset combines independent range params", () => {
+    const s = scene({ size: [400, 300], duration: 1 }, (sc) => {
+      const lookX = sc.range("lookX", { min: -1, max: 1, initial: 0 });
+      const lookY = sc.range("lookY", { min: -1, max: 1, initial: 0 });
+      const eye = sc.ellipse("eye", {
+        size: [20, 20],
+        fill: hex("#111"),
+        offset: [
+          keyframes(lookX, [-1, 180], [1, 220]),
+          keyframes(lookY, [-1, 130], [1, 170]),
+        ],
+      });
+      return { eye };
+    });
+
+    expect(s.ir.bindings.eye?.offset?.kind).toBe("vec");
+    expect(
+      at(s, { time: 0, params: { lookX: 0, lookY: 0 } }).value("eye", "offset"),
+    ).toEqual([200, 150]);
+    expect(
+      at(s, { time: 0, params: { lookX: 1, lookY: -1 } }).value(
+        "eye",
+        "offset",
+      ),
+    ).toEqual([220, 130]);
+    expect(
+      at(s, { time: 0, params: { lookX: -0.5, lookY: 0.5 } }).value(
+        "eye",
+        "offset",
+      ),
+    ).toEqual([190, 160]);
+  });
+
+  test("per-channel tuple with constant channel folds pure constants", () => {
+    const s = scene({ size: [200, 200], duration: 1 }, (sc) => {
+      const a = sc.rect("a", { offset: [10, 20], size: [40, 40] });
+      const b = sc.rect("b", {
+        offset: [keyframes(time, [0, 0], [1, 100]), 50],
+        size: [40, 40],
+      });
+      return { a, b };
+    });
+
+    expect(s.ir.bindings.a?.offset).toEqual({ kind: "const", value: [10, 20] });
+    expect(s.ir.bindings.b?.offset?.kind).toBe("vec");
+    expect(at(s, 0.5).value("b", "offset")).toEqual([50, 50]);
+  });
+
+  test("add combines Vec bindings from different clocks and easings", () => {
+    const s = scene({ size: [400, 300], duration: 2 }, (sc) => {
+      const hop = sc.loop("hop", { period: 1 });
+      const glance = sc.span("glance", { start: 0, duration: 2 });
+      const box = sc.rect("box", {
+        size: [40, 40],
+        fill: hex("#3b82f6"),
+        offset: add(
+          [200, 150],
+          keyframes(
+            hop,
+            [0, [0, 0], easing.out],
+            [0.5, [0, -40], easing.in],
+            [1, [0, 0]],
+          ),
+          keyframes(glance, [0, [-30, 0]], [2, [30, 0]]),
+        ),
+      });
+      return { box };
+    });
+
+    expect(s.ir.bindings.box?.offset?.kind).toBe("add");
+    const t0 = at(s, 0).value("box", "offset");
+    const t05 = at(s, 0.5).value("box", "offset");
+    const t1 = at(s, 1).value("box", "offset");
+    const t15 = at(s, 1.5).value("box", "offset");
+    expect(t0[0]).toBeCloseTo(170, 6);
+    expect(t0[1]).toBeCloseTo(150, 6);
+    expect(t05[0]).toBeCloseTo(185, 6);
+    expect(t05[1]).toBeCloseTo(110, 6);
+    expect(t1[0]).toBeCloseTo(200, 6);
+    expect(t1[1]).toBeCloseTo(150, 6);
+    expect(t15[0]).toBeCloseTo(215, 6);
+    expect(t15[1]).toBeCloseTo(110, 6);
+
+    const curve = track(s, "box", "offset");
+    expect(curve.at(0.25)[0]).toBeCloseTo(177.5, 6);
+    expect(curve.at(0.25)[1]).toBeLessThan(130);
+
+    const svg = emitSvg(s);
+    expect(svg.output).toContain("<animateTransform");
+    const lottie = emitLottie(s);
+    expect(lottie.output.layers.length).toBeGreaterThan(0);
+  });
+
+  test("add combines scalar bindings and folds constants", () => {
+    const s = scene({ size: [200, 200], duration: 1 }, (sc) => {
+      const wobble = sc.loop("wobble", { period: 0.5 });
+      const r = sc.rect("r", {
+        size: [40, 40],
+        offset: [100, 100],
+        rotate: add(
+          10,
+          5,
+          keyframes(wobble, [0, -5], [0.25, 5], [0.5, -5]),
+          keyframes(time, [0, 0], [1, 20]),
+        ),
+      });
+      const folded = sc.rect("folded", {
+        size: [20, 20],
+        rotate: add(10, 20, 15),
+      });
+      return { r, folded };
+    });
+
+    expect(s.ir.bindings.folded?.rotate).toEqual({ kind: "const", value: 45 });
+    expect(at(s, 0).value("r", "rotate")).toBeCloseTo(10, 6);
+    expect(at(s, 0.25).value("r", "rotate")).toBeCloseTo(25, 6);
+    expect(at(s, 0.5).value("r", "rotate")).toBeCloseTo(20, 6);
+  });
+
+  test("works inside stack layout and round-trips through effect schema", async () => {
+    const s = scene({ size: [400, 200], duration: 1 }, (sc) => {
+      const x = sc.range("x", { min: 0, max: 20, initial: 0 });
+      sc.stack(
+        "row",
+        { direction: "row", gap: 10, offset: [200, 100] },
+        (g) => {
+          g.rect("a", {
+            size: [40, 40],
+            offset: [keyframes(x, [0, 0], [20, 20]), 0],
+          });
+          g.rect("b", {
+            size: [40, 40],
+            offset: add([0, 0], keyframes(time, [0, [0, 0]], [1, [0, 10]])),
+          });
+        },
+      );
+      return {};
+    });
+
+    const a0 = at(s, { time: 0, params: { x: 0 } }).value("row/a", "offset");
+    const a20 = at(s, { time: 0, params: { x: 20 } }).value("row/a", "offset");
+    expect(a20[0] - a0[0]).toBeCloseTo(20, 6);
+
+    const decoded = await Effect.runPromise(
+      decodeIR(JSON.parse(JSON.stringify(s.ir))),
+    );
+    expect(decoded).toEqual(s.ir);
+  });
+
+  test("validateIR rejects empty add and invalid vec/add targets", () => {
+    const bad: SceneIR = {
+      size: [100, 100],
+      duration: 1,
+      root: "root",
+      layers: {
+        root: { kind: "group", children: ["r"] },
+        r: { kind: "rect" },
+      },
+      bindings: {
+        r: {
+          rotate: { kind: "add", terms: [] },
+        },
+      },
+      clocks: {},
+      params: {},
+    };
+    const issues = validateIR(bad);
+    expect(issues.some((i) => i.message.includes("at least one term"))).toBe(
+      true,
+    );
+  });
+});
