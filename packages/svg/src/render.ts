@@ -659,6 +659,7 @@ function wrapTransforms(
   ctx: RenderContext,
 ): string {
   const offsetCurve = track(ctx.ir, layerId, "offset", ctx.queryOptions);
+  const pivotCurve = track(ctx.ir, layerId, "pivot", ctx.queryOptions);
   const rotateCurve = track(ctx.ir, layerId, "rotate", ctx.queryOptions);
   const scaleCurve = track(ctx.ir, layerId, "scale", ctx.queryOptions);
   const opacityTrack = lowerContinuous(
@@ -677,18 +678,34 @@ function wrapTransforms(
 
   const fmtPair = ([x, y]: Vec) =>
     `${formatNumber(x, ctx.precision)} ${formatNumber(y, ctx.precision)}`;
+  const hasPivot =
+    !isStaticCurve(pivotCurve, sameVec) || !isZeroVec(pivotCurve.at(0));
+  const outerOffsetCurve = hasPivot
+    ? combineCurves(
+        offsetCurve,
+        pivotCurve,
+        ctx.duration,
+        sameVec,
+        sameVec,
+        ([ox, oy], [px, py]): Vec => [ox + px, oy + py],
+        () => true,
+      )
+    : offsetCurve;
+  const negPivotCurve = hasPivot
+    ? mapCurve(pivotCurve, ([px, py]): Vec => [-px, -py])
+    : undefined;
   const channels = [
     {
       type: "translate",
       track: lowerContinuous(
-        offsetCurve,
+        outerOffsetCurve,
         layerId,
         "offset",
         fmtPair,
         ctx,
         true,
       ),
-      nonIdentity: !isZeroVec(offsetCurve.at(0)),
+      nonIdentity: !isZeroVec(outerOffsetCurve.at(0)),
     },
     {
       type: "rotate",
@@ -707,6 +724,22 @@ function wrapTransforms(
       track: lowerContinuous(scaleCurve, layerId, "scale", fmtPair, ctx, true),
       nonIdentity: !isUnitVec(scaleCurve.at(0)),
     },
+    ...(negPivotCurve === undefined
+      ? []
+      : [
+          {
+            type: "translate",
+            track: lowerContinuous(
+              negPivotCurve,
+              layerId,
+              "pivot",
+              fmtPair,
+              ctx,
+              true,
+            ),
+            nonIdentity: !isZeroVec(negPivotCurve.at(0)),
+          },
+        ]),
   ];
 
   const active = channels.filter((c) => c.track.animated || c.nonIdentity);

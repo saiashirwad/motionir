@@ -24,6 +24,7 @@ export type Channel =
   | "radius"
   | "strokeWidth"
   | `offset.${"x" | "y"}`
+  | `pivot.${"x" | "y"}`
   | `scale.${"x" | "y"}`
   | `size.${"w" | "h"}`
   | `fill.${"r" | "g" | "b" | "a"}`
@@ -210,6 +211,8 @@ export const channels: {
   strokeWidth: ["strokeWidth", 0],
   "offset.x": ["offset", 0],
   "offset.y": ["offset", 1],
+  "pivot.x": ["pivot", 0],
+  "pivot.y": ["pivot", 1],
   "scale.x": ["scale", 0],
   "scale.y": ["scale", 1],
   "size.w": ["size", 0],
@@ -816,7 +819,7 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
   const aperture = (id: string, shift: number) => {
     const layer = own(ir.layers, id);
     if (layer?.kind !== "group" || layer.clip === undefined) return;
-    up(id, ["offset", "rotate", "scale"], shift);
+    up(id, ["offset", "pivot", "rotate", "scale"], shift);
     if (layer.clip.kind !== "path") read(id, "size", shift);
   };
   const geometry = (id: string, shift: number): void => {
@@ -831,7 +834,7 @@ export function footprint(ir: SceneIR, expr: Num | Bool): Footprint {
       }
       return;
     }
-    up(id, ["offset", "rotate", "scale"], shift);
+    up(id, ["offset", "pivot", "rotate", "scale"], shift);
     if (layer.kind === "path") return;
     if (layer.kind === "text") read(id, "content", shift);
     else read(id, "size", shift);

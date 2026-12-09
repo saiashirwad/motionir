@@ -68,6 +68,7 @@ export type Ease =
 
 export interface PropertyMap {
   readonly offset: Vec;
+  readonly pivot: Vec;
   readonly rotate: number;
   readonly scale: Vec;
   readonly opacity: number;
@@ -85,6 +86,7 @@ export type Property = keyof PropertyMap;
 
 export const properties = Object.values({
   offset: "offset",
+  pivot: "pivot",
   rotate: "rotate",
   scale: "scale",
   opacity: "opacity",

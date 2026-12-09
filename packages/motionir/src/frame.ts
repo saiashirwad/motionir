@@ -72,6 +72,7 @@ export function buildFrame(
     cached(locals, id, () =>
       local({
         offset: value(id, "offset"),
+        pivot: value(id, "pivot"),
         rotate: value(id, "rotate"),
         scale: value(id, "scale"),
       }),

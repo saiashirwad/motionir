@@ -524,6 +524,7 @@ function claim(
 
 interface BindableProps {
   readonly offset?: Prop<"offset">;
+  readonly pivot?: Prop<"pivot">;
   readonly rotate?: Prop<"rotate">;
   readonly scale?: Prop<"scale">;
   readonly opacity?: Prop<"opacity">;
@@ -540,6 +541,7 @@ function propBindings(props: BindableProps): Bindings {
     ...(props.offset === undefined
       ? {}
       : { offset: toVecBinding(props.offset) }),
+    ...(props.pivot === undefined ? {} : { pivot: toVecBinding(props.pivot) }),
     ...(props.rotate === undefined ? {} : { rotate: toBinding(props.rotate) }),
     ...(props.scale === undefined ? {} : { scale: toVecBinding(props.scale) }),
     ...(props.opacity === undefined
@@ -951,6 +953,7 @@ function makeScope(
       id,
       {
         ...(props.offset !== undefined ? { offset: props.offset } : {}),
+        ...(props.pivot !== undefined ? { pivot: props.pivot } : {}),
         ...(props.rotate !== undefined ? { rotate: props.rotate } : {}),
         ...(props.scale !== undefined ? { scale: props.scale } : {}),
         ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),
@@ -1112,6 +1115,7 @@ function makeScope(
       id,
       {
         ...(props.offset !== undefined ? { offset: props.offset } : {}),
+        ...(props.pivot !== undefined ? { pivot: props.pivot } : {}),
         ...(props.rotate !== undefined ? { rotate: props.rotate } : {}),
         ...(props.scale !== undefined ? { scale: props.scale } : {}),
         ...(props.opacity !== undefined ? { opacity: props.opacity } : {}),

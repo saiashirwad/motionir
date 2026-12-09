@@ -174,6 +174,7 @@ function buildTransform(
   scaleOverride?: Curve<readonly [number, number, number]>,
 ): LottieTransform {
   const offsetCurve = track(ctx.ir, layerId, "offset", ctx.queryOptions);
+  const pivotCurve = track(ctx.ir, layerId, "pivot", ctx.queryOptions);
   const rotateCurve = track(ctx.ir, layerId, "rotate", ctx.queryOptions);
   const scaleCurve =
     scaleOverride ??
@@ -186,29 +187,56 @@ function buildTransform(
       ],
     );
 
-  return {
-    o: lowerScalar(effectiveOpacity, layerId, "opacity", ctx, true),
-    r: lowerScalar(rotateCurve, layerId, "rotate", ctx, true),
-    p: lowerVec3(
-      mapCurve(offsetCurve, ([x, y]): readonly [number, number, number] => [
+  const hasPivot =
+    !isStaticCurve(pivotCurve, sameVec) ||
+    Math.abs(pivotCurve.at(0)[0]) >= 1e-9 ||
+    Math.abs(pivotCurve.at(0)[1]) >= 1e-9;
+  const positionCurve = hasPivot
+    ? combineCurves(
+        offsetCurve,
+        pivotCurve,
+        ctx.duration,
+        sameVec,
+        sameVec,
+        ([ox, oy], [px, py]): readonly [number, number, number] => [
+          ox + px,
+          oy + py,
+          0,
+        ],
+        () => true,
+      )
+    : mapCurve(offsetCurve, ([x, y]): readonly [number, number, number] => [
         x,
         y,
         0,
-      ]),
-      layerId,
-      "offset",
-      ctx,
-      true,
-      true,
-    ),
-    a: {
-      a: 0,
-      k: [
-        round(anchor[0], ctx.precision),
-        round(anchor[1], ctx.precision),
-        round(anchor[2], ctx.precision),
-      ],
-    },
+      ]);
+  const anchorProp = hasPivot
+    ? lowerVec3(
+        mapCurve(pivotCurve, ([px, py]): readonly [number, number, number] => [
+          anchor[0] + px,
+          anchor[1] + py,
+          anchor[2],
+        ]),
+        layerId,
+        "pivot",
+        ctx,
+        false,
+        true,
+      )
+    : {
+        a: 0 as const,
+        k: [
+          round(anchor[0], ctx.precision),
+          round(anchor[1], ctx.precision),
+          round(anchor[2], ctx.precision),
+        ] as readonly [number, number, number],
+      };
+
+  return {
+    o: lowerScalar(effectiveOpacity, layerId, "opacity", ctx, true),
+    r: lowerScalar(rotateCurve, layerId, "rotate", ctx, true),
+    p: lowerVec3(positionCurve, layerId, "offset", ctx, true, true),
+    a: anchorProp,
     s: lowerVec3(scaleCurve, layerId, "scale", ctx, false, true),
   };
 }
@@ -1106,6 +1134,7 @@ export function renderLottie(
     const rootOpacity = track(ir, ir.root, "opacity", ctx.queryOptions);
     const rootVisible = track(ir, ir.root, "visible", ctx.queryOptions);
     const rootOffset = track(ir, ir.root, "offset", ctx.queryOptions);
+    const rootPivot = track(ir, ir.root, "pivot", ctx.queryOptions);
     const rootRotate = track(ir, ir.root, "rotate", ctx.queryOptions);
     const rootScale = track(ir, ir.root, "scale", ctx.queryOptions);
     const rootIdentity =
@@ -1113,6 +1142,9 @@ export function renderLottie(
       isStaticCurve(rootOffset, sameVec) &&
       rootOffset.at(0)[0] === 0 &&
       rootOffset.at(0)[1] === 0 &&
+      isStaticCurve(rootPivot, sameVec) &&
+      rootPivot.at(0)[0] === 0 &&
+      rootPivot.at(0)[1] === 0 &&
       isStaticCurve(rootRotate, (a, b) => a === b) &&
       rootRotate.at(0) === 0 &&
       isStaticCurve(rootScale, sameVec) &&

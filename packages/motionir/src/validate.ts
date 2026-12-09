@@ -80,6 +80,7 @@ const valueMessage: {
   readonly [P in Property]: (value: PropertyMap[P]) => string | undefined;
 } = {
   offset: pair("offset"),
+  pivot: pair("pivot"),
   rotate: scalar("rotate"),
   scale: pair("scale"),
   opacity: (value) =>
@@ -164,6 +165,7 @@ const isDriver = (ir: SceneIR, id: string): boolean =>
 
 const vecProperties = new Set<Property>([
   "offset",
+  "pivot",
   "scale",
   "size",
   "strokeTrim",

@@ -260,6 +260,39 @@ describe("target pixel fidelity against canvas", () => {
           }),
           time: 0.5,
         },
+        {
+          name: "pivot-rotate-scale",
+          scene: scene({ size: [260, 180], duration: 1 }, (s) => {
+            s.rect("bg", {
+              size: [260, 180],
+              offset: [130, 90],
+              fill: "#111111",
+            });
+            s.rect("arm", {
+              size: [100, 20],
+              offset: [130, 90],
+              pivot: [-50, 0],
+              rotate: keyframes(time, [0, 0], [1, 60]),
+              scale: keyframes(time, [0, [1, 1]], [1, [1.2, 1.5]]),
+              fill: "#38bdf8",
+            });
+            s.group(
+              "swing",
+              {
+                offset: [190, 60],
+                pivot: [0, -30],
+                rotate: keyframes(time, [0, -30], [1, 30]),
+              },
+              (g) => {
+                g.rect("pendulum", {
+                  size: [16, 60],
+                  fill: "#f59e0b",
+                });
+              },
+            );
+          }),
+          time: 0.25,
+        },
       ];
 
       for (const item of cases) {

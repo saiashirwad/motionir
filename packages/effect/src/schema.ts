@@ -248,6 +248,7 @@ const Layer: Schema.Codec<Layer> = Schema.Union([
 
 const Bindings: Schema.Codec<Bindings> = Schema.Struct({
   offset: Schema.optionalKey(VecBinding),
+  pivot: Schema.optionalKey(VecBinding),
   rotate: Schema.optionalKey(NumberBinding),
   scale: Schema.optionalKey(VecBinding),
   opacity: Schema.optionalKey(NumberBinding),

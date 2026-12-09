@@ -61,6 +61,7 @@ type Choice = Extract<Param, { kind: "choice" }>;
 
 export const defaults: PropertyMap = {
   offset: [0, 0],
+  pivot: [0, 0],
   rotate: 0,
   scale: [1, 1],
   opacity: 1,
@@ -89,6 +90,7 @@ const pick = <T>(a: T, b: T, u: number): T => (u <= 0 ? a : b);
 
 export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   offset: lerpVec,
+  pivot: lerpVec,
   rotate: lerp,
   scale: lerpVec,
   opacity: lerp,
@@ -369,6 +371,7 @@ export function referenceFrame(
     cached(locals, id, () =>
       local({
         offset: value(id, "offset"),
+        pivot: value(id, "pivot"),
         rotate: value(id, "rotate"),
         scale: value(id, "scale"),
       }),

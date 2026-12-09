@@ -274,3 +274,48 @@ describe("multi-param match", () => {
     ).toBe(0);
   });
 });
+
+describe("pivot transform origin", () => {
+  test("rotates and scales around local pivot without shifting rest position", async () => {
+    const s = scene({ size: [400, 300], duration: 1 }, (sc) => {
+      const arm = sc.rect("arm", {
+        size: [100, 20],
+        offset: [200, 150],
+        pivot: [-50, 0],
+        rotate: keyframes(time, [0, 0], [1, 90]),
+        fill: hex("#3b82f6"),
+      });
+      const bar = sc.rect("bar", {
+        size: [40, 80],
+        offset: [100, 200],
+        pivot: [0, 40],
+        scale: keyframes(time, [0, [1, 1]], [1, [1, 2]]),
+        fill: hex("#22c55e"),
+      });
+      return { arm, bar };
+    });
+
+    const b0 = at(s, 0).bounds("arm")!;
+    expect(b0.min[0]).toBeCloseTo(150, 6);
+    expect(b0.max[0]).toBeCloseTo(250, 6);
+    expect(b0.min[1]).toBeCloseTo(140, 6);
+    expect(b0.max[1]).toBeCloseTo(160, 6);
+
+    const b1 = at(s, 1).bounds("arm")!;
+    expect(b1.min[0]).toBeCloseTo(140, 6);
+    expect(b1.max[0]).toBeCloseTo(160, 6);
+    expect(b1.min[1]).toBeCloseTo(150, 6);
+    expect(b1.max[1]).toBeCloseTo(250, 6);
+
+    const bar0 = at(s, 0).bounds("bar")!;
+    const bar1 = at(s, 1).bounds("bar")!;
+    expect(bar0.max[1]).toBeCloseTo(240, 6);
+    expect(bar1.max[1]).toBeCloseTo(240, 6);
+    expect(bar1.min[1]).toBeCloseTo(80, 6);
+
+    const decoded = await Effect.runPromise(
+      decodeIR(JSON.parse(JSON.stringify(s.ir))),
+    );
+    expect(decoded).toEqual(s.ir);
+  });
+});

@@ -30,6 +30,7 @@ export function apply(m: Matrix, [x, y]: Vec): Vec {
 
 export function local(pose: {
   readonly offset: Vec;
+  readonly pivot?: Vec;
   readonly rotate: number;
   readonly scale: Vec;
 }): Matrix {
@@ -37,13 +38,18 @@ export function local(pose: {
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   const [sx, sy] = pose.scale;
+  const [px, py] = pose.pivot ?? [0, 0];
+  const a = cos * sx;
+  const b = sin * sx;
+  const c = -sin * sy;
+  const d = cos * sy;
   return [
-    cos * sx,
-    sin * sx,
-    -sin * sy,
-    cos * sy,
-    pose.offset[0],
-    pose.offset[1],
+    a,
+    b,
+    c,
+    d,
+    pose.offset[0] + px - (a * px + c * py),
+    pose.offset[1] + py - (b * px + d * py),
   ];
 }
 

@@ -23,6 +23,7 @@ export const transparentPaint: Paint = { kind: "solid", color: clearColor };
 
 export const defaults: PropertyMap = {
   offset: [0, 0],
+  pivot: [0, 0],
   rotate: 0,
   scale: [1, 1],
   opacity: 1,
@@ -200,6 +201,7 @@ export const sizeOf = ({ min, max }: Box): Vec => [
 
 export const mix: { readonly [P in Property]: Mix<PropertyMap[P]> } = {
   offset: lerpVec,
+  pivot: lerpVec,
   rotate: lerp,
   scale: lerpVec,
   opacity: lerp,
@@ -229,6 +231,7 @@ export const widthOf = (property: Property): number =>
   property === "fill" || property === "strokeColor"
     ? 4
     : property === "offset" ||
+        property === "pivot" ||
         property === "scale" ||
         property === "size" ||
         property === "strokeTrim"

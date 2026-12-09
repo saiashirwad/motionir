@@ -120,6 +120,7 @@ export interface StrokeProps {
 
 export interface TransformProps {
   readonly offset?: Prop<"offset">;
+  readonly pivot?: Prop<"pivot">;
   readonly rotate?: Prop<"rotate">;
   readonly scale?: Prop<"scale">;
   readonly opacity?: Prop<"opacity">;

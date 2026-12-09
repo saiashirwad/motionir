@@ -224,6 +224,7 @@ function localMatrixOf(state: BuildState, id: string): Matrix {
   const bound = own(state.bindings, id);
   return local({
     offset: restValue(state, bound?.offset, defaults.offset),
+    pivot: restValue(state, bound?.pivot, defaults.pivot),
     rotate: restValue(state, bound?.rotate, defaults.rotate),
     scale: restValue(state, bound?.scale, defaults.scale),
   });
@@ -258,6 +259,7 @@ function intrinsicBoundsOf(state: BuildState, id: string): Box {
   const bound = own(state.bindings, id);
   const matrix = local({
     offset: defaults.offset,
+    pivot: restValue(state, bound?.pivot, defaults.pivot),
     rotate: restValue(state, bound?.rotate, defaults.rotate),
     scale: restValue(state, bound?.scale, defaults.scale),
   });
