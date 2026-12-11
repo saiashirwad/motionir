@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Prover, SceneLoader } from "@motionir/effect";
 import {
+  Console,
   Effect,
   FileSystem,
   Layer,
@@ -79,4 +80,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`workbench: ${server.url}`);
+await runtime.runPromise(Console.log(`workbench: ${server.url}`));

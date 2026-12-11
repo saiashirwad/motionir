@@ -3,6 +3,7 @@ import { BunServices } from "@effect/platform-bun";
 import { SceneLoader } from "@motionir/effect";
 import { serializeScene } from "@motionir/player/serialize";
 import {
+  Console,
   Effect,
   FileSystem,
   Layer,
@@ -103,4 +104,6 @@ const server = Bun.serve({
   },
 });
 
-console.log(`player demo (${initialName}): ${server.url}`);
+await runtime.runPromise(
+  Console.log(`player demo (${initialName}): ${server.url}`),
+);

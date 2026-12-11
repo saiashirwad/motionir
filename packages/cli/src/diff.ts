@@ -693,6 +693,7 @@ export const diff = Command.make(
         explicitFiles = input.rest;
       } else if (input.rest.length > 0) {
         const first = input.rest[0]!;
+        const resolved = path.resolve(root, first);
         if (yield* git.isRef(first)) {
           headRef = Option.some(first);
           explicitFiles = input.rest.slice(1);
@@ -700,10 +701,13 @@ export const diff = Command.make(
           first.endsWith(".ts") ||
           first.endsWith(".tsx") ||
           first.endsWith(".mts") ||
-          (yield* Effect.orElseSucceed(
-            fs.exists(path.resolve(root, first)),
-            () => false,
-          ))
+          (yield* fs
+            .exists(resolved)
+            .pipe(
+              Effect.mapError(
+                ({ message }) => new FileError({ path: resolved, message }),
+              ),
+            ))
         ) {
           explicitFiles = input.rest;
         } else {
