@@ -1,4 +1,4 @@
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene } from "motionir";
 import { Params } from "../trace.ts";
@@ -88,22 +88,29 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
             context.fillText(mark.node, x + 5, y - 6);
           }
         });
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const observer = new ResizeObserver(() => {
-              Effect.runSync(render);
-            });
-            observer.observe(node);
-            return observer;
-          }),
-          (observer) => Effect.sync(() => observer.disconnect()),
+        const resizes = Stream.callback<null>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const observer = new ResizeObserver(() => {
+                Queue.offerUnsafe(queue, null);
+              });
+              observer.observe(node);
+              return observer;
+            }),
+            (observer) => Effect.sync(() => observer.disconnect()),
+          ),
         );
         yield* render;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            latest = next;
-          }).pipe(Effect.andThen(render)),
-        );
+        yield* Stream.merge(
+          changes.pipe(
+            Stream.tap((next) =>
+              Effect.sync(() => {
+                latest = next;
+              }),
+            ),
+          ),
+          resizes,
+        ).pipe(Stream.runForEach(() => render));
         return Component.noop;
       }),
   );
