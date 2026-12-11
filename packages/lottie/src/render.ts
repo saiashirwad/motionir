@@ -1039,7 +1039,7 @@ function emitSubtree(
               ctx,
               transform: (segs) =>
                 segmentsToBeziers(segs, [0, 0], ctx.precision),
-              same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+              same: sameBezierLists,
               trackNote: false,
             });
       const geom: LottieShapeItem[] = initialBeziers.map((bez, i) => {
@@ -1229,4 +1229,46 @@ export function renderLottie(
     },
     notes: ctx.notes,
   };
+}
+
+function samePointList(
+  a: ReadonlyArray<readonly [number, number]>,
+  b: ReadonlyArray<readonly [number, number]>,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const pa = a[i];
+    const pb = b[i];
+    if (
+      pa === undefined ||
+      pb === undefined ||
+      pa[0] !== pb[0] ||
+      pa[1] !== pb[1]
+    )
+      return false;
+  }
+  return true;
+}
+
+function sameBezier(a: LottieBezier, b: LottieBezier): boolean {
+  return (
+    a.c === b.c &&
+    samePointList(a.v, b.v) &&
+    samePointList(a.i, b.i) &&
+    samePointList(a.o, b.o)
+  );
+}
+
+function sameBezierLists(
+  a: ReadonlyArray<LottieBezier>,
+  b: ReadonlyArray<LottieBezier>,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ba = a[i];
+    const bb = b[i];
+    if (ba === undefined || bb === undefined || !sameBezier(ba, bb))
+      return false;
+  }
+  return true;
 }

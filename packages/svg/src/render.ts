@@ -621,10 +621,7 @@ function lowerTrimmedDashPath(
     (isStaticCurve(trimCurve, sameVec) &&
       (layer.kind === "path"
         ? segmentsCurve === undefined ||
-          isStaticCurve(
-            segmentsCurve,
-            (a, b) => JSON.stringify(a) === JSON.stringify(b),
-          )
+          isStaticCurve(segmentsCurve, samePathSegs)
         : isStaticCurve(sizeCurve, sameVec) &&
           (layer.kind === "ellipse" ||
             isStaticCurve(radiusCurve, (a, b) => a === b))));
@@ -1244,6 +1241,33 @@ function renderLayer(
     depth,
     ctx,
   );
+}
+
+function samePathSeg(a: PathSeg, b: PathSeg): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "close") return true;
+  if (a.kind === "cubic" && b.kind === "cubic")
+    return sameVec(a.c1, b.c1) && sameVec(a.c2, b.c2) && sameVec(a.to, b.to);
+  if (
+    (a.kind === "move" || a.kind === "line") &&
+    (b.kind === "move" || b.kind === "line")
+  )
+    return sameVec(a.to, b.to);
+  return false;
+}
+
+function samePathSegs(
+  a: ReadonlyArray<PathSeg>,
+  b: ReadonlyArray<PathSeg>,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ai = a[i];
+    const bi = b[i];
+    if (ai === undefined || bi === undefined || !samePathSeg(ai, bi))
+      return false;
+  }
+  return true;
 }
 
 export function renderSvg(
