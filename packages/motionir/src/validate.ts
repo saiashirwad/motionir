@@ -373,6 +373,25 @@ function treeIssues(ir: SceneIR): ReadonlyArray<Issue> {
   return out;
 }
 
+function imageSrcIssues(path: string, src: string): ReadonlyArray<Issue> {
+  const url = src
+    .replace(/[\t\n\r]/g, "")
+    .replace(/^[\x00-\x20]+/, "")
+    .toLowerCase();
+  const scheme = /^([a-z][a-z0-9+.-]*):/.exec(url)?.[1];
+  return scheme === undefined ||
+    scheme === "http" ||
+    scheme === "https" ||
+    url.startsWith("data:image/")
+    ? []
+    : [
+        issue(
+          path,
+          `image src scheme ${scheme}: is not http, https or data:image`,
+        ),
+      ];
+}
+
 function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
   return Object.entries(ir.layers).flatMap(
     ([id, layer]): ReadonlyArray<Issue> => {
@@ -426,6 +445,8 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
           return strokeStyleIssues(path, layer.stroke);
         case "path":
           return strokeStyleIssues(path, layer.stroke);
+        case "image":
+          return imageSrcIssues(`${path}.src`, layer.src);
         default:
           return [];
       }
