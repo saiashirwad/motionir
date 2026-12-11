@@ -1,5 +1,11 @@
 import { normalize, paintMaxAlpha, textBoxOf } from "./evaluate.ts";
-import type { ClipShape, Color, Paint, PathSeg } from "./ir.ts";
+import {
+  own,
+  type ClipShape,
+  type Color,
+  type Paint,
+  type PathSeg,
+} from "./ir.ts";
 import { frameOf } from "./motion.ts";
 import { ellipseSegments, rectSegments, trimSegments } from "./path.ts";
 import { pathBounds } from "./space.ts";
@@ -116,7 +122,7 @@ export function draw(
   const ir = irOf(scene);
   const frame = frameOf(ir, normalize(input));
   const visit = (id: string, ctx: CanvasRenderingContext2D) => {
-    const layer = ir.layers[id];
+    const layer = own(ir.layers, id);
     if (layer === undefined) return;
     const state = frame.layer(id);
     if (!state.visible) return;

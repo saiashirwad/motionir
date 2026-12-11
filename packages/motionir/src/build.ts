@@ -1,10 +1,11 @@
 import { caller } from "./caller.ts";
 import { resolveConnectGeometry } from "./connect.ts";
 import { defaultChecks } from "./defaults.ts";
-import { own, stringsOf } from "./evaluate.ts";
+import { stringsOf } from "./evaluate.ts";
 import { inter } from "./fonts/inter.ts";
 import {
   freeze,
+  own,
   rootClock,
   type Binding,
   type Bindings,
@@ -675,7 +676,7 @@ function resolveStart(
     ]);
   }
   if (options.after === undefined) return options.start ?? 0;
-  const before = state.clocks[options.after.id];
+  const before = own(state.clocks, options.after.id);
   if (before?.kind !== "span" || before.parent !== parent) {
     throw new SceneError([
       {

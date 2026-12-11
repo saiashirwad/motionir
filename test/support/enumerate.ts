@@ -1,9 +1,10 @@
 import { reads, type Predicate } from "../../packages/motionir/src/ast.ts";
-import { own, type Base } from "../../packages/motionir/src/evaluate.ts";
-import type {
-  Binding,
-  SceneIR,
-  Trace,
+import type { Base } from "../../packages/motionir/src/evaluate.ts";
+import {
+  own,
+  type Binding,
+  type SceneIR,
+  type Trace,
 } from "../../packages/motionir/src/ir.ts";
 import { motionOf } from "../../packages/motionir/src/motion.ts";
 import { lower } from "../../packages/motionir/src/rules.ts";

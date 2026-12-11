@@ -37,8 +37,8 @@ import {
   type Predicate,
   type RuleKind,
 } from "./ast.ts";
-import { own, type Rgb } from "./evaluate.ts";
-import type { Continuous, SceneIR, Vec } from "./ir.ts";
+import { type Rgb } from "./evaluate.ts";
+import { own, type Continuous, type SceneIR, type Vec } from "./ir.ts";
 import { numAt, worstContrastAt } from "./solve.ts";
 import { pathBounds } from "./space.ts";
 import { leavesOf, lineage } from "./tree.ts";

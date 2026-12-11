@@ -4,14 +4,13 @@ import {
   ease,
   isDiscrete,
   mix,
-  own,
   rangeDriver,
   sizeOf,
   textBoxOf,
   type Base,
   type Mix,
 } from "./evaluate.ts";
-import { rootClock as global } from "./ir.ts";
+import { own, rootClock as global } from "./ir.ts";
 import type {
   Binding,
   Clock,

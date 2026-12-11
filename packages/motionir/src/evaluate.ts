@@ -1,16 +1,17 @@
-import type {
-  Binding,
-  Box,
-  Color,
-  Ease,
-  Paint,
-  PaintStop,
-  PathSeg,
-  Property,
-  PropertyMap,
-  SceneIR,
-  Trace,
-  Vec,
+import {
+  own,
+  type Binding,
+  type Box,
+  type Color,
+  type Ease,
+  type Paint,
+  type PaintStop,
+  type PathSeg,
+  type Property,
+  type PropertyMap,
+  type SceneIR,
+  type Trace,
+  type Vec,
 } from "./ir.ts";
 import type { FrameInput } from "./types.ts";
 
@@ -297,11 +298,6 @@ export function rangeDriver(ir: SceneIR, id: string): string | undefined {
   }
   return undefined;
 }
-
-export const own = <V>(
-  record: Readonly<Record<string, V>>,
-  id: string,
-): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
 
 export function normalize(input: FrameInput): Trace {
   if (typeof input === "number") return { time: input, params: {} };

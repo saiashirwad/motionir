@@ -1,5 +1,6 @@
 import { stringsOf } from "./evaluate.ts";
 import {
+  own,
   properties,
   rootClock,
   type Binding,
@@ -179,7 +180,9 @@ function easeIssues(path: string, ease: Ease): ReadonlyArray<Issue> {
 }
 
 const isDriver = (ir: SceneIR, id: string): boolean =>
-  id === rootClock || has(ir.clocks, id) || ir.params[id]?.kind === "range";
+  id === rootClock ||
+  has(ir.clocks, id) ||
+  own(ir.params, id)?.kind === "range";
 
 const vecProperties = new Set<Property>([
   "offset",
@@ -242,7 +245,7 @@ function bindingIssues<P extends Property>(
       ];
     }
     case "match": {
-      const param = ir.params[anyBinding.param];
+      const param = own(ir.params, anyBinding.param);
       if (param === undefined)
         return [issue(path, `unknown param ${anyBinding.param}`)];
       if (param.kind !== "choice")
@@ -336,14 +339,14 @@ function idIssues(ir: SceneIR): ReadonlyArray<Issue> {
 }
 
 function treeIssues(ir: SceneIR): ReadonlyArray<Issue> {
-  const root = ir.layers[ir.root];
+  const root = own(ir.layers, ir.root);
   if (root === undefined) return [issue("root", `unknown root ${ir.root}`)];
   if (root.kind !== "group")
     return [issue(`layers.${ir.root}`, "root must be a group")];
   const out: Issue[] = [];
   const parents = new Map<string, string>();
   const visit = (id: string, path: ReadonlyArray<string>): void => {
-    const layer = ir.layers[id];
+    const layer = own(ir.layers, id);
     if (layer?.kind !== "group") return;
     const seen = new Set<string>();
     for (const child of layer.children) {
@@ -396,7 +399,7 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
                     ),
                   ],
             ),
-            ...new Set(stringsOf(ir.params, ir.bindings[id]?.content))
+            ...new Set(stringsOf(ir.params, own(ir.bindings, id)?.content))
               .values()
               .filter((text) => !has(layer.metrics, text))
               .map((text) =>
@@ -405,7 +408,7 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
                   `no metrics for content ${JSON.stringify(text)}`,
                 ),
               ),
-            ...(ir.bindings[id]?.size === undefined
+            ...(own(ir.bindings, id)?.size === undefined
               ? []
               : [
                   issue(
@@ -449,9 +452,9 @@ function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
     }
     const seen = new Set<string>([id]);
     for (
-      let at = ir.clocks[clock.parent];
+      let at = own(ir.clocks, clock.parent);
       at !== undefined;
-      at = ir.clocks[at.parent]
+      at = own(ir.clocks, at.parent)
     ) {
       if (seen.has(at.parent)) {
         if (at.parent === id)
@@ -577,14 +580,14 @@ export function traceIssues(
     id: string,
     value: string | number,
   ): ReadonlyArray<Issue> => {
-    if (!has(ir.params, id))
+    const param = own(ir.params, id);
+    if (param === undefined)
       return [
         issue(
           path,
           `unknown param ${id}; the params are ${Object.keys(ir.params).join(", ")}`,
         ),
       ];
-    const param = ir.params[id]!;
     if (param.kind === "choice")
       return typeof value === "string" && param.values.includes(value)
         ? []

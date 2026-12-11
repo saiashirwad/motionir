@@ -1,8 +1,8 @@
 import { reads, type Predicate } from "./ast.ts";
 import { caller } from "./caller.ts";
 import { defaultChecks } from "./defaults.ts";
-import { own, rangeDriver } from "./evaluate.ts";
-import type { Binding, SceneIR } from "./ir.ts";
+import { rangeDriver } from "./evaluate.ts";
+import { own, type Binding, type SceneIR } from "./ir.ts";
 import { motionOf, type Motion } from "./motion.ts";
 import { kindOf, layersIn, lower, type Obligation } from "./rules.ts";
 import { failingIntervals, holdsAt } from "./solve.ts";

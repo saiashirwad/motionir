@@ -1,10 +1,11 @@
-import { own, rangeDriver } from "./evaluate.ts";
-import type {
-  Binding,
-  Continuous,
-  Property,
-  PropertyMap,
-  SceneIR,
+import { rangeDriver } from "./evaluate.ts";
+import {
+  own,
+  type Binding,
+  type Continuous,
+  type Property,
+  type PropertyMap,
+  type SceneIR,
 } from "./ir.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
 import {

@@ -1,5 +1,11 @@
-import { own, textBoxOf } from "./evaluate.ts";
-import type { Property, PropertyMap, SceneIR, Vec } from "./ir.ts";
+import { textBoxOf } from "./evaluate.ts";
+import {
+  own,
+  type Property,
+  type PropertyMap,
+  type SceneIR,
+  type Vec,
+} from "./ir.ts";
 import type { Timeline } from "./motion.ts";
 import {
   apply,

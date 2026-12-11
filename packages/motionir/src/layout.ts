@@ -1,14 +1,15 @@
-import { defaults, own } from "./evaluate.ts";
+import { defaults } from "./evaluate.ts";
 import type { Face } from "./font.ts";
-import type {
-  Binding,
-  Bindings,
-  Box,
-  Clock,
-  Layer,
-  Location,
-  Param,
-  Vec,
+import {
+  own,
+  type Binding,
+  type Bindings,
+  type Box,
+  type Clock,
+  type Layer,
+  type Location,
+  type Param,
+  type Vec,
 } from "./ir.ts";
 import {
   centered,

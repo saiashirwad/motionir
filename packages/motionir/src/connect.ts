@@ -1,5 +1,4 @@
-import { own } from "./evaluate.ts";
-import type { Box, PathSeg, Vec } from "./ir.ts";
+import { own, type Box, type PathSeg, type Vec } from "./ir.ts";
 import { worldBoundsOf, worldMatrixOf, type BuildState } from "./layout.ts";
 import { invert, transform } from "./space.ts";
 import {

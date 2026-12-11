@@ -1,13 +1,7 @@
 import { channels, footprint, type Bool, type Num, type Side } from "./ast.ts";
-import {
-  own,
-  paintMaxAlpha,
-  rgbLuminance,
-  rgbOver,
-  type Rgb,
-} from "./evaluate.ts";
+import { paintMaxAlpha, rgbLuminance, rgbOver, type Rgb } from "./evaluate.ts";
 import { shiftFrame } from "./frame.ts";
-import type { Color, Paint } from "./ir.ts";
+import { own, type Color, type Paint } from "./ir.ts";
 import type { Timeline } from "./motion.ts";
 import { contains, covers, intersects, pathBounds } from "./space.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
