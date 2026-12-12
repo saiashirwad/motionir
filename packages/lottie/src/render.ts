@@ -35,6 +35,7 @@ import {
   handlesFor,
   lowerArray,
   lowerColor,
+  lowerKeyframes,
   lowerScalar,
   lowerVec2,
   lowerVec3,
@@ -203,7 +204,7 @@ function buildTransform(
           oy + py,
           0,
         ],
-        () => true,
+        "affine",
       )
     : mapCurve(offsetCurve, ([x, y]): readonly [number, number, number] => [
         x,
@@ -1037,12 +1038,14 @@ function emitSubtree(
               property: "segments",
               ctx,
               transform: (segs) =>
-                segmentsToBeziers(segs, [0, 0], ctx.precision),
+                segmentsToBeziers(segs, [0, 0], ctx.precision, "preserve"),
               same: sameBezierLists,
-              trackNote: false,
             });
+      const frames = lowered?.animated
+        ? lowerKeyframes(lowered, ctx, sameBezierLists, 1)
+        : undefined;
       const geom: LottieShapeItem[] = initialBeziers.map((bez, i) => {
-        if (lowered === undefined || !lowered.animated) {
+        if (frames === undefined) {
           return {
             ty: "sh",
             d: 1,
@@ -1050,16 +1053,10 @@ function emitSubtree(
             nm: `Path ${i + 1}`,
           };
         }
-        const keyframes: LottieKeyframe<readonly [LottieBezier]>[] = [];
-        for (const atom of lowered.atoms) {
-          const t = round(atom.t0 * ctx.fps, ctx.precision);
-          const handles = handlesFor(atom.ease, 1, ctx.precision);
-          keyframes.push({ t, s: [atom.v0[i]!], ...handles });
-        }
-        keyframes.push({
-          t: round(ctx.duration * ctx.fps, ctx.precision),
-          s: [lowered.endValue[i]!],
-        });
+        const keyframes = frames.map((frame) => ({
+          ...frame,
+          s: [frame.s[i]!] as const,
+        }));
         return {
           ty: "sh",
           d: 1,

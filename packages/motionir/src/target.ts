@@ -249,6 +249,42 @@ export function segmentCovering<T>(
   );
 }
 
+function interval<T>(
+  curve: Curve<T>,
+  segment: Segment<T> | undefined,
+  from: number,
+  to: number,
+  same: (x: T, y: T) => boolean,
+) {
+  if (
+    segment === undefined ||
+    (segment.exact &&
+      (segment.ease.kind === "step" || same(segment.start, segment.end)))
+  ) {
+    const value = curve.at((from + to) / 2);
+    return {
+      flat: true,
+      full: false,
+      start: value,
+      end: value,
+      ease: stepEase,
+    };
+  }
+  const starts = Math.abs(segment.from - from) <= 1e-9;
+  const ends = Math.abs(segment.to - to) <= 1e-9;
+  const full = segment.exact && starts && ends;
+  return {
+    flat: false,
+    full,
+    start: starts ? segment.start : curve.at(from),
+    end: ends ? segment.end : curve.at(to),
+    ease:
+      full || (segment.exact && segment.ease.kind === "linear")
+        ? segment.ease
+        : undefined,
+  };
+}
+
 export function combineCurves<A, B, C>(
   a: Curve<A>,
   b: Curve<B>,
@@ -256,13 +292,15 @@ export function combineCurves<A, B, C>(
   sameA: (x: A, y: A) => boolean,
   sameB: (x: B, y: B) => boolean,
   combine: (va: A, vb: B) => C,
-  exactWith: (
-    active: "a" | "b",
-    aSeg: Segment<A> | undefined,
-    bSeg: Segment<B> | undefined,
-    va: A,
-    vb: B,
-  ) => boolean,
+  exactWith:
+    | "affine"
+    | ((
+        active: "a" | "b",
+        aSeg: Segment<A> | undefined,
+        bSeg: Segment<B> | undefined,
+        va: A,
+        vb: B,
+      ) => boolean),
 ): Curve<C> {
   const evalAt = (t: number): C => combine(a.at(t), b.at(t));
   if (duration <= 0) {
@@ -296,108 +334,47 @@ export function combineCurves<A, B, C>(
     const mid = (from + to) / 2;
     const aSeg = segmentCovering(a, mid);
     const bSeg = segmentCovering(b, mid);
-    const aFlat =
-      aSeg === undefined ||
-      (aSeg.exact &&
-        (aSeg.ease.kind === "step" || sameA(aSeg.start, aSeg.end)));
-    const bFlat =
-      bSeg === undefined ||
-      (bSeg.exact &&
-        (bSeg.ease.kind === "step" || sameB(bSeg.start, bSeg.end)));
-    if (aFlat && bFlat) {
-      const val = combine(a.at(mid), b.at(mid));
-      segments.push({
-        from,
-        to,
-        start: val,
-        end: val,
-        ease: stepEase,
-        exact: true,
-      });
-    } else if (!aFlat && bFlat && aSeg !== undefined) {
-      const vb = b.at(mid);
-      const aStart =
-        Math.abs(aSeg.from - from) <= 1e-9 ? aSeg.start : a.at(from);
-      const aEnd = Math.abs(aSeg.to - to) <= 1e-9 ? aSeg.end : a.at(to);
-      const full =
-        aSeg.exact &&
-        Math.abs(aSeg.from - from) <= 1e-9 &&
-        Math.abs(aSeg.to - to) <= 1e-9 &&
-        exactWith("a", aSeg, bSeg, aSeg.start, vb);
-      segments.push(
-        full
-          ? {
-              from,
-              to,
-              start: combine(aSeg.start, vb),
-              end: combine(aSeg.end, vb),
-              ease: aSeg.ease,
-              exact: true,
-            }
-          : {
-              from,
-              to,
-              start: combine(aStart, vb),
-              end: combine(aEnd, vb),
-              ease: linearEase,
-              exact: false,
-            },
-      );
-    } else if (aFlat && !bFlat && bSeg !== undefined) {
-      const va = a.at(mid);
-      const bStart =
-        Math.abs(bSeg.from - from) <= 1e-9 ? bSeg.start : b.at(from);
-      const bEnd = Math.abs(bSeg.to - to) <= 1e-9 ? bSeg.end : b.at(to);
-      const full =
-        bSeg.exact &&
-        Math.abs(bSeg.from - from) <= 1e-9 &&
-        Math.abs(bSeg.to - to) <= 1e-9 &&
-        exactWith("b", aSeg, bSeg, va, bSeg.start);
-      segments.push(
-        full
-          ? {
-              from,
-              to,
-              start: combine(va, bSeg.start),
-              end: combine(va, bSeg.end),
-              ease: bSeg.ease,
-              exact: true,
-            }
-          : {
-              from,
-              to,
-              start: combine(va, bStart),
-              end: combine(va, bEnd),
-              ease: linearEase,
-              exact: false,
-            },
-      );
-    } else {
-      const aStart =
-        aSeg !== undefined && Math.abs(aSeg.from - from) <= 1e-9
-          ? aSeg.start
-          : a.at(from);
-      const aEnd =
-        aSeg !== undefined && Math.abs(aSeg.to - to) <= 1e-9
-          ? aSeg.end
-          : a.at(to);
-      const bStart =
-        bSeg !== undefined && Math.abs(bSeg.from - from) <= 1e-9
-          ? bSeg.start
-          : b.at(from);
-      const bEnd =
-        bSeg !== undefined && Math.abs(bSeg.to - to) <= 1e-9
-          ? bSeg.end
-          : b.at(to);
-      segments.push({
-        from,
-        to,
-        start: combine(aStart, bStart),
-        end: combine(aEnd, bEnd),
-        ease: linearEase,
-        exact: false,
-      });
+    const left = interval(a, aSeg, from, to, sameA);
+    const right = interval(b, bSeg, from, to, sameB);
+    let ease: Ease | undefined;
+    if (left.flat && right.flat) {
+      ease = stepEase;
+    } else if (exactWith === "affine") {
+      if (left.flat) ease = right.ease;
+      else if (right.flat) ease = left.ease;
+      else if (left.ease?.kind === "linear" && right.ease?.kind === "linear") {
+        ease = linearEase;
+      } else if (
+        left.ease?.kind === "cubic" &&
+        right.ease?.kind === "cubic" &&
+        left.ease.x1 === right.ease.x1 &&
+        left.ease.y1 === right.ease.y1 &&
+        left.ease.x2 === right.ease.x2 &&
+        left.ease.y2 === right.ease.y2
+      ) {
+        ease = left.ease;
+      }
+    } else if (
+      right.flat &&
+      left.full &&
+      exactWith("a", aSeg, bSeg, left.start, right.start)
+    ) {
+      ease = left.ease;
+    } else if (
+      left.flat &&
+      right.full &&
+      exactWith("b", aSeg, bSeg, left.start, right.start)
+    ) {
+      ease = right.ease;
     }
+    segments.push({
+      from,
+      to,
+      start: combine(left.start, right.start),
+      end: combine(left.end, right.end),
+      ease: ease ?? linearEase,
+      exact: ease !== undefined,
+    });
   }
   return { exact: segments.every((s) => s.exact), segments, at: evalAt };
 }
@@ -447,6 +424,7 @@ export function atomizeCurve<A, B>(
 
   const atoms: CurveAtom<B>[] = [];
   let bakedBlend = false;
+  let bakedPartial = false;
   let bakedOvershoot = false;
 
   for (const seg of curve.segments) {
@@ -455,7 +433,18 @@ export function atomizeCurve<A, B>(
     const vEnd = transform(seg.end);
     const overshoot = bakeOvershoot && isOvershoot(seg.ease);
     if (!seg.exact || overshoot) {
-      if (!seg.exact && !bakedBlend && trackNote) {
+      if (!seg.exact && seg.ease.kind === "cubic") {
+        if (!bakedPartial && trackNote) {
+          bakedPartial = true;
+          notes.push({
+            feature: "easing.partial",
+            handling: "baked",
+            layer,
+            property,
+            detail: `partial cubic segment from ${seg.from}s to ${seg.to}s baked at ${fps} fps`,
+          });
+        }
+      } else if (!seg.exact && !bakedBlend && trackNote) {
         bakedBlend = true;
         notes.push({
           feature: "blend",
@@ -465,7 +454,7 @@ export function atomizeCurve<A, B>(
           detail: `non-exact curve segment baked at ${fps} fps`,
         });
       }
-      if (overshoot && !bakedOvershoot && trackNote) {
+      if (seg.exact && overshoot && !bakedOvershoot && trackNote) {
         bakedOvershoot = true;
         notes.push({
           feature: "easing.overshoot",

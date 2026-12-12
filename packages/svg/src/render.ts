@@ -721,7 +721,7 @@ function wrapTransforms(
         sameVec,
         sameVec,
         ([ox, oy], [px, py]): Vec => [ox + px, oy + py],
-        () => true,
+        "affine",
       )
     : offsetCurve;
   const negPivotCurve = hasPivot

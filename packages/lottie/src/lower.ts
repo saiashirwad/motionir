@@ -6,6 +6,7 @@ import {
   mapCurve,
   samplePaintColor,
   segmentCovering,
+  type AtomizedCurve,
   type LowerContext,
 } from "motionir/target";
 import type {
@@ -69,10 +70,10 @@ export function lowerArray(
       readonly animated: true;
       readonly keyframes: ReadonlyArray<LottieKeyframe<ReadonlyArray<number>>>;
     } {
-  const { duration, fps, precision } = ctx;
+  const { precision } = ctx;
   const clean = (arr: ReadonlyArray<number>): ReadonlyArray<number> =>
     arr.map((v) => round(v, precision));
-  const { animated, initial, endValue, atoms } = atomizeCurve(curve, {
+  const lowered = atomizeCurve(curve, {
     layer,
     property,
     ctx,
@@ -80,27 +81,43 @@ export function lowerArray(
     same: sameArray,
     trackNote,
   });
-  if (!animated) return { animated: false, value: initial };
+  if (!lowered.animated) return { animated: false, value: lowered.initial };
+  const keyframes = lowerKeyframes(
+    lowered,
+    ctx,
+    sameArray,
+    lowered.initial.length,
+    spatial,
+  );
+  if (
+    keyframes.length <= 1 ||
+    keyframes.every((kf) => sameArray(kf.s, keyframes[0]!.s))
+  ) {
+    return { animated: false, value: keyframes[0]!.s };
+  }
+  return { animated: true, keyframes };
+}
 
-  const keyframes: LottieKeyframe<ReadonlyArray<number>>[] = [];
-  const zeros = Array.from({ length: initial.length }, () => 0);
+export function lowerKeyframes<T>(
+  { atoms, endValue }: AtomizedCurve<T>,
+  { duration, fps, precision }: LowerContext,
+  same: (a: T, b: T) => boolean,
+  dimensions: number,
+  spatial = false,
+): ReadonlyArray<LottieKeyframe<T>> {
+  const timePrecision = Math.max(4, precision + 1);
+  const keyframes: LottieKeyframe<T>[] = [];
+  const zeros = Array.from({ length: dimensions }, () => 0);
 
-  let prevEnd: ReadonlyArray<number> | undefined;
+  let prevEnd: T | undefined;
   let prevWasHold = false;
   let lastFrame = -Infinity;
 
-  const pushJumpGuard = (
-    targetFrame: number,
-    nextValue: ReadonlyArray<number>,
-  ) => {
-    if (
-      prevEnd !== undefined &&
-      !prevWasHold &&
-      !sameArray(prevEnd, nextValue)
-    ) {
+  const pushJumpGuard = (targetFrame: number, nextValue: T) => {
+    if (prevEnd !== undefined && !prevWasHold && !same(prevEnd, nextValue)) {
       const preFrame = round(
         Math.max(lastFrame + 1e-4, targetFrame - 1e-3),
-        precision + 1,
+        timePrecision,
       );
       keyframes.push({ t: preFrame, s: prevEnd, h: 1 });
       lastFrame = preFrame;
@@ -111,21 +128,17 @@ export function lowerArray(
     const f0 = round(atom.t0 * fps, precision);
     pushJumpGuard(f0, atom.v0);
     const startFrame =
-      f0 <= lastFrame ? round(lastFrame + 1e-4, precision + 1) : f0;
-    const isHold = atom.ease.kind === "step" || sameArray(atom.v0, atom.v1);
+      f0 <= lastFrame ? round(lastFrame + 1e-4, timePrecision) : f0;
+    const isHold = atom.ease.kind === "step" || same(atom.v0, atom.v1);
     if (isHold) {
-      if (!(
-        prevWasHold &&
-        prevEnd !== undefined &&
-        sameArray(prevEnd, atom.v0)
-      )) {
+      if (!(prevWasHold && prevEnd !== undefined && same(prevEnd, atom.v0))) {
         keyframes.push({ t: startFrame, s: atom.v0, h: 1 });
         lastFrame = startFrame;
       }
       prevEnd = atom.v0;
       prevWasHold = true;
     } else {
-      const { o, i } = handlesFor(atom.ease, atom.v0.length, precision);
+      const { o, i } = handlesFor(atom.ease, dimensions, precision);
       keyframes.push(
         spatial
           ? { t: startFrame, s: atom.v0, o, i, to: zeros, ti: zeros }
@@ -140,16 +153,10 @@ export function lowerArray(
   const opFrame = round(duration * fps, precision);
   pushJumpGuard(opFrame, endValue);
   const finalFrame =
-    opFrame <= lastFrame ? round(lastFrame + 1e-4, precision + 1) : opFrame;
+    opFrame <= lastFrame ? round(lastFrame + 1e-4, timePrecision) : opFrame;
   keyframes.push({ t: finalFrame, s: endValue });
 
-  if (
-    keyframes.length <= 1 ||
-    keyframes.every((kf) => sameArray(kf.s, keyframes[0]!.s))
-  ) {
-    return { animated: false, value: keyframes[0]!.s };
-  }
-  return { animated: true, keyframes };
+  return keyframes;
 }
 
 function lowerTuple<T extends ReadonlyArray<number>>(
@@ -211,6 +218,13 @@ export const lowerVec3 = (
   trackNote = true,
 ): LottieVec3 => lowerTuple(curve, layer, property, ctx, spatial, trackNote);
 
+function solidChannel(value: number, precision: number): number {
+  const channel = clamp(value, 0, 1);
+  if (precision < 3 || !Number.isInteger(channel * 255)) return channel;
+  const scale = 10 ** precision;
+  return Math.ceil(channel * scale) / scale;
+}
+
 export const lowerColor = (
   curve: Curve<Color>,
   layer: string,
@@ -220,9 +234,9 @@ export const lowerColor = (
 ): LottieColor =>
   lowerTuple(
     mapCurve(curve, (c): readonly [number, number, number, number] => [
-      clamp(c[0], 0, 1),
-      clamp(c[1], 0, 1),
-      clamp(c[2], 0, 1),
+      solidChannel(c[0], ctx.precision),
+      solidChannel(c[1], ctx.precision),
+      solidChannel(c[2], ctx.precision),
       1,
     ]),
     layer,
@@ -360,6 +374,7 @@ export function segmentsToBeziers(
   segments: ReadonlyArray<PathSeg>,
   shift: Vec = [0, 0],
   precision = 4,
+  vertices: "compact" | "preserve" = "compact",
 ): ReadonlyArray<LottieBezier> {
   const [dx, dy] = shift;
   const pt = ([x, y]: Vec): [number, number] => [
@@ -386,7 +401,7 @@ export function segmentsToBeziers(
 
   const flush = () => {
     if (v.length === 0) return;
-    if (closed && v.length > 1) {
+    if (vertices === "compact" && closed && v.length > 1) {
       const first = v[0]!;
       const last = v[v.length - 1]!;
       if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-4) {

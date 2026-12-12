@@ -20,6 +20,31 @@ import { validateIR } from "motionir/ir";
 import { at, track } from "motionir/query";
 
 describe("per-channel and additive bindings", () => {
+  test("a held axis preserves the opposite axis's cubic curve across targets", () => {
+    const target = scene({ size: [200, 200], duration: 1 }, (s) => {
+      const slide = keyframes(time, [0, 20, easing.out], [1, 180]);
+      s.rect("x", { size: [10, 10], offset: [slide, 80] });
+      s.rect("y", { size: [10, 10], offset: [90, slide] });
+      s.rect("reference", {
+        size: [10, 10],
+        offset: keyframes(time, [0, [20, 20], easing.out], [1, [180, 180]]),
+      });
+    });
+    for (const id of ["x", "y"]) {
+      expect(track(target, id, "offset").segments).toMatchObject([
+        { exact: true, ease: easing.out },
+      ]);
+    }
+    const frame = at(target, 0.37);
+    const [x, y] = frame.value("reference", "offset");
+    expect(frame.value("x", "offset")).toEqual([x, 80]);
+    expect(frame.value("y", "offset")).toEqual([90, y]);
+    for (const { report } of [emitSvg(target), emitLottie(target)]) {
+      expect(report.counts.baked).toBe(0);
+      expect(report.ok).toBe(true);
+    }
+  });
+
   test("per-channel offset combines independent range params", () => {
     const s = scene({ size: [400, 300], duration: 1 }, (sc) => {
       const lookX = sc.range("lookX", { min: -1, max: 1, initial: 0 });
@@ -111,6 +136,53 @@ describe("per-channel and additive bindings", () => {
     expect(svg.output).toContain("<animateTransform");
     const lottie = emitLottie(s);
     expect(lottie.output.layers.length).toBeGreaterThan(0);
+  });
+
+  test("synchronized sums retain cubic timing while independent easings require sampling", () => {
+    for (const vertical of [easing.inOut, easing.out]) {
+      const shot = scene({ size: [320, 240], duration: 1 }, (s) => {
+        s.ellipse("ball", {
+          size: [30, 30],
+          offset: add(
+            [30, 40],
+            keyframes(time, [0, [0, 0], easing.inOut], [1, [220, 0]]),
+            keyframes(time, [0, [0, 0], { ...vertical }], [1, [0, 130]]),
+          ),
+          rotate: add(20, keyframes(time, [0, 0, easing.inOut], [1, 60])),
+        });
+      });
+      const reference = scene({ size: [320, 240], duration: 1 }, (s) => {
+        s.ellipse("reference", {
+          size: [30, 30],
+          offset: [
+            keyframes(time, [0, 30, easing.inOut], [1, 250]),
+            keyframes(time, [0, 40, vertical], [1, 170]),
+          ],
+        });
+      });
+      const aligned = vertical === easing.inOut;
+      const offset = track(shot, "ball", "offset");
+      expect(offset.exact).toBe(aligned);
+      expect(track(shot, "ball", "rotate").segments).toMatchObject([
+        { exact: true, start: 20, end: 80, ease: easing.inOut },
+      ]);
+      for (const t of [0, 0.12, 0.375, 0.58, 0.93, 1]) {
+        const [x, y] = at(reference, t).value("reference", "offset");
+        expect(offset.at(t)[0]).toBeCloseTo(x, 8);
+        expect(offset.at(t)[1]).toBeCloseTo(y, 8);
+      }
+      for (const { report } of [emitSvg(shot), emitLottie(shot)]) {
+        expect(report.counts.baked).toBe(aligned ? 0 : 1);
+        if (!aligned)
+          expect(report.notes).toContainEqual(
+            expect.objectContaining({
+              layer: "ball",
+              property: "offset",
+              handling: "baked",
+            }),
+          );
+      }
+    }
   });
 
   test("add combines scalar bindings and folds constants", () => {

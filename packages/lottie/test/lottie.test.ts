@@ -308,6 +308,35 @@ describe("@motionir/lottie", () => {
     }
   });
 
+  test("keeps the shared position spline when offset and pivot move together", () => {
+    const s = scene({ size: [280, 140], duration: 1 }, (b) => {
+      b.rect("box", {
+        size: [56, 30],
+        rotate: 30,
+        fill: "#00b066",
+        offset: keyframes(time, [0, [36, 50], easing.inOut], [1, [216, 85]]),
+        pivot: keyframes(
+          time,
+          [0, [-10, 6], { ...easing.inOut }],
+          [1, [40, -12]],
+        ),
+      });
+    });
+
+    const { output, report } = emit(s, { fps: 4 });
+    expect(report.counts.baked).toBe(0);
+    const { p, a } = findLayer(output, "box").ks;
+    expect(p.a).toBe(1);
+    expect(p.k).toHaveLength(2);
+    for (const t of [0.125, 0.375, 0.625, 0.875]) {
+      const [x, y] = evalVec3(p, t * 4);
+      const [px, py] = evalVec3(a, t * 4);
+      const expected = at(s, t).value("box", "offset");
+      expect(x - px).toBeCloseTo(expected[0], 3);
+      expect(y - py).toBeCloseTo(expected[1], 3);
+    }
+  });
+
   test("preserves overshoot easing natively without baking and matches at()", () => {
     const s = scene({ size: [200, 200], duration: 1 }, (b) => {
       b.rect("box", {
@@ -602,4 +631,53 @@ test("animates image scale when image size is static", () => {
   expect(evalVec3(pic.ks.s, 30)[1]).toBeCloseTo(75, 1);
   expect(evalVec3(pic.ks.s, 60)[0]).toBeCloseTo(200, 1);
   expect(evalVec3(pic.ks.s, 60)[1]).toBeCloseTo(50, 1);
+});
+
+test("bakes the product of image size and scale even with matching easing", () => {
+  const s = scene({ size: [200, 200], duration: 1 }, (b) => {
+    b.image("pic", {
+      src: "data:image/svg+xml,<svg/>",
+      size: keyframes(time, [0, [80, 40]], [1, [160, 40]]),
+      scale: keyframes(time, [0, [1, 1]], [1, [2, 1]]),
+    });
+  });
+  const { output, report } = emit(s, { fps: 4 });
+  expect(report.counts.baked).toBe(1);
+  expect(evalVec3(findLayer(output, "pic").ks.s, 2)[0]).toBeCloseTo(225, 3);
+});
+
+test("solid fills and strokes retain all byte values in lottie-web", () => {
+  const palette = scene(
+    { size: [256, 2], duration: 1 },
+    (s) => {
+      for (let byte = 0; byte < 256; byte++) {
+        const color =
+          `#${byte.toString(16).padStart(2, "0").repeat(3)}` as const;
+        s.rect(String(byte), {
+          offset: [byte + 0.5, 1],
+          size: [1, 2],
+          fill: color,
+          stroke: { color, width: 1 },
+        });
+      }
+    },
+    [],
+  );
+  const layers = emit(palette).output.layers;
+  for (const ty of ["fl", "st"]) {
+    const values = layers.flatMap((layer) => {
+      const group = layer.ty === 4 ? layer.shapes[0] : undefined;
+      if (group?.ty !== "gr") return [];
+      return group.it.flatMap((item) =>
+        (item.ty === "fl" || item.ty === "st") &&
+        item.ty === ty &&
+        item.c.a === 0
+          ? [Math.floor(Math.fround(item.c.k[0] * 255))]
+          : [],
+      );
+    });
+    expect(values.sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 256 }, (_, i) => i),
+    );
+  }
 });

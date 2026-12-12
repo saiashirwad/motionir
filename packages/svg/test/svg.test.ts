@@ -261,6 +261,62 @@ describe("@motionir/svg", () => {
     expect(textNode.text).toBe("A & B < C");
   });
 
+  test("keeps matching position splines and splits linear motion at pivot keys", () => {
+    const s = scene({ size: [280, 140], duration: 2 }, (b) => {
+      b.rect("box", {
+        size: [56, 30],
+        rotate: 30,
+        offset: keyframes(
+          time,
+          [0, [36, 50], easing.inOut],
+          [1, [216, 85]],
+          [2, [80, 50]],
+        ),
+        pivot: keyframes(
+          time,
+          [0, [-10, 6], easing.inOut],
+          [1, [40, -12]],
+          [1.5, [0, 20]],
+          [2, [0, 0]],
+        ),
+      });
+    });
+
+    const { output, report } = emit(s, { fps: 4 });
+    expect(report.counts.baked).toBe(0);
+    const outer = findAll(
+      parseXml(output),
+      (n) => n.tag === "animateTransform" && n.attrs.type === "translate",
+    )[0]!;
+    expect(outer.attrs.keyTimes).toBe("0;0.5;0.75;1");
+    for (const t of [0.125, 0.625, 1.125, 1.625]) {
+      const [x, y] = evalSmilVec(outer, t);
+      const frame = at(s, t);
+      const [ox, oy] = frame.value("box", "offset");
+      const [px, py] = frame.value("box", "pivot");
+      expect(x).toBeCloseTo(ox + px, 3);
+      expect(y).toBeCloseTo(oy + py, 3);
+    }
+  });
+
+  test("bakes the position when pivot and offset easing differ", () => {
+    const s = scene({ size: [280, 140], duration: 1 }, (b) => {
+      b.rect("box", {
+        size: [56, 30],
+        offset: keyframes(time, [0, [36, 50], easing.in], [1, [216, 85]]),
+        pivot: keyframes(time, [0, [-10, 6], easing.out], [1, [40, -12]]),
+      });
+    });
+    const { report } = emit(s);
+    expect(report.notes).toContainEqual(
+      expect.objectContaining({
+        feature: "blend",
+        handling: "baked",
+        property: "offset",
+      }),
+    );
+  });
+
   test("bakes overshoot easing and matches at() across timestamps", () => {
     const s = scene({ size: [200, 200], duration: 1 }, (b) => {
       b.rect("box", {
