@@ -1,15 +1,15 @@
 import { apart, fits, legible, onStage, readableSize } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 import { fixTasks } from "./fix-tasks.ts";
 import {
   choiceCheck,
   durationCheck,
   layerCheck,
   loopCheck,
-  proveIf,
+  checkIf,
   sizeCheck,
 } from "./helpers.ts";
-import type { BenchmarkTask, PlannedProveCheck, ShapeCheck } from "./types.ts";
+import type { BenchmarkTask, PlannedCheck, ShapeCheck } from "./types.ts";
 
 type AuthorTaskDraft = Omit<BenchmarkTask, "track">;
 
@@ -59,8 +59,8 @@ const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
         packet.check,
       ];
 
-      const proveChecks: ReadonlyArray<PlannedProveCheck> = [
-        proveIf(
+      const behaviorChecks: ReadonlyArray<PlannedCheck> = [
+        checkIf(
           "Service nodes and packet stay on stage",
           [
             ["gatewayBox", gatewayBox.id],
@@ -74,7 +74,7 @@ const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
               .and(onStage(storageBox.id!))
               .and(onStage(packet.id!)),
         ),
-        proveIf(
+        checkIf(
           "Node labels fit inside their boxes in both locales",
           [
             ["gatewayLabel", gatewayLabel.id],
@@ -89,7 +89,7 @@ const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
               .and(fits(workerLabel.id!, workerBox.id!))
               .and(fits(storageLabel.id!, storageBox.id!)),
         ),
-        proveIf(
+        checkIf(
           "Service node boxes stay apart",
           [
             ["gatewayBox", gatewayBox.id],
@@ -98,7 +98,7 @@ const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
           ],
           () => apart(gatewayBox.id!, workerBox.id!, storageBox.id!),
         ),
-        proveIf(
+        checkIf(
           "Packet and labels never overlap",
           [
             ["packet", packet.id],
@@ -113,7 +113,7 @@ const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
               .and(apart(packet.id!, workerLabel.id!))
               .and(apart(packet.id!, storageLabel.id!)),
         ),
-        proveIf(
+        checkIf(
           "Title and node labels are legible in both themes",
           [
             ["title", title.id],
@@ -152,7 +152,7 @@ const rawAuthorTasks: ReadonlyArray<AuthorTaskDraft> = [
         },
       ];
 
-      return { shapeChecks, proveChecks };
+      return { shapeChecks, behaviorChecks };
     },
   },
 ];

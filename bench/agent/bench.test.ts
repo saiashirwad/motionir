@@ -1,17 +1,9 @@
 import { expect, test } from "bun:test";
 import { BunServices } from "@effect/platform-bun";
-import { Prover, SceneLoader } from "@motionir/effect";
-import {
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Schema,
-  Stream,
-} from "effect";
+import { Checker, SceneLoader } from "@motionir/effect";
+import { Effect, FileSystem, Layer, Path, Schema, Stream } from "effect";
 import { scene } from "motionir";
-import type { Outcome } from "motionir/prove";
+import type { Outcome } from "motionir/check";
 import {
   buildArgv,
   defaultAgentCommand,
@@ -48,7 +40,7 @@ test("benchmark defines 1 authoring task and 1 bug-fixing task with unique IDs a
     expect(task.brief.length).toBeGreaterThan(80);
     const plan = task.grade(emptyScene);
     expect(plan.shapeChecks.length).toBeGreaterThanOrEqual(3);
-    expect(plan.proveChecks.length).toBeGreaterThanOrEqual(3);
+    expect(plan.behaviorChecks.length).toBeGreaterThanOrEqual(3);
   }
 });
 
@@ -65,11 +57,7 @@ test("every bug-fixing starter scene loads, passes all shape checks, and fails h
           const ws = yield* workspaces.prepare(task, "baseline");
           expect(yield* fs.exists(ws.sceneFile)).toBe(true);
 
-          const graded = yield* grader.grade(
-            task,
-            ws.sceneFile,
-            Duration.seconds(5),
-          );
+          const graded = yield* grader.grade(task, ws.sceneFile);
           expect(graded.sceneLoaded).toBe(true);
           expect(graded.shapeFailed).toBe(0);
           expect(graded.oracleViolations).toBeGreaterThanOrEqual(2);
@@ -145,8 +133,8 @@ test("parseAgentTelemetry decodes agy JSON lines after warnings and ignores plai
   expect(parseAgentTelemetry("plain stdout with no json")).toEqual({});
 });
 
-test("findBlockedArg blocks prove, diff, and frame --check while allowing frame, sheet, and emit", () => {
-  expect(findBlockedArg(["prove", "scene.ts"])).toBe("prove");
+test("findBlockedArg blocks check, diff, and frame --check while allowing frame, sheet, and emit", () => {
+  expect(findBlockedArg(["check", "scene.ts"])).toBe("check");
   expect(findBlockedArg(["diff", "main"])).toBe("diff");
   expect(findBlockedArg(["frame", "scene.ts", "--check", "1"])).toBe("--check");
   expect(findBlockedArg(["frame", "scene.ts", "--check=2"])).toBe("--check");
@@ -157,7 +145,7 @@ test("findBlockedArg blocks prove, diff, and frame --check while allowing frame,
   expect(findBlockedArg(["emit", "scene.ts", "-t", "svg"])).toBeUndefined();
 });
 
-test("workspaces give baseline query, frame/sheet, and equal docs while withholding only proving", async () => {
+test("workspaces give baseline query, frame/sheet, and equal docs while withholding only checking", async () => {
   const task = taskById("arch-pipeline")!;
   let baselineDir = "";
   let loopDir = "";
@@ -206,11 +194,11 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
             expect(docs).toContain(required);
           }
           for (const forbidden of [
-            "## `motionir/prove`",
-            "motionir prove",
+            "## `motionir/check`",
+            "motionir check",
             "motionir diff",
             "[--check <n>]",
-            "proveCheck",
+            "runCheck",
             "SKILL.md",
           ]) {
             expect(docs).not.toContain(forbidden);
@@ -254,7 +242,7 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
           expect(okImport.exitCode).toBe(0);
 
           for (const blocked of [
-            "motionir/prove",
+            "motionir/check",
             "@motionir/cli",
             "@motionir/effect",
           ]) {
@@ -271,14 +259,14 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
           });
           expect(cliFound.exitCode).toBe(0);
 
-          const proveBlocked = Bun.spawnSync(
-            ["motionir", "prove", "scene.ts"],
+          const checkBlocked = Bun.spawnSync(
+            ["motionir", "check", "scene.ts"],
             {
               cwd: base.dir,
               env: baseEnv,
             },
           );
-          expect(proveBlocked.exitCode).toBe(1);
+          expect(checkBlocked.exitCode).toBe(1);
 
           const diffBlocked = Bun.spawnSync(["motionir", "diff", "HEAD"], {
             cwd: base.dir,
@@ -308,7 +296,7 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
           const docs = yield* fs.readFileString(
             path.join(loop.dir, "docs", "llms.md"),
           );
-          expect(docs).toContain("## `motionir/prove`");
+          expect(docs).toContain("## `motionir/check`");
           expect(docs).toContain("## `@motionir/cli`");
           expect(
             yield* fs.exists(
@@ -334,8 +322,8 @@ test("workspaces give baseline query, frame/sheet, and equal docs while withhold
       expect(yield* fs.exists(loopDir)).toBe(false);
     }),
   );
-  expect(baselineDocsFrom("## `motionir/prove`\n- `prove`")).not.toContain(
-    "prove",
+  expect(baselineDocsFrom("## `motionir/check`\n- `check`")).not.toContain(
+    "check",
   );
 });
 
@@ -416,7 +404,7 @@ const collidingArchPipeline = validArchPipeline.replace(
   "[0, [104, 212]], [1, [280, 136]], [2, [580, 136]]",
 );
 
-test("grader passes valid scenes (even with prover unknowns), catches oracle violations, and handles missing scenes", async () => {
+test("grader passes valid scenes, catches oracle violations, and handles missing scenes", async () => {
   const task = taskById("arch-pipeline")!;
 
   await runWithLayer(
@@ -428,11 +416,7 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
 
         const ws = yield* workspaces.prepare(task, "baseline");
 
-        const missing = yield* grader.grade(
-          task,
-          ws.sceneFile,
-          Duration.seconds(5),
-        );
+        const missing = yield* grader.grade(task, ws.sceneFile);
         expect(missing.sceneLoaded).toBe(false);
         expect(missing.passed).toBe(false);
         expect(missing.checksPassed).toBe(0);
@@ -440,39 +424,25 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
         expect(missing.checksTotal).toBeGreaterThan(8);
 
         yield* fs.writeFileString(ws.sceneFile, validArchPipeline);
-        const first = yield* grader.grade(
-          task,
-          ws.sceneFile,
-          Duration.seconds(5),
-        );
-        const second = yield* grader.grade(
-          task,
-          ws.sceneFile,
-          Duration.seconds(5),
-        );
+        const first = yield* grader.grade(task, ws.sceneFile);
+        const second = yield* grader.grade(task, ws.sceneFile);
         expect(first.passed).toBe(true);
         expect(first.oracleViolations).toBe(0);
-        expect(first.proverUnknown).toBe(0);
+        expect(first.checkerPassed + first.checkerFailed).toBe(
+          first.checkerTotal,
+        );
         expect(first.checksPassed).toBe(first.checksTotal);
         expect(first.checks).toEqual(second.checks);
 
         yield* fs.writeFileString(ws.sceneFile, validEasedArchPipeline);
-        const springy = yield* grader.grade(
-          task,
-          ws.sceneFile,
-          Duration.millis(500),
-        );
+        const springy = yield* grader.grade(task, ws.sceneFile);
         expect(springy.sceneLoaded).toBe(true);
         expect(springy.shapeFailed).toBe(0);
         expect(springy.oracleViolations).toBe(0);
         expect(springy.passed).toBe(true);
 
         yield* fs.writeFileString(ws.sceneFile, collidingArchPipeline);
-        const buggy = yield* grader.grade(
-          task,
-          ws.sceneFile,
-          Duration.seconds(5),
-        );
+        const buggy = yield* grader.grade(task, ws.sceneFile);
         expect(buggy.sceneLoaded).toBe(true);
         expect(buggy.passed).toBe(false);
         expect(buggy.oracleViolations).toBeGreaterThanOrEqual(1);
@@ -489,7 +459,7 @@ test("grader passes valid scenes (even with prover unknowns), catches oracle vio
   );
 }, 15_000);
 
-test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, time, tokens, and spread across repeats", async () => {
+test("runBenchmark reports oracle pass rate, real bug count, checker outcomes, time, tokens, and spread across repeats", async () => {
   expect(spreadOf([10, 20, 30])).toEqual({
     mean: 20,
     min: 10,
@@ -529,7 +499,6 @@ test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, ti
           conditions: ["baseline", "loop"],
           repeats: 3,
           outDir: tmpOut,
-          budgetSeconds: 0.5,
           timeoutSeconds: 30,
           concurrency: 1,
           keepWorkspaces: false,
@@ -578,37 +547,12 @@ test("runBenchmark reports oracle pass rate, real bug count, prover unknowns, ti
         expect(md).toBe(renderMarkdownSummary(report));
         expect(md).toContain("- Repeats: 3");
         expect(md).toContain(
-          "| Condition | Oracle Pass Rate | Real Bugs (Oracle) | Prover Verdicts (P/F/U) | Prover Unknowns | Duration | Tokens |",
+          "| Condition | Oracle Pass Rate | Oracle violations | Checker (pass/fail) | Duration | Tokens |",
         );
         expect(md).toContain("| baseline | 1/3 (33%) |");
         expect(md).toContain("| loop | 3/3 (100%) |");
         expect(md).toContain("## By Track");
         expect(md).toContain("`arch-pipeline`");
-
-        const reportWithUnknown = {
-          ...report,
-          results: report.results.map((entry, idx) =>
-            idx === 0
-              ? {
-                  ...entry,
-                  passed: true,
-                  proverUnknown: 1,
-                  checks: entry.checks.map((chk, ci) =>
-                    ci === entry.checks.length - 1
-                      ? {
-                          ...chk,
-                          proverStatus: "unknown" as const,
-                          proverMessage: "simulated unknown",
-                        }
-                      : chk,
-                  ),
-                }
-              : entry,
-          ),
-        };
-        expect(renderMarkdownSummary(reportWithUnknown)).toContain(
-          "## Prover Unknowns on Oracle-Passing Runs",
-        );
       }),
     ),
   );

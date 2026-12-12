@@ -1,4 +1,4 @@
-import { prove } from "motionir/prove";
+import { runChecks } from "motionir/check";
 import { architecture } from "../test/fixtures/architecture.ts";
 import { protocol } from "../test/fixtures/protocol.ts";
 import { telemetry } from "../test/fixtures/telemetry.ts";
@@ -13,11 +13,11 @@ const scenes = {
 
 for (const [name, scene] of Object.entries(scenes)) {
   const started = performance.now();
-  prove(scene);
+  runChecks(scene);
   const cold = performance.now() - started;
   const times = Array.from({ length: runs }, () => {
     const begin = performance.now();
-    prove(scene);
+    runChecks(scene);
     return performance.now() - begin;
   }).sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)]!;

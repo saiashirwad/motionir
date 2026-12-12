@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import type { Location, Param, Scene } from "motionir";
 import type { Loaded } from "../load.ts";
-import { ProofFilter, Tab, type ProofItem } from "../proofs.ts";
+import { CheckFilter, Tab, type CheckItem } from "../checks.ts";
 import type { Tick } from "../ticks.ts";
 import { rowCount } from "../timeline.ts";
 import { ParamsSchema } from "@motionir/effect/schema";
@@ -16,7 +16,7 @@ export const Model = Schema.Struct({
   playing: Schema.Boolean,
   params: ParamsSchema,
   tab: Tab,
-  filter: ProofFilter,
+  filter: CheckFilter,
   selected: Schema.NullOr(Schema.Finite),
   hovered: Schema.NullOr(Schema.Finite),
   pointed: Schema.NullOr(Schema.String),
@@ -43,7 +43,7 @@ export const initial: Model = {
   time: 0,
   playing: true,
   params: {},
-  tab: "proofs",
+  tab: "checks",
   filter: "all",
   selected: null,
   hovered: null,
@@ -67,7 +67,7 @@ export const initial: Model = {
 export interface Context {
   readonly scene: Scene;
   readonly duration: number;
-  readonly proofs: ReadonlyArray<ProofItem>;
+  readonly checks: ReadonlyArray<CheckItem>;
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
   readonly ticks: ReadonlyArray<Tick>;
   readonly sources: Readonly<Record<string, Location>>;
@@ -83,22 +83,22 @@ export interface Context {
 }
 
 const build = (loaded: Loaded): Context => {
-  const { scene, duration, proofs, facts, ticks } = loaded;
+  const { scene, duration, checks, facts, ticks } = loaded;
   return {
     scene,
     duration,
-    proofs,
+    checks,
     facts,
     ticks,
     sources: scene.sources,
     inputs: Object.entries(scene.ir.params),
     counts: {
-      proofs: proofs.length,
+      checks: checks.length,
       clocks: rowCount(scene, "clocks"),
       properties: rowCount(scene, "properties"),
     },
     stage: stage(scene),
-    overlay: overlay(scene, proofs),
+    overlay: overlay(scene, checks),
     observeSize,
     resizeHandle,
     scrub,

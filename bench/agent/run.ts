@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Prover, SceneLoader } from "@motionir/effect";
+import { Checker, SceneLoader } from "@motionir/effect";
 import {
   Clock,
   Console,
@@ -37,7 +37,6 @@ export interface RunOptions {
   readonly conditions: ReadonlyArray<Condition>;
   readonly repeats: number;
   readonly outDir: string;
-  readonly budgetSeconds: number;
   readonly timeoutSeconds: number;
   readonly concurrency: number;
   readonly keepWorkspaces: boolean;
@@ -90,17 +89,13 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
             env: prepared.env,
             timeout: Duration.seconds(options.timeoutSeconds),
           });
-          const graded = yield* grader.grade(
-            task,
-            prepared.sceneFile,
-            Duration.seconds(options.budgetSeconds),
-          );
+          const graded = yield* grader.grade(task, prepared.sceneFile);
           let verdict: string;
           if (graded.passed) verdict = "PASS";
           else if (graded.sceneLoaded) verdict = "FAIL";
           else verdict = "ERR";
           yield* Console.log(
-            `[${tag}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}, ${graded.oracleViolations} bugs, prover ${graded.proverPassed}p/${graded.proverFailed}f/${graded.proverUnknown}u) in ${(run.durationMs / 1000).toFixed(1)}s`,
+            `[${tag}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}, ${graded.oracleViolations} bugs, checker ${graded.checkerPassed}p/${graded.checkerFailed}f) in ${(run.durationMs / 1000).toFixed(1)}s`,
           );
 
           return {
@@ -120,10 +115,9 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
             oraclePassed: graded.oraclePassed,
             oracleViolations: graded.oracleViolations,
             oracleTotal: graded.oracleTotal,
-            proverPassed: graded.proverPassed,
-            proverFailed: graded.proverFailed,
-            proverUnknown: graded.proverUnknown,
-            proverTotal: graded.proverTotal,
+            checkerPassed: graded.checkerPassed,
+            checkerFailed: graded.checkerFailed,
+            checkerTotal: graded.checkerTotal,
             checksPassed: graded.checksPassed,
             checksFailed: graded.checksFailed,
             checksTotal: graded.checksTotal,
@@ -143,7 +137,6 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
   const report: BenchmarkReport = {
     generatedAt: new Date(nowMillis).toISOString(),
     agentCommand: options.agentCommand,
-    budgetSeconds: options.budgetSeconds,
     repeats: options.repeats,
     conditions: options.conditions,
     summaries: summarizeByCondition(options.conditions, results),
@@ -247,10 +240,6 @@ export const command = Command.make(
       Flag.withDescription("Directory for results.json and summary.md"),
       Flag.withDefault("out/bench-agent"),
     ),
-    budget: Flag.Finite("budget").pipe(
-      Flag.withDescription("Seconds allowed per hidden prove check"),
-      Flag.withDefault(10),
-    ),
     timeout: Flag.Finite("timeout").pipe(
       Flag.withDescription("Seconds allowed per agent invocation"),
       Flag.withDefault(300),
@@ -274,7 +263,6 @@ export const command = Command.make(
       conditions,
       repeats: input.repeats,
       outDir: input.out,
-      budgetSeconds: input.budget,
       timeoutSeconds: input.timeout,
       concurrency: input.concurrency,
       keepWorkspaces: input.keepWorkspaces,
@@ -290,7 +278,7 @@ export const benchLayer = Layer.mergeAll(
   WorkspaceManager.layer,
   AgentRunner.layer,
   Grader.layer.pipe(
-    Layer.provide(Layer.mergeAll(SceneLoader.layer, Prover.layer)),
+    Layer.provide(Layer.mergeAll(SceneLoader.layer, Checker.layer)),
   ),
 );
 

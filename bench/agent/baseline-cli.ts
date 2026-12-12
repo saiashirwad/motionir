@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { cli, Git, Renderer } from "@motionir/cli";
-import { Prover, SceneLoader } from "@motionir/effect";
+import { Checker, SceneLoader } from "@motionir/effect";
 import { Effect, Layer, Stream } from "effect";
 import { Command } from "effect/cli";
 
-const blockedSubcommands = new Set(["prove", "diff"]);
+const blockedSubcommands = new Set(["check", "diff"]);
 
 export function findBlockedArg(
   argv: ReadonlyArray<string>,
@@ -28,8 +28,8 @@ export function findBlockedArg(
 const baselineCliLayer = Layer.mergeAll(
   SceneLoader.layer,
   Layer.succeed(
-    Prover,
-    Prover.of({
+    Checker,
+    Checker.of({
       outcomes: () => Stream.empty,
     }),
   ),

@@ -2,15 +2,15 @@ import { OutcomeSchema, SceneSchema } from "@motionir/effect/schema";
 import type { LoadedScene } from "@motionir/effect";
 import { Schema } from "effect";
 import { mkScene } from "motionir/ir";
-import type { Outcome } from "motionir/prove";
-import { proofsOf, seconds } from "./proofs.ts";
+import type { Outcome } from "motionir/check";
+import { checksOf, seconds } from "./checks.ts";
 import { ticksOf } from "./ticks.ts";
 
 export const Loaded = Schema.Struct({
   name: Schema.String,
   scene: SceneSchema,
   duration: Schema.Finite,
-  proofs: Schema.Array(OutcomeSchema),
+  checks: Schema.Array(OutcomeSchema),
   facts: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
   ticks: Schema.Array(
     Schema.Struct({
@@ -32,7 +32,7 @@ export const loadedOf = (
     name,
     scene: mkScene({ ir, refs: {}, sources }),
     duration: ir.duration,
-    proofs: proofsOf(outcomes),
+    checks: checksOf(outcomes),
     facts: [
       ["File", file],
       ["Size", `${width}×${height}`],

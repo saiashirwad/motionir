@@ -1,5 +1,5 @@
 import { BunServices } from "@effect/platform-bun";
-import { Prover, SceneLoader } from "@motionir/effect";
+import { Checker, SceneLoader } from "@motionir/effect";
 import { sceneModule } from "@motionir/effect/schema";
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
@@ -11,29 +11,31 @@ const effect = <A, E>(
   body: Effect.Effect<
     A,
     E,
-    SceneLoader | Prover | FileSystem.FileSystem | Path.Path
+    SceneLoader | Checker | FileSystem.FileSystem | Path.Path
   >,
 ) =>
   test(name, () =>
     Effect.runPromise(
       Effect.provide(
         body,
-        Layer.mergeAll(SceneLoader.layer, Prover.layer, TestClock.layer()).pipe(
-          Layer.provideMerge(BunServices.layer),
-        ),
+        Layer.mergeAll(
+          SceneLoader.layer,
+          Checker.layer,
+          TestClock.layer(),
+        ).pipe(Layer.provideMerge(BunServices.layer)),
       ),
     ),
   );
 
-describe("Prover", () => {
+describe("Checker", () => {
   effect(
     "times each check",
     Effect.gen(function* () {
-      const prover = yield* Prover;
-      const proved = yield* Stream.runCollect(
-        prover.outcomes(architecture, architecture.checks),
+      const checker = yield* Checker;
+      const checked = yield* Stream.runCollect(
+        checker.outcomes(architecture, architecture.checks),
       );
-      expect(proved.map(({ outcome, ms }) => [outcome.status, ms])).toEqual(
+      expect(checked.map(({ outcome, ms }) => [outcome.status, ms])).toEqual(
         architecture.checks.map(() => ["pass", 0]),
       );
     }),

@@ -1,4 +1,4 @@
-export { Prover } from "./Prover.ts";
+export { Checker } from "./Checker.ts";
 export {
   SceneLoader,
   SceneLoadError,

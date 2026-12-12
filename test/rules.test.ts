@@ -20,7 +20,7 @@ import {
   type Predicate,
   type Rule,
 } from "motionir/expr";
-import { check, prove } from "motionir/prove";
+import { check, runChecks } from "motionir/check";
 import { architecture } from "./fixtures/architecture.ts";
 import { protocol } from "./fixtures/protocol.ts";
 import { telemetry } from "./fixtures/telemetry.ts";
@@ -59,7 +59,7 @@ const isClassic = (spec: Predicate): spec is Classic =>
   classicKinds.has(spec.kind);
 
 const verdict = (target: Scene, spec: Predicate) =>
-  prove(target, [check("c", spec)]).outcomes[0]!.status;
+  runChecks(target, [check("c", spec)]).outcomes[0]!.status;
 
 function sampledOracle(target: Scene, spec: Classic): "pass" | "fail" {
   const params = new Set(
@@ -111,7 +111,7 @@ describe("lowered checks agree with the reference oracle", () => {
         (item) => [item.label, target, item.holds] as const,
       );
       expect(differences(cases)).toEqual([]);
-      const failing = prove(target, checks)
+      const failing = runChecks(target, checks)
         .outcomes.filter((outcome) => outcome.status !== "pass")
         .map((outcome) => outcome.label);
       expect(failing).toEqual(
@@ -215,7 +215,7 @@ describe("lowered checks agree with the reference oracle", () => {
     });
   });
 
-  test("on the prove fixtures, except where speedLimit is now windowed", () => {
+  test("on the checker fixtures, except where speedLimit is now windowed", () => {
     const cases = [
       ["apart passes", crossing(200), apart("a", "b")],
       ["apart fails", crossing(0), apart("a", "b")],

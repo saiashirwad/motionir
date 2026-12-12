@@ -1,9 +1,9 @@
 import type { Box, LayerKind, Scene, SceneIR, Trace } from "motionir";
 import type { Predicate } from "motionir/expr";
 import { traceIssues } from "motionir/ir";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 import { at } from "motionir/query";
-import type { PlannedProveCheck, ShapeCheck } from "./types.ts";
+import type { PlannedCheck, ShapeCheck } from "./types.ts";
 
 export const findLayer = (ir: SceneIR, name: string): string | undefined => {
   if (Object.hasOwn(ir.layers, name)) return name;
@@ -144,11 +144,11 @@ export const layerCheck = (
   };
 };
 
-export const proveIf = (
+export const checkIf = (
   label: string,
   required: ReadonlyArray<readonly [string, string | undefined]>,
   build: () => Predicate,
-): PlannedProveCheck => {
+): PlannedCheck => {
   const missing = required
     .filter(([, id]) => id === undefined)
     .map(([name]) => name);
@@ -162,13 +162,13 @@ export const proveIf = (
   return { kind: "check", check: check(label, build()) };
 };
 
-export const proveIfParam = (
+export const checkIfParam = (
   ir: SceneIR,
   label: string,
   params: ReadonlyArray<string>,
   required: ReadonlyArray<readonly [string, string | undefined]>,
   build: () => Predicate,
-): PlannedProveCheck => {
+): PlannedCheck => {
   const missingParams = params.filter((p) => !Object.hasOwn(ir.params, p));
   if (missingParams.length > 0) {
     return {
@@ -177,7 +177,7 @@ export const proveIfParam = (
       message: `missing required param(s): ${missingParams.join(", ")}`,
     };
   }
-  return proveIf(label, required, build);
+  return checkIf(label, required, build);
 };
 
 export const distinctValues = (

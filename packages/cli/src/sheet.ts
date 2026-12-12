@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import type { SceneIR, Trace } from "motionir";
-import type { Outcome } from "motionir/prove";
+import type { Outcome } from "motionir/check";
 import { SceneIRSchema, TraceSchema } from "@motionir/effect/schema";
 
 export const Cell = Schema.Struct({

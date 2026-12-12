@@ -2,7 +2,7 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene } from "motionir";
 import { ParamsSchema } from "@motionir/effect/schema";
-import { marksOf, type ProofItem, type Selection } from "../proofs.ts";
+import { marksOf, type CheckItem, type Selection } from "../checks.ts";
 import { palette } from "./palette.ts";
 
 export const OverlayArgs = Schema.Struct({
@@ -15,7 +15,7 @@ export const OverlayArgs = Schema.Struct({
 });
 export type OverlayArgs = typeof OverlayArgs.Type;
 
-export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
+export const overlay = (scene: Scene, checks: ReadonlyArray<CheckItem>) =>
   Mount.make(
     "Overlay",
     { args: OverlayArgs },
@@ -62,7 +62,7 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
           context.font = `500 11px ${colors.font}`;
           for (const mark of marksOf(
             scene,
-            proofs,
+            checks,
             selection,
             trace,
             width / scene.ir.size[0],

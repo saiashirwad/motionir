@@ -1,5 +1,5 @@
 import { BunServices } from "@effect/platform-bun";
-import { Prover, SceneLoader } from "@motionir/effect";
+import { Checker, SceneLoader } from "@motionir/effect";
 import {
   Console,
   Effect,
@@ -15,7 +15,7 @@ import index from "./index.html";
 import { Loaded, loadedOf } from "./load.ts";
 
 const runtime = ManagedRuntime.make(
-  Layer.mergeAll(SceneLoader.layer, Prover.layer).pipe(
+  Layer.mergeAll(SceneLoader.layer, Checker.layer).pipe(
     Layer.provideMerge(BunServices.layer),
   ),
 );
@@ -48,7 +48,7 @@ const example = Effect.fn("example")(function* (name: string) {
   if (hit?.stamp === stamp) return hit.value;
   const loaded = yield* (yield* SceneLoader).load(file, Option.none());
   const timed = yield* Stream.runCollect(
-    (yield* Prover).outcomes(loaded.scene, loaded.checks),
+    (yield* Checker).outcomes(loaded.scene, loaded.checks),
   );
   const value = Schema.encodeSync(Loaded)(
     loadedOf(

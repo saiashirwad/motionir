@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { ParamsSchema, TraceSchema } from "@motionir/effect/schema";
 import { Property } from "../trace.ts";
-import { ProofFilter, Tab } from "../proofs.ts";
+import { CheckFilter, Tab } from "../checks.ts";
 
 export const Control = Schema.Literals(["button", "field"]);
 export type Control = typeof Control.Type;
@@ -31,10 +31,10 @@ export const Message = UiSchema.TaggedEnum({
   ReleasedResize: {},
   ResizedMain: { width: Schema.Finite, height: Schema.Finite },
   SelectedTab: { tab: Tab },
-  ToggledFilter: { filter: ProofFilter },
+  ToggledFilter: { filter: CheckFilter },
   Stepped: { by: Schema.Literals(["previous", "next"]) },
-  SelectedProof: { index: Schema.NullOr(Schema.Finite) },
-  HoveredProof: { index: Schema.NullOr(Schema.Finite) },
+  SelectedCheck: { index: Schema.NullOr(Schema.Finite) },
+  HoveredCheck: { index: Schema.NullOr(Schema.Finite) },
   PointedNode: { node: Schema.NullOr(Schema.String) },
   PickedChoice: { input: Schema.String, value: Schema.String },
   QueriedChoice: { input: Schema.String, query: Schema.String },

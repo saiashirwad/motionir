@@ -12,7 +12,7 @@ Commits are atomic: one logical change, `bun run check` and `bun run fmt:check` 
 
 The core (`packages/motionir`, `packages/svg`, `packages/lottie`) is synchronous functions over typed values with zero dependencies. It never imports `effect` and never reads the clock, files, the environment or the process; only `caller.ts` captures stack locations, used only by `build.ts` and `check()`.
 The core reports problems as data (`Issue[]`, `Outcome`, `EmitReport`). It throws only `SceneError` from the builder and `Error` for broken invariants, and never catches.
-Unknown input, the clock, files, processes, budgets, progress, typed errors and presentation live in `@motionir/effect` (`/schema`: codecs and `decodeIR`, browser-safe; main entry: the `SceneLoader` and `Prover` services) or in `@motionir/cli`.
+Unknown input, the clock, files, processes, budgets, progress, typed errors and presentation live in `@motionir/effect` (`/schema`: codecs and `decodeIR`, browser-safe; main entry: the `SceneLoader` and `Checker` services) or in `@motionir/cli`.
 The types in `ir.ts` and `types.ts` are the source of truth; schemas are annotated with them so drift is a type error.
 Semantic rules live in `validateIR` and `traceIssues`, not in schema filter bodies or CLI commands.
 Effect tooling and scripts do IO through Effect `FileSystem`, `Path` and `ChildProcess`, not `node:*` modules.

@@ -9,20 +9,21 @@ import {
 import { Failure, FileError } from "./errors.ts";
 import { Sheet } from "./sheet.ts";
 
-export const Proved = Schema.Struct({
+export const CheckResult = Schema.Struct({
   index: Schema.Int,
   ...TimedSchema.fields,
   sources: Schema.Record(Schema.String, LocationSchema),
 });
-export type Proved = typeof Proved.Type;
+export type CheckResult = typeof CheckResult.Type;
 
 const subject = { file: Schema.String, scene: Schema.String };
 
-export const ProveOutput = Schema.Struct({
+export const CheckOutput = Schema.Struct({
+  coverage: Schema.Literal("sampled"),
   ok: Schema.Boolean,
   ...subject,
   ms: Schema.Finite,
-  outcomes: Schema.Array(Proved),
+  outcomes: Schema.Array(CheckResult),
 });
 
 export const FrameOutput = Schema.Struct({
@@ -150,7 +151,7 @@ export const flagsOf = ({ params, time }: Trace) =>
 
 export const describe = (
   file: string,
-  { index, outcome, ms, sources }: Proved,
+  { index, outcome, ms, sources }: CheckResult,
 ) =>
   [
     `${outcome.status === "pass" ? "✓" : "✗"} ${index} ${outcome.label}  (${[

@@ -12,7 +12,7 @@ import {
 import { CliError } from "effect/cli";
 import type { Location, Scene } from "motionir";
 import { mkScene } from "motionir/ir";
-import type { Check } from "motionir/prove";
+import type { Check } from "motionir/check";
 import { LocationSchema, sceneModule } from "./schema.ts";
 
 export class SceneLoadError extends Schema.TaggedError<SceneLoadError>()(

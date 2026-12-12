@@ -34,17 +34,18 @@ function aggregateGroup(group: ReadonlyArray<TaskRunResult>) {
     (sum, value) => sum + value,
     0,
   );
-  const proverPassed = group.reduce(
-    (sum, entry) => sum + entry.proverPassed,
+  const checkerPassed = group.reduce(
+    (sum, entry) => sum + entry.checkerPassed,
     0,
   );
-  const proverFailed = group.reduce(
-    (sum, entry) => sum + entry.proverFailed,
+  const checkerFailed = group.reduce(
+    (sum, entry) => sum + entry.checkerFailed,
     0,
   );
-  const unknowns = group.map((entry) => entry.proverUnknown);
-  const proverUnknownTotal = unknowns.reduce((sum, value) => sum + value, 0);
-  const proverTotal = group.reduce((sum, entry) => sum + entry.proverTotal, 0);
+  const checkerTotal = group.reduce(
+    (sum, entry) => sum + entry.checkerTotal,
+    0,
+  );
   const durations = group.map((entry) => entry.durationMs);
   const tokens = group
     .map((entry) => entry.usage?.totalTokens)
@@ -58,11 +59,9 @@ function aggregateGroup(group: ReadonlyArray<TaskRunResult>) {
     checksTotal,
     oracleViolationsTotal,
     oracleViolations: spreadOf(violations),
-    proverPassed,
-    proverFailed,
-    proverUnknownTotal,
-    proverUnknown: spreadOf(unknowns),
-    proverTotal,
+    checkerPassed,
+    checkerFailed,
+    checkerTotal,
     durations,
     tokens,
     outputTokens,
@@ -89,11 +88,9 @@ export function summarizeByCondition(
         agg.checksTotal === 0 ? 0 : agg.checksPassed / agg.checksTotal,
       oracleViolationsTotal: agg.oracleViolationsTotal,
       oracleViolations: agg.oracleViolations,
-      proverPassed: agg.proverPassed,
-      proverFailed: agg.proverFailed,
-      proverUnknownTotal: agg.proverUnknownTotal,
-      proverUnknown: agg.proverUnknown,
-      proverTotal: agg.proverTotal,
+      checkerPassed: agg.checkerPassed,
+      checkerFailed: agg.checkerFailed,
+      checkerTotal: agg.checkerTotal,
       totalDurationMs: agg.durations.reduce((sum, value) => sum + value, 0),
       durationMs: spreadOf(agg.durations),
       ...(agg.tokens.length > 0
@@ -132,11 +129,9 @@ export function summarizeByTrack(
         checksTotal: agg.checksTotal,
         oracleViolationsTotal: agg.oracleViolationsTotal,
         oracleViolations: agg.oracleViolations,
-        proverPassed: agg.proverPassed,
-        proverFailed: agg.proverFailed,
-        proverUnknownTotal: agg.proverUnknownTotal,
-        proverUnknown: agg.proverUnknown,
-        proverTotal: agg.proverTotal,
+        checkerPassed: agg.checkerPassed,
+        checkerFailed: agg.checkerFailed,
+        checkerTotal: agg.checkerTotal,
         durationMs: spreadOf(agg.durations),
         ...(agg.tokens.length > 0 ? { tokens: spreadOf(agg.tokens) } : {}),
       });
@@ -174,11 +169,9 @@ export function summarizeByTask(
         checksPassed: spreadOf(group.map((entry) => entry.checksPassed)),
         oracleViolationsTotal: agg.oracleViolationsTotal,
         oracleViolations: agg.oracleViolations,
-        proverPassed: agg.proverPassed,
-        proverFailed: agg.proverFailed,
-        proverUnknownTotal: agg.proverUnknownTotal,
-        proverUnknown: agg.proverUnknown,
-        proverTotal: agg.proverTotal,
+        checkerPassed: agg.checkerPassed,
+        checkerFailed: agg.checkerFailed,
+        checkerTotal: agg.checkerTotal,
         durationMs: spreadOf(agg.durations),
         ...(agg.tokens.length > 0 ? { tokens: spreadOf(agg.tokens) } : {}),
       });
@@ -231,15 +224,12 @@ const formatTaskCell = (
   const bugs = multi
     ? `${stats.oracleViolationsTotal} bugs (${stats.oracleViolations.min}–${stats.oracleViolations.max})`
     : `${stats.oracleViolationsTotal} bugs`;
-  const unk = multi
-    ? `${stats.proverUnknownTotal} unk (${stats.proverUnknown.min}–${stats.proverUnknown.max})`
-    : `${stats.proverUnknownTotal} unk`;
   const time = multi
     ? `${sec(stats.durationMs.mean)} (${sec(stats.durationMs.min)}–${sec(stats.durationMs.max)})`
     : sec(stats.durationMs.mean);
   const tokens =
     stats.tokens === undefined ? "—" : `${tok(stats.tokens.mean)} tok`;
-  return `${rate} · ${bugs} · ${unk} · ${time} · ${tokens}`;
+  return `${rate} · ${bugs} · ${time} · ${tokens}`;
 };
 
 export function renderMarkdownSummary(report: BenchmarkReport): string {
@@ -261,15 +251,14 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
     `- Generated: \`${report.generatedAt}\``,
     `- Agent: \`${report.agentCommand}\``,
     `- Repeats: ${report.repeats}`,
-    `- Check budget: ${report.budgetSeconds}s`,
     "",
     "## Summary",
     "",
-    "| Condition | Oracle Pass Rate | Real Bugs (Oracle) | Prover Verdicts (P/F/U) | Prover Unknowns | Duration | Tokens |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| Condition | Oracle Pass Rate | Oracle violations | Checker (pass/fail) | Duration | Tokens |",
+    "| --- | --- | --- | --- | --- | --- |",
     ...report.summaries.map(
       (summary) =>
-        `| ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${formatCountSpread(summary.oracleViolationsTotal, summary.oracleViolations, multi)} | ${summary.proverPassed}/${summary.proverFailed}/${summary.proverUnknownTotal} | ${formatCountSpread(summary.proverUnknownTotal, summary.proverUnknown, multi)} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
+        `| ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${formatCountSpread(summary.oracleViolationsTotal, summary.oracleViolations, multi)} | ${summary.checkerPassed}/${summary.checkerFailed} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
     ),
   ];
 
@@ -278,11 +267,11 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
       "",
       "## By Track",
       "",
-      "| Track | Condition | Oracle Pass Rate | Real Bugs (Oracle) | Prover (P/F/U) | Duration | Tokens |",
+      "| Track | Condition | Oracle Pass Rate | Oracle violations | Checker (pass/fail) | Duration | Tokens |",
       "| --- | --- | --- | --- | --- | --- | --- |",
       ...report.trackSummaries.map(
         (summary) =>
-          `| ${summary.track} | ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${formatCountSpread(summary.oracleViolationsTotal, summary.oracleViolations, multi)} | ${summary.proverPassed}/${summary.proverFailed}/${summary.proverUnknownTotal} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
+          `| ${summary.track} | ${summary.condition} | ${summary.runsPassed}/${summary.runsTotal} (${pct(summary.passRate)}) | ${formatCountSpread(summary.oracleViolationsTotal, summary.oracleViolations, multi)} | ${summary.checkerPassed}/${summary.checkerFailed} | ${formatDurationSpread(summary.durationMs, multi)} | ${formatTokenSpread(summary.tokens, multi)} |`,
       ),
     );
   }
@@ -312,34 +301,14 @@ export function renderMarkdownSummary(report: BenchmarkReport): string {
         lines.push(`- Load error: ${entry.loadError}`);
       } else {
         for (const check of bad) {
-          const proverTag =
-            check.proverStatus === undefined
+          const checkerTag =
+            check.checkerStatus === undefined
               ? ""
-              : ` [prover: ${check.proverStatus}]`;
+              : ` [checker: ${check.checkerStatus}]`;
           lines.push(
-            `- [${check.status}] (${check.kind})${proverTag} ${check.label}${check.message === undefined ? "" : `: ${check.message}`}`,
+            `- [${check.status}] (${check.kind})${checkerTag} ${check.label}${check.message === undefined ? "" : `: ${check.message}`}`,
           );
         }
-      }
-      lines.push("");
-    }
-  }
-
-  const passingWithUnknowns = report.results.filter(
-    (entry) => entry.passed && entry.proverUnknown > 0,
-  );
-  if (passingWithUnknowns.length > 0) {
-    lines.push("", "## Prover Unknowns on Oracle-Passing Runs", "");
-    for (const entry of passingWithUnknowns) {
-      const unknowns = entry.checks.filter(
-        (check) => check.proverStatus === "unknown",
-      );
-      const repeatTag = multi ? ` r${entry.repeat}/${report.repeats}` : "";
-      lines.push(`### \`${entry.taskId}\` (${entry.condition}${repeatTag})`);
-      for (const check of unknowns) {
-        lines.push(
-          `- [prover: unknown] ${check.label}${check.proverMessage === undefined ? "" : `: ${check.proverMessage}`}`,
-        );
       }
       lines.push("");
     }

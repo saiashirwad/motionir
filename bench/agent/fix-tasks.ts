@@ -1,13 +1,13 @@
 import { apart, fits, legible, onStage, readableSize } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 import {
   choiceCheck,
   durationCheck,
   layerCheck,
-  proveIf,
+  checkIf,
   sizeCheck,
 } from "./helpers.ts";
-import type { BenchmarkTask, PlannedProveCheck, ShapeCheck } from "./types.ts";
+import type { BenchmarkTask, PlannedCheck, ShapeCheck } from "./types.ts";
 
 const brokenDiagramScene = `import { keyframes, scene, time } from "motionir";
 
@@ -169,8 +169,8 @@ export const fixTasks: ReadonlyArray<BenchmarkTask> = [
         packet.check,
       ];
 
-      const proveChecks: ReadonlyArray<PlannedProveCheck> = [
-        proveIf(
+      const behaviorChecks: ReadonlyArray<PlannedCheck> = [
+        checkIf(
           "Packet badge never overlaps callout box",
           [
             ["packet", packet.id],
@@ -178,7 +178,7 @@ export const fixTasks: ReadonlyArray<BenchmarkTask> = [
           ],
           () => apart(packet.id!, calloutBox.id!),
         ),
-        proveIf(
+        checkIf(
           "Worker label fits inside worker box in both densities",
           [
             ["workerLabel", workerLabel.id],
@@ -186,7 +186,7 @@ export const fixTasks: ReadonlyArray<BenchmarkTask> = [
           ],
           () => fits(workerLabel.id!, workerBox.id!),
         ),
-        proveIf(
+        checkIf(
           "Nodes, callout box, and packet stay on stage",
           [
             ["gatewayBox", gatewayBox.id],
@@ -202,7 +202,7 @@ export const fixTasks: ReadonlyArray<BenchmarkTask> = [
               .and(onStage(calloutBox.id!))
               .and(onStage(packet.id!)),
         ),
-        proveIf(
+        checkIf(
           "Service nodes and callout box never collide",
           [
             ["gatewayBox", gatewayBox.id],
@@ -218,7 +218,7 @@ export const fixTasks: ReadonlyArray<BenchmarkTask> = [
               calloutBox.id!,
             ),
         ),
-        proveIf(
+        checkIf(
           "All diagram labels are legible in both themes",
           [
             ["title", title.id],
@@ -264,7 +264,7 @@ export const fixTasks: ReadonlyArray<BenchmarkTask> = [
           check: check("Text is at least 12px", readableSize({ min: 12 })),
         },
       ];
-      return { shapeChecks, proveChecks };
+      return { shapeChecks, behaviorChecks };
     },
   },
 ];

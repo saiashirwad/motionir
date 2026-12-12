@@ -1,21 +1,21 @@
 ---
 name: motionir
-description: Author, prove, and visually inspect 2D programmatic diagrams and motion scenes in motionir using the write -> prove --json -> frame/sheet -> fix feedback loop.
+description: Author, check, and visually inspect 2D programmatic diagrams and motion scenes in motionir using the write -> check --json -> frame/sheet -> fix feedback loop.
 ---
 
 # Authoring motionir Scenes
 
-Build scenes with a tight verification loop: every invariant is checked deterministically over all timelines and static variants.
+A failed check gives you a state to replay. A pass means the search found no violation in sampled states. Inspect important poses and variants separately, especially when the motion depends on continuous inputs.
 
 ## The Loop
 
 1. **Author** `scene.ts`: export one `scene(...)` attaching checks directly as the third argument `(refs) => [...]`.
-2. **Prove**: run `bun run motionir prove scene.ts --json` (or `motionir prove scene.ts --json` if installed on `PATH`).
+2. **Check**: run `bun run motionir check scene.ts --json` (or `motionir check scene.ts --json` if installed on `PATH`).
 3. **Inspect failures & visuals**:
    - On any `"fail"`, render its counterexample: `motionir frame scene.ts --check <index> --json`, then open/inspect the output PNG (failing layers are outlined).
    - Run `motionir sheet scene.ts --json` and inspect the contact sheet PNG to check composition, alignment, typography, and motion across timestamps and variant values.
-4. **Fix & repeat** until `prove --json` prints `"ok": true`, and the contact sheet looks right.
-5. **Optional emit check**: `motionir emit scene.ts --strict --json` to verify clean SVG/Lottie lowering with zero dropped features.
+4. **Fix & repeat** until `check --json` prints `"ok": true`, and the contact sheet looks right.
+5. **Optional emit check**: `motionir emit scene.ts --strict --json` fails on dropped features. Read the reports for approximations and baked curves, then inspect the exported motion.
 
 ## API Essentials
 
@@ -47,7 +47,7 @@ import {
   within,
 } from "motionir/expr";
 import { inter, notoSansJP } from "motionir/fonts";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 ```
 
 - **Scene**: `scene({ size: [w, h], duration, fonts? }, (s) => ({ ...refs }), (refs) => [...])`. Exposed `.checks` on the returned scene.
@@ -82,13 +82,14 @@ Key semantics:
 | `shown(layer)` / `says(text, ...vals)` / `overlaps(a, b)`                                                                                                                       | Boolean predicates composable with `.and()`, `.or()`, `.not()`, `.implies()`                                    |
 | `left`, `right`, `top`, `bottom`, `width`, `height`, `centerX`, `centerY`, `gap(a, b)`, `opacity`, `scaleX`, `scaleY`, `prop(layer, channel)`, `clock(c)`, `now`, `chars(text)` | Numeric expressions with `.add`, `.sub`, `.mul`, `.min`, `.max`, `.abs`, `.ge`, `.le`, `.gt`, `.lt`, `.between` |
 
-## Reading `prove --json` and Counterexamples
+## Reading `check --json` and Counterexamples
 
-`motionir prove scene.ts --json` emits one JSON line (exit `0` when `ok: true`, `1` on failing checks, `2` on load/build error):
+`motionir check scene.ts --json` emits one JSON line (exit `0` when `ok: true`, `1` on failing checks, `2` on load/build error):
 
 ```json
 {
   "ok": false,
+  "coverage": "sampled",
   "outcomes": [
     {
       "index": 1,
@@ -125,7 +126,7 @@ Key semantics:
 ```ts
 import { cubic, keyframes, scene } from "motionir";
 import { apart, fits, legible, onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 export const requestFlow = scene(
   { size: [600, 300], duration: 3 },
@@ -161,7 +162,7 @@ export const requestFlow = scene(
 ```ts
 import { scene } from "motionir";
 import { apart, onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 export const bugDiagramOverlap = scene(
   { size: [400, 200], duration: 2 },

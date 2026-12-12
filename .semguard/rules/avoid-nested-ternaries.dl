@@ -1,4 +1,0 @@
-% Do not put one ternary inside another.
-% Trait: avoid-nested-ternaries (devinjameson/effect-traits), via ts-semguard.
-nested_ternary(File, Line) :- ts:expr(E, _, "conditional", _, File, Line), ts:operand(E, _, C), ts:expr(C, _, "conditional", _, _, _).
-nested_ternary(File, Line)

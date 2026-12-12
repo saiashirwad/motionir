@@ -1,5 +1,5 @@
 import type { Binding, Param, Scene, SceneIR, Trace } from "motionir";
-import type { Check } from "motionir/prove";
+import type { Check } from "motionir/check";
 import { at } from "motionir/query";
 
 export interface OracleOptions {

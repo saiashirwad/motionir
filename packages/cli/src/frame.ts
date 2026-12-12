@@ -1,4 +1,4 @@
-import { Prover, SceneLoader, type LoadedScene } from "@motionir/effect";
+import { Checker, SceneLoader, type LoadedScene } from "@motionir/effect";
 import { Console, Effect, Option, Path, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { InputError } from "./errors.ts";
@@ -75,7 +75,7 @@ export const frame = Command.make(
     param,
     check: Flag.Int("check").pipe(
       Flag.withDescription(
-        "Draw the counterexample of this failing check, by its number in prove, with its layers outlined",
+        "Draw the counterexample of this failing check, by its number in motionir check, with its layers outlined",
       ),
       Flag.optional,
     ),
@@ -90,7 +90,7 @@ export const frame = Command.make(
   Effect.fn(
     function* (input) {
       const loader = yield* SceneLoader;
-      const prover = yield* Prover;
+      const checker = yield* Checker;
       const loaded = yield* loader.load(input.file, input.scene);
       const { ir } = loaded.scene;
       const stray = input.mark.find((id) => !Object.hasOwn(ir.layers, id));
@@ -109,7 +109,7 @@ export const frame = Command.make(
           ),
         onSome: Effect.fn(function* (index) {
           const [timed] = yield* Stream.runCollect(
-            prover.outcomes(
+            checker.outcomes(
               loaded.scene,
               loaded.checks.slice(index - 1, index),
             ),
@@ -141,17 +141,16 @@ export const frame = Command.make(
   ),
   Command.withExamples([
     {
-      command:
-        "motionir frame examples/lamp.ts --at 1.2 --param brightness=10 --param power=off",
-      description: "One frame at 1.2 s with low brightness and power off",
+      command: "motionir frame examples/kinetic.ts --at 6",
+      description: "The swallow at totality",
     },
     {
       command:
-        "motionir frame examples/lamp.ts --at 0 --at 0.5 --at 1 -o strip.png",
+        "motionir frame examples/kinetic.ts --at 0 --at 3 --at 6 -o strip.png",
       description: "Three moments in one image",
     },
     {
-      command: "motionir frame examples/bug-toast-overlap.ts --check 1",
+      command: "motionir frame examples/bug-diagram-overlap.ts --check 1",
       description:
         "The moment check 1 fails, with the layers at fault outlined",
     },
@@ -175,10 +174,10 @@ export const sheet = Command.make(
   Effect.fn(
     function* (input) {
       const loader = yield* SceneLoader;
-      const prover = yield* Prover;
+      const checker = yield* Checker;
       const loaded = yield* loader.load(input.file, input.scene);
       const timed = yield* Stream.runCollect(
-        prover.outcomes(loaded.scene, loaded.checks),
+        checker.outcomes(loaded.scene, loaded.checks),
       );
       yield* shoot(
         loaded,
@@ -201,7 +200,7 @@ export const sheet = Command.make(
   ),
   Command.withExamples([
     {
-      command: "motionir sheet examples/bug-toast-overlap.ts --json",
+      command: "motionir sheet examples/bug-diagram-overlap.ts --json",
       description: "One image to look at, and what each cell shows as JSON",
     },
   ]),

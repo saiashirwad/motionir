@@ -1,5 +1,5 @@
 import {
-  Prover,
+  Checker,
   SceneLoader,
   SceneLoadError,
   type LoadedScene,
@@ -16,7 +16,7 @@ import {
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { SceneIR } from "motionir";
-import type { Counterexample, Outcome } from "motionir/prove";
+import type { Counterexample, Outcome } from "motionir/check";
 import { ChecksFailed, FileError, GitError, InputError } from "./errors.ts";
 import { Git, type ChangedFile } from "./Git.ts";
 import { json, scene } from "./input.ts";
@@ -671,7 +671,7 @@ export const diff = Command.make(
 
       const git = yield* Git;
       const loader = yield* SceneLoader;
-      const prover = yield* Prover;
+      const checker = yield* Checker;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
 
@@ -973,19 +973,19 @@ export const diff = Command.make(
                 ? Option.some(headSide.loaded)
                 : Option.none<LoadedScene>();
 
-            const proveLoaded = (loaded: Option.Option<LoadedScene>) =>
+            const checkLoaded = (loaded: Option.Option<LoadedScene>) =>
               Option.match(loaded, {
                 onNone: () => Effect.succeed<ReadonlyArray<Outcome>>([]),
                 onSome: (each) =>
-                  prover.outcomes(each.scene, each.checks).pipe(
+                  checker.outcomes(each.scene, each.checks).pipe(
                     Stream.map(({ outcome }) => outcome),
                     Stream.runCollect,
                   ),
               });
 
             const [beforeOutcomes, afterOutcomes] = yield* Effect.all([
-              proveLoaded(baseLoaded),
-              proveLoaded(headLoaded),
+              checkLoaded(baseLoaded),
+              checkLoaded(headLoaded),
             ]);
 
             let status: "added" | "modified" | "removed" | "renamed";
@@ -1046,11 +1046,9 @@ export const diff = Command.make(
     (effect, input) => reporting(input.json)(effect),
   ),
 ).pipe(
-  Command.withShortDescription(
-    "Diff proved behaviour between two git revisions",
-  ),
+  Command.withShortDescription("Diff check results between two git revisions"),
   Command.withDescription(
-    "Prove changed scene files between two git revisions (or a revision and the local working tree) and report newly failing, newly passing, added, removed, renamed, changed counterexamples, and scene load errors. Exits 1 when error-severity regressions or broken scenes appear.",
+    "Check changed scene files between two git revisions (or a revision and the local working tree) and report newly failing, newly passing, added, removed, renamed, changed counterexamples, and scene load errors. Exits 1 when error-severity regressions or broken scenes appear.",
   ),
   Command.withExamples([
     {

@@ -8,7 +8,7 @@ import {
   Git,
   Renderer,
 } from "@motionir/cli";
-import { Prover, SceneLoader, SceneLoadError } from "@motionir/effect";
+import { Checker, SceneLoader, SceneLoadError } from "@motionir/effect";
 import { describe, expect, test } from "bun:test";
 import {
   Effect,
@@ -30,7 +30,7 @@ import {
   type Check,
   type Counterexample,
   type Outcome,
-} from "motionir/prove";
+} from "motionir/check";
 
 const run = Command.runWith(cli, { version: "0.0.0" });
 
@@ -161,7 +161,7 @@ const makeFakeLayer = (config: {
     },
   });
 
-  const fakeProver = Layer.succeed(Prover, {
+  const fakeChecker = Layer.succeed(Checker, {
     outcomes: (target) =>
       Stream.fromIterable(
         (outcomesByIr.get(target.ir) ?? []).map((outcome) => ({
@@ -174,7 +174,7 @@ const makeFakeLayer = (config: {
   return Layer.mergeAll(
     fakeGit,
     fakeLoader,
-    fakeProver,
+    fakeChecker,
     unusedRenderer,
     TestConsole.layer,
   ).pipe(Layer.provideMerge(BunServices.layer));
@@ -240,7 +240,7 @@ describe("describeFailure sentence rendering", () => {
   });
 });
 
-describe("motionir diff with fake Git, SceneLoader and Prover", () => {
+describe("motionir diff with fake Git, SceneLoader and Checker", () => {
   const baseScene = scene({ size: [360, 300], duration: 12 }, (s) => {
     const upload = s.choice("upload", ["hidden", "uploading", "done"], {
       initial: "hidden",
@@ -584,7 +584,7 @@ describe("motionir diff integration against a real temp git repo", () => {
 
   const sceneV1 = `import { scene } from "motionir";
 import { fits, onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
   const mode = s.choice("mode", ["idle", "active"]);
@@ -604,7 +604,7 @@ export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
 
   const sceneV2 = `import { scene } from "motionir";
 import { fits, legible, onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
   const mode = s.choice("mode", ["idle", "active"]);
@@ -647,7 +647,7 @@ export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
 
         const repoLayer = Layer.mergeAll(
           SceneLoader.layer,
-          Prover.layer,
+          Checker.layer,
           unusedRenderer,
           Git.layerAt(repo),
           TestConsole.layer,
@@ -724,7 +724,7 @@ export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
 
         const passing = `import { scene } from "motionir";
 import { onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
   const b = s.rect("b", { size: [40, 40], offset: [100, 50], fill: "#fff" });
   return { b };
@@ -739,7 +739,7 @@ export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
 
         const repoLayer = Layer.mergeAll(
           SceneLoader.layer,
-          Prover.layer,
+          Checker.layer,
           unusedRenderer,
           Git.layerAt(repo),
           TestConsole.layer,
@@ -799,7 +799,7 @@ export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
           path.join(repo, "with-import.ts"),
           `import { scene } from "motionir";
 import { onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 import { bg } from "./tokens.ts";
 export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
   const b = s.rect("b", { size: [40, 40], offset: [100, 50], fill: bg });

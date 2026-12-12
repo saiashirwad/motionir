@@ -14,7 +14,7 @@ import {
   onStage,
   readableSize,
 } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 const metrics = [
   { label: "Ingress 12ms", value: 120, color: "#0284c7" },

@@ -6,17 +6,17 @@ import { Frames } from "../frames.ts";
 import { Loaded } from "../load.ts";
 import {
   failed,
-  liveProofs,
+  liveChecks,
   stepIndex,
   subtree,
-  visibleProofs,
-  type ProofItem,
-} from "../proofs.ts";
+  visibleChecks,
+  type CheckItem,
+} from "../checks.ts";
 import { type Action, Act, act, Copy, copy, Transport } from "../transport.ts";
 import { asideView } from "./aside.ts";
 import { Message } from "./message.ts";
 import { panelBar } from "./panel.ts";
-import { proofsPanel } from "./proofs.ts";
+import { checksPanel } from "./checks.ts";
 import { sourceText } from "./source.ts";
 import { stageView } from "./stage.ts";
 import { contextOf, initial, Model } from "./state.ts";
@@ -25,7 +25,7 @@ import { timelinePanel } from "./timelines.ts";
 type Step = Component.Step<Model, Message, never>;
 type Fields = Partial<Model>;
 
-const actionsOf = (item: ProofItem | undefined): ReadonlyArray<Action> =>
+const actionsOf = (item: CheckItem | undefined): ReadonlyArray<Action> =>
   item?.status === "fail" && item.counterexample !== undefined
     ? [{ kind: "replay", trace: item.counterexample.trace }]
     : [];
@@ -43,10 +43,10 @@ const withActions = (
 
 const choose = (
   $: Step,
-  proofs: ReadonlyArray<ProofItem>,
+  checks: ReadonlyArray<CheckItem>,
   index: number | null,
 ): Component.Step<Model, Message, never, Act> => {
-  const item = index === null ? undefined : proofs[index];
+  const item = index === null ? undefined : checks[index];
   return withActions(
     $,
     {
@@ -60,7 +60,7 @@ const choose = (
 };
 
 const liveOf = (loaded: Loaded, trace: Trace) =>
-  liveProofs(loaded.scene, loaded.proofs, trace);
+  liveChecks(loaded.scene, loaded.checks, trace);
 
 const transportChanges = Stream.unwrap(
   Effect.map(Transport, (transport) =>
@@ -131,7 +131,7 @@ export const PlaygroundNoDeps = Html.component({
       const item =
         $.model.selected === null
           ? undefined
-          : $.props.loaded.proofs[$.model.selected];
+          : $.props.loaded.checks[$.model.selected];
       const keep =
         item !== undefined &&
         (filter === "all" || (filter === "failed") === failed(item));
@@ -144,14 +144,14 @@ export const PlaygroundNoDeps = Html.component({
     },
     Stepped: ($, { by }) => {
       const next = stepIndex(
-        visibleProofs($.props.loaded.proofs, $.model.filter),
+        visibleChecks($.props.loaded.checks, $.model.filter),
         $.model.selected,
         by === "next" ? 1 : -1,
       );
-      return choose($, $.props.loaded.proofs, next < 0 ? null : next);
+      return choose($, $.props.loaded.checks, next < 0 ? null : next);
     },
-    SelectedProof: ($, { index }) => choose($, $.props.loaded.proofs, index),
-    HoveredProof: ($, { index }) => $.evolve({ hovered: index }),
+    SelectedCheck: ($, { index }) => choose($, $.props.loaded.checks, index),
+    HoveredCheck: ($, { index }) => $.evolve({ hovered: index }),
     PointedNode: ($, { node }) => $.evolve({ pointed: node }),
     PickedChoice: ($, { input, value }) =>
       $.run(
@@ -204,7 +204,7 @@ export const PlaygroundNoDeps = Html.component({
       const item =
         $.model.selected === null
           ? undefined
-          : $.props.loaded.proofs[$.model.selected];
+          : $.props.loaded.checks[$.model.selected];
       return item === undefined
         ? $.model
         : $.run(Copy.make({ text: JSON.stringify(item, null, 2) })).evolve({
@@ -231,7 +231,7 @@ export const PlaygroundNoDeps = Html.component({
         if (event.key === "ArrowUp" || event.key === "k")
           return Message.Stepped({ by: "previous" });
         if (event.key === "Escape")
-          return Message.SelectedProof({ index: null });
+          return Message.SelectedCheck({ index: null });
         if (event.key === " " && model.focus !== "button")
           return Message.PressedToggle();
         return undefined;
@@ -270,11 +270,11 @@ export const PlaygroundNoDeps = Html.component({
           h.div
             .class("panel-body")
             .children(
-              proofsPanel(
+              checksPanel(
                 h,
                 model,
                 context,
-                visibleProofs(context.proofs, model.filter),
+                visibleChecks(context.checks, model.filter),
               ),
               timelinePanel(h, model, context, "clocks"),
               timelinePanel(h, model, context, "properties"),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { keyframes, scene, time, type Scene, type Trace } from "motionir";
-import type { Check } from "motionir/prove";
+import type { Check } from "motionir/check";
 import { architecture } from "./fixtures/architecture.ts";
 import { protocol } from "./fixtures/protocol.ts";
 import { telemetry } from "./fixtures/telemetry.ts";

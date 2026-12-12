@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { cubic, easing, keyframes, scene, time } from "motionir";
 import { fits, onStage } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 import { at } from "motionir/query";
 import { bugDiagramOverlap } from "../../examples/bug-diagram-overlap.ts";
 import { requestFlow } from "../../examples/request-flow.ts";
@@ -201,7 +201,7 @@ test("oracle catches M2 opacity slack, endpoint step, loop, range cut, and overs
   expect(at(sOver, rOver.violation!).holds(cOver.holds)).toBe(false);
 });
 
-test("oracle passes valid overshoot scenes deterministically even when prover returns unknown", () => {
+test("oracle passes valid overshoot scenes deterministically", () => {
   const safeSpring = scene({ size: [400, 200], duration: 2 }, (s) => {
     const side = s.choice("side", ["left", "right"]);
     const pill = s.rect("pill", {

@@ -27,7 +27,7 @@ import {
   within,
   type Predicate,
 } from "motionir/expr";
-import { check, prove, summarize, type Outcome } from "motionir/prove";
+import { check, runChecks, summarize, type Outcome } from "motionir/check";
 import { intervals } from "motionir/query";
 import { decodeIR } from "@motionir/effect/schema";
 import { expr, scenarios } from "./support/internal.ts";
@@ -35,7 +35,7 @@ import { expr, scenarios } from "./support/internal.ts";
 type Failed = Extract<Outcome, { status: "fail" }>;
 
 const run = (target: SceneLike, spec: Predicate) =>
-  prove(target, [check("c", spec)]);
+  runChecks(target, [check("c", spec)]);
 
 const failure = (target: SceneLike, spec: Predicate): Failed => {
   const outcome = run(target, spec).outcomes.at(-1)!;
@@ -63,6 +63,38 @@ const crossing = (end: number) =>
   });
 
 describe("apart", () => {
+  test("finds short crossings near either end of a segment in time or a range", () => {
+    for (const driver of ["time", "range", "mixed"]) {
+      for (const x of [30, 123, 390]) {
+        const target = scene({ size: [420, 40], duration: 1 }, (s) => {
+          const clock =
+            driver === "time"
+              ? time
+              : s.range("p", { min: 0, max: 1, initial: 0 });
+          s.rect("fixed", {
+            size: [1, 1],
+            offset:
+              driver === "mixed"
+                ? keyframes(time, [0, [x, 30]], [0.5, [x, 10]], [1, [x, 30]])
+                : [x, 10],
+          });
+          s.rect("moving", {
+            size: [1, 1],
+            offset: keyframes(clock, [0, [10, 10]], [1, [410, 10]]),
+          });
+        });
+        const { trace } = failure(
+          target,
+          apart("fixed", "moving"),
+        ).counterexample;
+        const position =
+          driver === "time" ? trace.time : Number(trace.params.p);
+        expect(Math.abs(10 + 400 * position - x)).toBeLessThan(1);
+        if (driver === "mixed") near(trace.time, 0.5);
+      }
+    }
+  });
+
   test("passes when nodes never meet", () => {
     const { refs, ...rest } = crossing(200);
     passes({ refs, ...rest }, apart(refs.a, refs.b));
@@ -356,7 +388,7 @@ describe("legible", () => {
     expect((found.data as { contrast: number }).contrast).toBeCloseTo(1, 5);
   });
 
-  test("gradient backgrounds prove high-contrast stops and catch low-contrast stops", () => {
+  test("gradient backgrounds accept high-contrast stops and catch low-contrast stops", () => {
     const high = scene({ size: [200, 100] }, (s) => {
       const bg = s.rect("bg", {
         size: [200, 100],
@@ -430,7 +462,7 @@ describe("legible", () => {
     passes(clipped, onStage(clipped.refs.win.ticker));
   });
 
-  test("the anchored metrics box governs inside proofs", () => {
+  test("the anchored metrics box governs inside checks", () => {
     const row = scene({ size: [200, 100] }, (s) => {
       const left = s.rect("left", { size: [60, 40], offset: [130, 50] });
       const around = s.rect("around", { size: [60, 40], offset: [100, 50] });
@@ -601,11 +633,11 @@ describe("dependencies", () => {
 describe("reports", () => {
   const two = crossing(0);
 
-  test("decoded IR can be proved directly", () => {
+  test("decoded IR can be checked directly", () => {
     const decoded = Effect.runSync(
       decodeIR(JSON.parse(JSON.stringify(two.ir))),
     );
-    const report = prove(decoded, [check("apart", apart("a", "b"))]);
+    const report = runChecks(decoded, [check("apart", apart("a", "b"))]);
     expect(report.ok).toBe(false);
     expect(report.outcomes[0]!.status).toBe("fail");
   });
@@ -623,7 +655,7 @@ describe("reports", () => {
       severity: "warning",
     });
     const stage = check("on stage", onStage("a"));
-    const report = prove(target, [warn, stage]);
+    const report = runChecks(target, [warn, stage]);
     expect(report.outcomes.map((o) => [o.label, o.status, o.severity])).toEqual(
       [
         ["never touch", "fail", "warning"],
@@ -636,13 +668,13 @@ describe("reports", () => {
       pass: 1,
       fail: 1,
     });
-    expect(prove(target, [warn, check("strict", apart("a", "b"))]).ok).toBe(
+    expect(runChecks(target, [warn, check("strict", apart("a", "b"))]).ok).toBe(
       false,
     );
   });
 
-  test("a check that throws is a defect and propagates out of prove", () => {
-    expect(() => prove(two, [check("missing", onStage("nope"))])).toThrow(
+  test("a check that throws is a defect and propagates out of runChecks", () => {
+    expect(() => runChecks(two, [check("missing", onStage("nope"))])).toThrow(
       "nope",
     );
   });
@@ -712,21 +744,21 @@ describe("performance", () => {
     check("shown", shown("card0")),
   ];
 
-  test("a ~40 layer scene proves well under two seconds", () => {
+  test("a ~40 layer scene checks well under two seconds", () => {
     expect(Object.keys(big.ir.layers).length).toBeGreaterThan(40);
     const started = performance.now();
-    const report = prove(big, bigChecks);
+    const report = runChecks(big, bigChecks);
     const elapsed = performance.now() - started;
     console.log(
-      `prove took ${elapsed.toFixed(0)}ms for ${report.outcomes.length} checks`,
+      `runChecks took ${elapsed.toFixed(0)}ms for ${report.outcomes.length} checks`,
     );
     expect(report.ok).toBe(true);
     expect(elapsed).toBeLessThan(2000);
   });
 
   test("every outcome carries where its check was declared", () => {
-    for (const outcome of prove(big, bigChecks).outcomes) {
-      expect(outcome.check.source?.file).toEndWith("test/prove.test.ts");
+    for (const outcome of runChecks(big, bigChecks).outcomes) {
+      expect(outcome.check.source?.file).toEndWith("test/check.test.ts");
       expect(outcome.check.source?.line).toBeGreaterThan(0);
     }
   });

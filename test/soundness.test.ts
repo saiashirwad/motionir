@@ -25,7 +25,7 @@ import {
   within,
   type Predicate,
 } from "motionir/expr";
-import { check, prove, type Check } from "motionir/prove";
+import { check, runChecks, type Check } from "motionir/check";
 import { at } from "motionir/query";
 import { architecture } from "./fixtures/architecture.ts";
 import { protocol } from "./fixtures/protocol.ts";
@@ -88,13 +88,13 @@ const touching = scene({ size: [400, 400], duration: 2 }, (s) => {
 });
 
 const failure = (target: Scene, item: Check) => {
-  const outcome = prove(target, [item]).outcomes.at(-1)!;
+  const outcome = runChecks(target, [item]).outcomes.at(-1)!;
   if (outcome.status !== "fail")
     throw new Error(`expected a failure, got ${outcome.status}`);
   return outcome;
 };
 
-describe("prove is sound", () => {
+describe("state checks against reference cases", () => {
   test("a 1 ms overlap between two fast rects is caught", () => {
     const found = failure(fast, check("apart", apart("a", "b")));
     const [during] = found.counterexample.during;
@@ -143,12 +143,12 @@ describe("prove is sound", () => {
     );
     expect(solved.fails).toEqual([]);
     expect(
-      prove(touching, [check("apart", apart("g/a", "g/b"))]).outcomes[0],
+      runChecks(touching, [check("apart", apart("g/a", "g/b"))]).outcomes[0],
     ).toMatchObject({ status: "pass" });
   });
 
   test("a group whose only child fades out still decides", () => {
-    const report = prove(fading, [
+    const report = runChecks(fading, [
       check("inside", inside("g", "frame")),
       check("on stage", onStage("g")),
       check("apart", apart("g", "rising")),
@@ -186,7 +186,7 @@ describe("prove is sound", () => {
       expect(
         failingIntervals(timeline, holds, 0, 1).fails.length,
       ).toBeGreaterThan(0);
-      expect(prove(empty, [check("nan", holds)]).outcomes[0]!.status).toBe(
+      expect(runChecks(empty, [check("nan", holds)]).outcomes[0]!.status).toBe(
         "fail",
       );
     }
@@ -555,7 +555,7 @@ describe("prove is sound", () => {
 
       for (const pred of picked) {
         const chk = check(`seed-${seed}`, pred);
-        const outcome = prove(s, [chk]).outcomes[0]!;
+        const outcome = runChecks(s, [chk]).outcomes[0]!;
         if (outcome.status === "fail") {
           failed++;
           if (at(s, outcome.counterexample.trace).holds(pred)) {
@@ -647,7 +647,7 @@ describe("counterexamples replay", () => {
   test("every failing outcome replays through the point evaluator", () => {
     let replayed = 0;
     for (const [target, checks] of fixtures) {
-      const report = prove(target, checks);
+      const report = runChecks(target, checks);
       for (const outcome of report.outcomes) {
         if (outcome.status !== "fail") continue;
         const trace = outcome.counterexample.trace;
@@ -660,14 +660,14 @@ describe("counterexamples replay", () => {
 });
 
 describe("speed", () => {
-  test("telemetry proves in under 100 ms warm", () => {
-    prove(telemetry, telemetry.checks);
+  test("telemetry checks in under 100 ms warm", () => {
+    runChecks(telemetry, telemetry.checks);
     const times = Array.from({ length: 5 }, () => {
       const started = performance.now();
-      prove(telemetry, telemetry.checks);
+      runChecks(telemetry, telemetry.checks);
       return performance.now() - started;
     }).sort((a, b) => a - b);
-    console.log(`telemetry prove: ${times[2]!.toFixed(1)} ms warm`);
+    console.log(`telemetry runChecks: ${times[2]!.toFixed(1)} ms warm`);
     expect(times[2]!).toBeLessThan(100);
   });
 });

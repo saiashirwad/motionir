@@ -4,11 +4,11 @@ import {
   EmitOutput,
   FrameOutput,
   Git,
-  ProveOutput,
+  CheckOutput,
   Renderer,
   type Sheet,
 } from "@motionir/cli";
-import { Prover, SceneLoader } from "@motionir/effect";
+import { Checker, SceneLoader } from "@motionir/effect";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   Console,
@@ -57,7 +57,7 @@ const RendererTest = Layer.effect(
 
 const TestLayer = Layer.mergeAll(
   SceneLoader.layer,
-  Prover.layer,
+  Checker.layer,
   RendererTest,
   Git.layer,
   TestConsole.layer,
@@ -78,15 +78,15 @@ const printed = <S extends Schema.Codec<any, any>>(schema: S) =>
 const diagram = "examples/bug-diagram-overlap.ts";
 const architecture = "test/fixtures/architecture.ts";
 
-describe("prove", () => {
+describe("check", () => {
   effect(
     "prints each check and a summary, and succeeds when all pass",
     Effect.gen(function* () {
-      yield* run(["prove", architecture]);
+      yield* run(["check", architecture]);
       const lines = (yield* TestConsole.logLines).map(String);
       expect(lines[0]).toStartWith("✓ 1 Diagram title is legible  (legible,");
       expect(lines.at(-1)).toMatch(
-        /^test\/fixtures\/architecture\.ts architecture: \d+ passed, 0 failed in \d+ ms$/,
+        /^test\/fixtures\/architecture\.ts architecture: \d+ passed, 0 failed in \d+ ms \(sampled states\)$/,
       );
     }),
   );
@@ -94,7 +94,7 @@ describe("prove", () => {
   effect(
     "fails with ChecksFailed and says where, why and when a check fails",
     Effect.gen(function* () {
-      const error = yield* Effect.flip(run(["prove", diagram]));
+      const error = yield* Effect.flip(run(["check", diagram]));
       expect(error).toMatchObject({ _tag: "ChecksFailed", failed: 2 });
       expect(String((yield* TestConsole.logLines)[0]).split("\n")).toEqual([
         expect.stringMatching(
@@ -111,11 +111,12 @@ describe("prove", () => {
   );
 
   effect(
-    "--json prints one document that decodes with ProveOutput",
+    "--json prints one document that decodes with CheckOutput",
     Effect.gen(function* () {
-      yield* Effect.flip(run(["prove", diagram, "--json"]));
+      yield* Effect.flip(run(["check", diagram, "--json"]));
       expect(yield* TestConsole.logLines).toHaveLength(1);
-      const report = yield* printed(ProveOutput);
+      const report = yield* printed(CheckOutput);
+      expect(report.coverage).toBe("sampled");
       expect(report).toMatchObject({ ok: false, file: diagram });
       expect(report.outcomes.map(({ outcome }) => outcome.status)).toEqual([
         "fail",
@@ -139,7 +140,7 @@ describe("prove", () => {
     "a missing file is a SceneLoadError with exit code 2, as JSON too",
     Effect.gen(function* () {
       const error = yield* Effect.flip(
-        run(["prove", "examples/nowhere.ts", "--json"]),
+        run(["check", "examples/nowhere.ts", "--json"]),
       );
       expect(error).toMatchObject({
         _tag: "SceneLoadError",
@@ -163,7 +164,7 @@ describe("prove", () => {
     "a scene that fails to build is located in its own source",
     Effect.gen(function* () {
       const error = yield* Effect.flip(
-        run(["prove", "packages/cli/test/fixtures/twice.ts"]),
+        run(["check", "packages/cli/test/fixtures/twice.ts"]),
       );
       expect(error).toMatchObject({
         _tag: "SceneLoadError",
