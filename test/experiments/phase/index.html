@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phase / Shift</title>
+  <style>
+    body {
+      margin: 0;
+      font: 14px system-ui;
+      color-scheme: light dark;
+    }
+    main {
+      max-width: 1120px;
+      margin: auto;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      border-radius: 10px;
+      cursor: ns-resize;
+      touch-action: none;
+    }
+    section {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 10px 0;
+    }
+    button {
+      font: inherit;
+      background: transparent;
+      color: inherit;
+      border: 1px solid #94869877;
+      border-radius: 24px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+    #listen {
+      background: #ffcc7a;
+      color: #211529;
+      font-weight: 600;
+      min-width: 142px;
+      border: 0;
+    }
+    input {
+      min-width: 0;
+      flex: 1;
+      accent-color: #ed613d;
+      cursor: pointer;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+      min-width: 54px;
+    }
+    p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    @media (max-width: 565px) {
+      section {
+        flex-wrap: wrap;
+      }
+      input {
+        order: -2;
+        flex-basis: 70%;
+      }
+      button {
+        font-size: 12px;
+        padding: 8px;
+      }
+      #listen {
+        min-width: 110px;
+      }
+      section {
+        gap: 6px;
+      }
+      output {
+        order: -1;
+      }
+    }
+  </style>
+  <main>
+    <canvas
+      tabindex="0"
+      role="slider"
+      aria-label="Bridge height"
+      aria-orientation="vertical"
+      width="1280"
+      height="720"
+    ></canvas>
+    <section>
+      <button id="listen">Play with sound</button
+      ><input
+        type="range"
+        min="0"
+        step=".001"
+        aria-label="Seek"
+      /><output></output><button data-time="6">Chord at 6s</button
+      ><button data-time="8">Chord at 8s</button>
+    </section>
+    <p>
+      Each crossing plays one note. Tap the image to move the line, or choose
+      when the chord should land.
+    </p>
+  </main>
+  <script type="module" src="./player.ts"></script>
+</html>
