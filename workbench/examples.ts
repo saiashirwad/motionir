@@ -13,10 +13,15 @@ export class ExampleLoadError extends Schema.TaggedError<ExampleLoadError>()(
   { name: Schema.String, reason: Schema.String },
 ) {}
 
+export class ExampleListError extends Schema.TaggedError<ExampleListError>()(
+  "ExampleListError",
+  { reason: Schema.String },
+) {}
+
 export class Examples extends Context.Service<
   Examples,
   {
-    readonly list: Effect.Effect<ReadonlyArray<string>>;
+    readonly list: Effect.Effect<ReadonlyArray<string>, ExampleListError>;
     get(
       name: string,
     ): Effect.Effect<Loaded, ExampleNotFound | ExampleLoadError>;
@@ -34,7 +39,9 @@ export class Examples extends Context.Service<
           Effect.flatMap(
             HttpClientResponse.schemaBodyJson(Schema.Array(Schema.String)),
           ),
-          Effect.orDie,
+          Effect.mapError(
+            (error) => new ExampleListError({ reason: error.message }),
+          ),
         );
       const get = Effect.fnUntraced(function* (name: string) {
         const failed = (error: { readonly message: string }) =>
@@ -56,7 +63,11 @@ export class Examples extends Context.Service<
 
 export class ListExamples extends Query.Service<ListExamples>()(
   "motionir/ListExamples",
-  { success: Schema.Array(Schema.String), staleTime: "5 seconds" },
+  {
+    success: Schema.Array(Schema.String),
+    error: ExampleListError,
+    staleTime: "5 seconds",
+  },
 ) {
   static readonly layer = this.toLayer(
     Effect.map(Examples, (examples) => () => examples.list),

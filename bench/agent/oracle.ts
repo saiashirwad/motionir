@@ -325,9 +325,10 @@ function cartesian<T>(
 function scenarioKey(
   params: Readonly<Record<string, string | number>>,
 ): string {
-  const sortedParams = Object.entries(params).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+  const sortedParams = Object.entries(params).sort(([a], [b]) => {
+    if (a < b) return -1;
+    return a > b ? 1 : 0;
+  });
   return JSON.stringify(sortedParams);
 }
 
@@ -490,9 +491,10 @@ function generateScenarios(
 
 export function formatTrace(trace: Trace): string {
   const parts: string[] = [`t=${Number(trace.time.toFixed(4))}s`];
-  const paramEntries = Object.entries(trace.params).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
+  const paramEntries = Object.entries(trace.params).sort(([a], [b]) => {
+    if (a < b) return -1;
+    return a > b ? 1 : 0;
+  });
   if (paramEntries.length > 0) {
     parts.push(
       `params={${paramEntries.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")}}`,

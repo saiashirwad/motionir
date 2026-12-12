@@ -1,5 +1,6 @@
 import { stringsOf } from "./evaluate.ts";
 import {
+  own,
   properties,
   rootClock,
   type Binding,
@@ -98,12 +99,12 @@ const valueMessage: {
   strokeWidth: (value) =>
     scalar("strokeWidth")(value) ??
     (value < 0 ? "strokeWidth must not be negative" : undefined),
-  strokeColor: (value: Color) =>
-    !finite(...value)
-      ? "strokeColor must be four finite numbers"
-      : value.some((c) => c < 0 || c > 1)
-        ? "strokeColor channels must be within [0, 1]"
-        : undefined,
+  strokeColor: (value: Color) => {
+    if (!finite(...value)) return "strokeColor must be four finite numbers";
+    if (value.some((c) => c < 0 || c > 1))
+      return "strokeColor channels must be within [0, 1]";
+    return undefined;
+  },
   strokeTrim: (value: Vec) =>
     pair("strokeTrim")(value) ??
     (value[0] < 0 || value[0] > 1 || value[1] < 0 || value[1] > 1
@@ -179,7 +180,9 @@ function easeIssues(path: string, ease: Ease): ReadonlyArray<Issue> {
 }
 
 const isDriver = (ir: SceneIR, id: string): boolean =>
-  id === rootClock || has(ir.clocks, id) || ir.params[id]?.kind === "range";
+  id === rootClock ||
+  has(ir.clocks, id) ||
+  own(ir.params, id)?.kind === "range";
 
 const vecProperties = new Set<Property>([
   "offset",
@@ -222,19 +225,17 @@ function bindingIssues<P extends Property>(
           const at = `${path}.keyframes.${i}`;
           const before = anyBinding.keyframes[i - 1];
           const message = valueMessage[property](kf.value as PropertyMap[P]);
+          let atIssues: ReadonlyArray<Issue> = [];
+          if (!finite(kf.at))
+            atIssues = [issue(at, "at must be a finite number")];
+          else if (before !== undefined && kf.at < before.at)
+            atIssues = [issue(at, "keyframes must be sorted by at")];
+          else if (before !== undefined && kf.at === before.at)
+            atIssues = [
+              issue(at, "keyframes must have strictly increasing at times"),
+            ];
           return [
-            ...(!finite(kf.at)
-              ? [issue(at, "at must be a finite number")]
-              : before !== undefined && kf.at < before.at
-                ? [issue(at, "keyframes must be sorted by at")]
-                : before !== undefined && kf.at === before.at
-                  ? [
-                      issue(
-                        at,
-                        "keyframes must have strictly increasing at times",
-                      ),
-                    ]
-                  : []),
+            ...atIssues,
             ...(message === undefined ? [] : [issue(at, message)]),
             ...easeIssues(at, kf.ease),
           ];
@@ -242,7 +243,7 @@ function bindingIssues<P extends Property>(
       ];
     }
     case "match": {
-      const param = ir.params[anyBinding.param];
+      const param = own(ir.params, anyBinding.param);
       if (param === undefined)
         return [issue(path, `unknown param ${anyBinding.param}`)];
       if (param.kind !== "choice")
@@ -287,14 +288,16 @@ function bindingIssues<P extends Property>(
         return [issue(path, `add binding is not valid for ${property}`)];
       if (anyBinding.terms.length === 0)
         return [issue(path, "add binding must have at least one term")];
-      const termProperty =
+      let termProperty: Property;
+      if (
         property === "opacity" ||
         property === "radius" ||
         property === "strokeWidth"
-          ? "rotate"
-          : property === "size" || property === "strokeTrim"
-            ? "offset"
-            : property;
+      )
+        termProperty = "rotate";
+      else if (property === "size" || property === "strokeTrim")
+        termProperty = "offset";
+      else termProperty = property;
       return anyBinding.terms.flatMap((term, i) =>
         bindingIssues(
           ir,
@@ -336,14 +339,14 @@ function idIssues(ir: SceneIR): ReadonlyArray<Issue> {
 }
 
 function treeIssues(ir: SceneIR): ReadonlyArray<Issue> {
-  const root = ir.layers[ir.root];
+  const root = own(ir.layers, ir.root);
   if (root === undefined) return [issue("root", `unknown root ${ir.root}`)];
   if (root.kind !== "group")
     return [issue(`layers.${ir.root}`, "root must be a group")];
   const out: Issue[] = [];
   const parents = new Map<string, string>();
   const visit = (id: string, path: ReadonlyArray<string>): void => {
-    const layer = ir.layers[id];
+    const layer = own(ir.layers, id);
     if (layer?.kind !== "group") return;
     const seen = new Set<string>();
     for (const child of layer.children) {
@@ -368,6 +371,25 @@ function treeIssues(ir: SceneIR): ReadonlyArray<Issue> {
       out.push(issue(`layers.${id}`, "is not reachable from the root"));
   }
   return out;
+}
+
+function imageSrcIssues(path: string, src: string): ReadonlyArray<Issue> {
+  const url = src
+    .replace(/[\t\n\r]/g, "")
+    .replace(/^[\x00-\x20]+/, "")
+    .toLowerCase();
+  const scheme = /^([a-z][a-z0-9+.-]*):/.exec(url)?.[1];
+  return scheme === undefined ||
+    scheme === "http" ||
+    scheme === "https" ||
+    url.startsWith("data:image/")
+    ? []
+    : [
+        issue(
+          path,
+          `image src scheme ${scheme}: is not http, https or data:image`,
+        ),
+      ];
 }
 
 function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
@@ -396,7 +418,7 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
                     ),
                   ],
             ),
-            ...new Set(stringsOf(ir.params, ir.bindings[id]?.content))
+            ...new Set(stringsOf(ir.params, own(ir.bindings, id)?.content))
               .values()
               .filter((text) => !has(layer.metrics, text))
               .map((text) =>
@@ -405,7 +427,7 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
                   `no metrics for content ${JSON.stringify(text)}`,
                 ),
               ),
-            ...(ir.bindings[id]?.size === undefined
+            ...(own(ir.bindings, id)?.size === undefined
               ? []
               : [
                   issue(
@@ -423,6 +445,8 @@ function layerIssues(ir: SceneIR): ReadonlyArray<Issue> {
           return strokeStyleIssues(path, layer.stroke);
         case "path":
           return strokeStyleIssues(path, layer.stroke);
+        case "image":
+          return imageSrcIssues(`${path}.src`, layer.src);
         default:
           return [];
       }
@@ -449,9 +473,9 @@ function clockIssues(ir: SceneIR): ReadonlyArray<Issue> {
     }
     const seen = new Set<string>([id]);
     for (
-      let at = ir.clocks[clock.parent];
+      let at = own(ir.clocks, clock.parent);
       at !== undefined;
-      at = ir.clocks[at.parent]
+      at = own(ir.clocks, at.parent)
     ) {
       if (seen.has(at.parent)) {
         if (at.parent === id)
@@ -577,14 +601,14 @@ export function traceIssues(
     id: string,
     value: string | number,
   ): ReadonlyArray<Issue> => {
-    if (!has(ir.params, id))
+    const param = own(ir.params, id);
+    if (param === undefined)
       return [
         issue(
           path,
           `unknown param ${id}; the params are ${Object.keys(ir.params).join(", ")}`,
         ),
       ];
-    const param = ir.params[id]!;
     if (param.kind === "choice")
       return typeof value === "string" && param.values.includes(value)
         ? []

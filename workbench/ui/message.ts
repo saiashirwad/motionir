@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Params, Property, Trace } from "../trace.ts";
+import { ParamsSchema, TraceSchema } from "@motionir/effect/schema";
+import { Property } from "../trace.ts";
 import { ProofFilter, Tab } from "../proofs.ts";
 
 export const Control = Schema.Literals(["button", "field"]);
@@ -21,7 +22,7 @@ export const Message = UiSchema.TaggedEnum({
   Moved: {
     time: Schema.Finite,
     playing: Schema.Boolean,
-    params: Params,
+    params: ParamsSchema,
   },
   PressedToggle: {},
   PressedRestart: {},
@@ -47,7 +48,7 @@ export const Message = UiSchema.TaggedEnum({
   BlurredControl: {},
   FocusedNode: { node: Schema.String },
   ExpandedNodes: {},
-  Replayed: { trace: Trace },
+  Replayed: { trace: TraceSchema },
   PressedCopy: {},
   CopyExpired: {},
 });

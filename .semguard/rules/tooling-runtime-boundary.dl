@@ -1,0 +1,15 @@
+% The Effect runtime and Bun subprocesses run only in entrypoints; bench uses the Effect spawner.
+% AGENTS.md, Boundary.
+lib_src(File) :- ts:file(File), startsWith(File, "packages/"), contains(File, "/src/").
+workbench_src(File) :- ts:file(File), startsWith(File, "workbench/").
+bench_src(File) :- ts:file(File), startsWith(File, "bench/").
+entrypoint(File) :- ts:file(File), endsWith(File, "/bin.ts").
+entrypoint(File) :- ts:file(File), endsWith(File, "/serve.ts").
+entrypoint(File) :- ts:file(File), endsWith(File, "/main.ts").
+runtime_boundary(File, Line) :- ts:identifier("Bun", "reference", File, Line), lib_src(File), !entrypoint(File).
+runtime_boundary(File, Line) :- ts:method_call(_, "runSync", File, Line), lib_src(File), !entrypoint(File).
+runtime_boundary(File, Line) :- ts:method_call(_, "runPromise", File, Line), lib_src(File), !entrypoint(File).
+runtime_boundary(File, Line) :- ts:method_call(_, "runSync", File, Line), workbench_src(File), !entrypoint(File).
+runtime_boundary(File, Line) :- ts:method_call(_, "runPromise", File, Line), workbench_src(File), !entrypoint(File).
+runtime_boundary(File, Line) :- ts:method_call(_, "spawnSync", File, Line), bench_src(File).
+runtime_boundary(File, Line)

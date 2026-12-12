@@ -137,6 +137,7 @@ export const emit = Command.make(
             });
           const written = path.join(directory, `${name}.${extension}`);
           yield* save(written, `${text}\n`);
+
           return { path: written, report };
         }),
       );

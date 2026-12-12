@@ -1,4 +1,4 @@
-import type { Binding, Clock } from "./ir.ts";
+import { own, type Binding, type Clock } from "./ir.ts";
 import { irOf, type Capabilities, type SceneLike } from "./types.ts";
 
 function drivers(binding: Binding<unknown>): ReadonlyArray<string> {
@@ -29,7 +29,7 @@ function chain(
     at !== undefined && !out.includes(at);
   ) {
     out.push(at);
-    const clock: Clock | undefined = clocks[at];
+    const clock: Clock | undefined = own(clocks, at);
     at = clock?.parent;
   }
   return out;
@@ -48,7 +48,7 @@ export function capabilities(scene: SceneLike): Capabilities {
     animated: ir.duration > 0 && chains.some((ids) => ids.includes("time")),
     interactive: Object.keys(ir.params).length > 0,
     loops: chains.some((ids) =>
-      ids.some((id) => ir.clocks[id]?.kind === "loop"),
+      ids.some((id) => own(ir.clocks, id)?.kind === "loop"),
     ),
     images: kinds.has("image"),
   };

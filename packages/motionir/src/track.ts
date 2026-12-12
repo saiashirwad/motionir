@@ -4,14 +4,13 @@ import {
   ease,
   isDiscrete,
   mix,
-  own,
   rangeDriver,
   sizeOf,
   textBoxOf,
   type Base,
   type Mix,
 } from "./evaluate.ts";
-import { rootClock as global } from "./ir.ts";
+import { own, rootClock as global } from "./ir.ts";
 import type {
   Binding,
   Clock,
@@ -245,12 +244,11 @@ function step(clock: Clock): Step {
     const end = clock.start + clock.duration;
     return {
       cuts: () => [clock.start, end],
-      branch: (middle) =>
-        middle < clock.start
-          ? () => 0
-          : middle > end
-            ? () => clock.duration
-            : (u) => clamp(u - clock.start, 0, clock.duration),
+      branch: (middle) => {
+        if (middle < clock.start) return () => 0;
+        if (middle > end) return () => clock.duration;
+        return (u) => clamp(u - clock.start, 0, clock.duration);
+      },
     };
   }
   const { period } = clock;
@@ -359,8 +357,6 @@ const read = (ctx: Context, id: string): void => {
   if (!ctx.reads.has(id)) ctx.reads.set(id, String(paramAt(ctx.src, id)));
 };
 
-const discreteOf = isDiscrete;
-
 function sampleKeyframes<T>(
   property: Property,
   keyframes: ReadonlyArray<Keyframe<T>>,
@@ -376,7 +372,7 @@ function sampleKeyframes<T>(
   return lerp(
     a.value,
     b.value,
-    discreteOf(property) && a.ease.kind !== "step" ? p : ease(a.ease, p),
+    isDiscrete(property) && a.ease.kind !== "step" ? p : ease(a.ease, p),
   );
 }
 
@@ -394,7 +390,7 @@ function keyframesLine<P extends Property>(
   if (timing.driver !== undefined) read(ctx, timing.driver);
   const lerp = mix[property] as Mix<PropertyMap[P]>;
   const { keyframes } = binding;
-  const discrete = discreteOf(property);
+  const discrete = isDiscrete(property);
   const value = (u: number) => sampleKeyframes(property, keyframes, u, lerp);
   const point = (t: number) => value(timing.at(t));
   const clock = timing.line;

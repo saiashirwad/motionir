@@ -6,8 +6,8 @@ import {
   readableSize,
   type Rule,
 } from "./ast.ts";
-import { own } from "./evaluate.ts";
-import type { SceneIR } from "./ir.ts";
+
+import { own, type SceneIR } from "./ir.ts";
 import { leavesOf, parentsOf } from "./tree.ts";
 import { irOf, type Check, type SceneLike } from "./types.ts";
 

@@ -109,6 +109,7 @@ export const revealChild = Mount.make(
       yield* Stream.runForEach(changes, ({ index: next }) =>
         Effect.sync(() => reveal(next)),
       );
+
       return Component.noop;
     }),
 );

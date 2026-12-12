@@ -1,0 +1,4 @@
+% Core internal modules do not export symbols nothing references.
+% AGENTS.md, Boundary: the core is synchronous functions over typed values.
+dead_export(File, Line) :- ts:export(File, N, S), defined_at(S, File, Line), core_src(File), !endsWith(File, "index.ts"), File != "packages/motionir/src/target.ts", !ref(_, S, _, _, _), !ts:reexport(_, _, File, N).
+dead_export(File, Line)

@@ -29,6 +29,7 @@ import { sourceText } from "../workbench/ui/source.ts";
 const load = (file: string) =>
   Effect.gen(function* () {
     const found = yield* (yield* SceneLoader).load(file, Option.none());
+
     return loadedOf(
       found.name,
       found,

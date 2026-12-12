@@ -232,6 +232,11 @@ export interface Location {
 
 export const rootClock = "time";
 
+export const own = <V>(
+  record: Readonly<Record<string, V>>,
+  id: string,
+): V | undefined => (Object.hasOwn(record, id) ? record[id] : undefined);
+
 export function freeze<T>(value: T): T {
   if (!Object.isFrozen(value)) {
     Object.freeze(value);

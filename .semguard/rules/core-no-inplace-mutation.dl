@@ -1,0 +1,9 @@
+% Core never mutates member-expression arrays in place (IR arrays are frozen).
+% Use spread/map/toSorted/toReversed instead of mutating a property's array directly.
+mutator("sort").
+mutator("reverse").
+mutator("splice").
+mutator("fill").
+mutator("copyWithin").
+inplace_mutation(File, Line) :- ts:expr(C, _, "call", M, File, Line), mutator(M), ts:operand(C, 0, Prop), ts:operand(Prop, 0, Recv), ts:expr(Recv, _, "member", _, File, _), core_src(File).
+inplace_mutation(File, Line)

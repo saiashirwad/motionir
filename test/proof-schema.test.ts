@@ -81,15 +81,7 @@ describe("decoded predicates keep their operators", () => {
   test("encoding yields plain data", () => {
     const { checks } = examples.find((each) => each.name === "telemetry")!;
     const plain = Schema.encodeSync(CheckSchema)(checks[0]!);
-    const stack: unknown[] = [plain];
-    while (stack.length > 0) {
-      const value = stack.pop();
-      if (typeof value !== "object" || value === null) continue;
-      expect([Object.prototype, Array.prototype]).toContain(
-        Object.getPrototypeOf(value),
-      );
-      stack.push(...Object.values(value));
-    }
+    expect(JSON.parse(JSON.stringify(plain))).toStrictEqual(plain);
   });
 
   test("malformed predicates are rejected", () => {

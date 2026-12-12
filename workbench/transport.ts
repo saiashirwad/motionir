@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { Command } from "effect/ui";
 import type { Trace as TraceValue } from "motionir";
-import { Params, Trace } from "./trace.ts";
+import { ParamsSchema, TraceSchema } from "@motionir/effect/schema";
 
 export { step, timeOf };
 
@@ -25,7 +25,7 @@ export const TransportState: Schema.Codec<TransportStateValue> = Schema.Struct({
   playing: Schema.Boolean,
   at: Schema.Finite,
   since: Schema.Finite,
-  params: Params,
+  params: ParamsSchema,
 });
 export type TransportState = TransportStateValue;
 
@@ -44,7 +44,7 @@ export const Action: Schema.Codec<TransportAction> = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("pause") }),
   Schema.Struct({ kind: Schema.Literal("resume") }),
   Schema.Struct({ kind: Schema.Literal("restart") }),
-  Schema.Struct({ kind: Schema.Literal("replay"), trace: Trace }),
+  Schema.Struct({ kind: Schema.Literal("replay"), trace: TraceSchema }),
 ]);
 export type Action = TransportAction;
 

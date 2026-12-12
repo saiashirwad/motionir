@@ -1,0 +1,15 @@
+% Browser-safe entrypoints never import server runtimes or read Bun/process globals.
+% AGENTS.md, Boundary: /schema is browser-safe; player and workbench UI run in the browser.
+browser_file(File) :- ts:file(File), File = "packages/effect/src/schema.ts".
+browser_file(File) :- ts:file(File), startsWith(File, "packages/player/src/").
+browser_file(File) :- ts:file(File), File = "packages/player/demo/main.ts".
+browser_file(File) :- ts:file(File), startsWith(File, "workbench/"), File != "workbench/serve.ts".
+server_target(Target) :- ts:import_kind(_, _, Target, "value"), startsWith(Target, "node:").
+server_target(Target) :- ts:import_kind(_, _, Target, "value"), Target = "@effect/platform-bun".
+server_target(Target) :- ts:import_kind(_, _, Target, "value"), Target = "effect/process".
+server_target(Target) :- ts:import_kind(_, _, Target, "value"), Target = "effect/cli".
+server_target(Target) :- ts:import_kind(_, _, Target, "value"), Target = "packages/effect/src/index.ts".
+browser_leak(File, Line) :- ts:import(File, _, Target, _, Line), ts:import_kind(File, _, Target, "value"), browser_file(File), server_target(Target).
+browser_leak(File, Line) :- ts:identifier("Bun", "reference", File, Line), browser_file(File).
+browser_leak(File, Line) :- ts:identifier("process", "reference", File, Line), browser_file(File).
+browser_leak(File, Line)

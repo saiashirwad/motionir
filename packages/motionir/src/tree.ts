@@ -1,5 +1,4 @@
-import { own } from "./evaluate.ts";
-import type { Layer, SceneIR } from "./ir.ts";
+import { own, type Layer, type SceneIR } from "./ir.ts";
 
 const painted = new Set(["rect", "ellipse", "path"]);
 const parentTables = new WeakMap<SceneIR, ReadonlyMap<string, string>>();

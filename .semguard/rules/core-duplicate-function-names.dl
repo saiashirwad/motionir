@@ -1,0 +1,9 @@
+% Core does not define the same-named helper in two files of itself or sibling targets.
+% AGENTS.md, Boundary: semantic rules live in one place in the core.
+dup_scope(F1, F2) :- ts:file(F1), ts:file(F2), startsWith(F1, "packages/motionir/src/"), startsWith(F2, "packages/motionir/src/").
+dup_scope(F1, F2) :- ts:file(F1), ts:file(F2), startsWith(F1, "packages/svg/src/"), startsWith(F2, "packages/svg/src/").
+dup_scope(F1, F2) :- ts:file(F1), ts:file(F2), startsWith(F1, "packages/lottie/src/"), startsWith(F2, "packages/lottie/src/").
+dup_scope(F1, F2) :- ts:file(F1), ts:file(F2), startsWith(F1, "packages/svg/src/"), startsWith(F2, "packages/lottie/src/").
+dup_scope(F1, F2) :- ts:file(F1), ts:file(F2), startsWith(F1, "packages/lottie/src/"), startsWith(F2, "packages/svg/src/").
+dup_name(File, Line) :- symbol(S1, "function", N), symbol(S2, "function", N), S1 < S2, module_of(S1, File), module_of(S2, F2), defined_at(S1, File, Line), File != F2, dup_scope(File, F2), N != "has", N != "pick", N != "normalize".
+dup_name(File, Line)

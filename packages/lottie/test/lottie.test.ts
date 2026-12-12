@@ -38,7 +38,7 @@ function assertFiniteJson(value: unknown, pathLabel = "root"): void {
     value.forEach((item, i) => assertFiniteJson(item, `${pathLabel}[${i}]`));
     return;
   }
-  if (typeof value === "object" && value !== null) {
+  if (value instanceof Object) {
     for (const [k, v] of Object.entries(value))
       assertFiniteJson(v, `${pathLabel}.${k}`);
   }

@@ -1,0 +1,7 @@
+% Core imports only the core: no effect, no node:*, no other packages.
+% AGENTS.md, Boundary.
+allowed(File, Spec) :- ts:import_kind(File, Spec, Target, _), core_src(File), core_src(Target).
+outside(File, Spec, Target) :- ts:import_kind(File, Spec, Target, _), core_src(File), !allowed(File, Spec).
+bad_core_import(File, Line, Spec) :- outside(File, Spec, Target), ts:import(File, _, Target, _, Line).
+bad_core_import(File, Line, Spec) :- outside(File, Spec, Target), ts:reexport(File, _, Target, _), defined_at(File, File, Line).
+bad_core_import(File, Line, Spec)

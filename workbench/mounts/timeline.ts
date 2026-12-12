@@ -2,12 +2,13 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import type { Scene } from "motionir";
 import { createTimeline, type TimelineMode } from "../timeline.ts";
-import { Params, Property } from "../trace.ts";
+import { ParamsSchema } from "@motionir/effect/schema";
+import { Property } from "../trace.ts";
 import { palette } from "./palette.ts";
 
 export const TimelineArgs = Schema.Struct({
   time: Schema.Finite,
-  params: Params,
+  params: ParamsSchema,
   focused: Schema.Array(Schema.String),
   active: Schema.Boolean,
   restarts: Schema.Finite,

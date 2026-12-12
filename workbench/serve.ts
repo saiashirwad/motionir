@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Prover, SceneLoader } from "@motionir/effect";
 import {
+  Console,
   Effect,
   FileSystem,
   Layer,
@@ -24,6 +25,7 @@ const listExamples = Effect.fn("listExamples")(function* () {
   const path = yield* Path.Path;
   const examplesDir = path.join(import.meta.dir, "..", "examples");
   const entries = yield* fs.readDirectory(examplesDir);
+
   return entries
     .filter((file) => file.endsWith(".ts"))
     .map((file) => file.slice(0, -3))
@@ -79,4 +81,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`workbench: ${server.url}`);
+await runtime.runPromise(Console.log(`workbench: ${server.url}`));

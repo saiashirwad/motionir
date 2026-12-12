@@ -1,0 +1,7 @@
+% SVG href and clip-path attributes must pass through an explicit sanitizer call.
+% XML escaping alone does not prevent CSS/URL-context injection.
+svg_src(File) :- ts:file(File), startsWith(File, "packages/svg/src/").
+url_attr("href").
+url_attr("clip-path").
+unsanitized_url(File, Line) :- ts:expr(C, _, "call", "attr", File, Line), svg_src(File), ts:argument(C, 0, A0), ts:expr(A0, _, "string", Name, File, _), url_attr(Name), ts:argument(C, 1, A1), !ts:expr(A1, _, "call", _, File, _).
+unsanitized_url(File, Line)

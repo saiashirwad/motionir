@@ -30,8 +30,10 @@ export const primitives = (value: unknown) =>
       )
     : [];
 
-export const severityRank = (item: ProofItem) =>
-  item.status === "pass" ? 2 : item.severity === "warning" ? 1 : 0;
+export const severityRank = (item: ProofItem): number => {
+  if (item.status === "pass") return 2;
+  return item.severity === "warning" ? 1 : 0;
+};
 
 export const proofsOf = (
   outcomes: ReadonlyArray<Outcome>,
@@ -52,16 +54,13 @@ export const stepIndex = (
   visible: ReadonlyArray<number>,
   selected: number | null,
   by: -1 | 1,
-): number =>
-  visible.length === 0
-    ? -1
-    : selected === null
-      ? by > 0
-        ? visible[0]!
-        : visible.at(-1)!
-      : visible[
-          (visible.indexOf(selected) + by + visible.length) % visible.length
-        ]!;
+): number => {
+  if (visible.length === 0) return -1;
+  if (selected === null) return by > 0 ? visible[0]! : visible.at(-1)!;
+  return visible[
+    (visible.indexOf(selected) + by + visible.length) % visible.length
+  ]!;
+};
 
 export const failingNow = (
   scene: Scene,

@@ -1,0 +1,13 @@
+% Effect tooling uses Effect Schema instead of hand-written `(x: unknown): x is T` validators.
+% AGENTS.md, Code standard: use Effect Schema inline, without tiny helpers.
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/effect/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/cli/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "workbench/").
+tooling_src(File) :- ts:file(File), startsWith(File, "bench/").
+tooling_src(File) :- ts:file(File), startsWith(File, "scripts/").
+ancestor(P, C) :- ts:parent(C, P).
+ancestor(P, C) :- ts:parent(M, P), ancestor(M, C).
+fn_node(F) :- ts:node(F, "Function", _, _, _).
+fn_node(F) :- ts:node(F, "ArrowFunctionExpression", _, _, _).
+manual_validator(File, Line) :- tooling_src(File), fn_node(F), ts:parent(RT, F), ts:node(RT, "TSTypeAnnotation", _, _, _), ts:parent(TP, RT), ts:node(TP, "TSTypePredicate", Line, _, _), ts:parent(Params, F), ts:node(Params, "FormalParameters", _, _, _), ancestor(Params, U), ts:node(U, "TSUnknownKeyword", _, _, _).
+manual_validator(File, Line)

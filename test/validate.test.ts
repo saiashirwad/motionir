@@ -235,3 +235,31 @@ test("validateIR rejects out-of-range opacity, negative radius/strokeWidth, out-
     )[0]?.message,
   ).toBe("stroke dash entries must be non-negative finite numbers");
 });
+
+test("image sources must be http, https, data:image or relative", () => {
+  const srcIssues = (src: string) =>
+    issuesOf(() =>
+      scene({ size: [10, 10] }, (s) => void s.image("i", { src })),
+    );
+  for (const src of [
+    "a.png",
+    "/img/a.png",
+    "https://example.com/a.png",
+    "HTTP://example.com/a.png",
+    "data:image/png;base64,AAAA",
+  ])
+    expect(srcIssues(src)).toEqual([]);
+  for (const [src, scheme] of [
+    ["javascript:alert(1)", "javascript"],
+    ["  JavaScript:alert(1)", "javascript"],
+    ["java\tscript:alert(1)", "javascript"],
+    ["data:text/html,<script>alert(1)</script>", "data"],
+    ["vbscript:msgbox(1)", "vbscript"],
+  ] as const)
+    expect(srcIssues(src)).toEqual([
+      {
+        path: "layers.i.src",
+        message: `image src scheme ${scheme}: is not http, https or data:image`,
+      },
+    ]);
+});

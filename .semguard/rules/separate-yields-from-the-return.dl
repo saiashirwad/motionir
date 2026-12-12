@@ -1,0 +1,4 @@
+% Put a blank line between the last yield* statement and the return in an Effect.gen body.
+% Trait: separate-yields-from-the-return (devinjameson/effect-traits), via ts-semguard. Does not apply to return yield*.
+yield_return_gap(File, Line) :- ts:next_statement(A, B, _), ts:statement(A, _, _, File, LA), ts:expr(_, _, "yield", _, File, LA), ts:statement(B, _, "return", File, Line), ts:statement_node(A, NA), ts:node(NA, _, _, EA, _), (EA + 1) = Line, !ts:expr(_, _, "yield", _, File, Line).
+yield_return_gap(File, Line)

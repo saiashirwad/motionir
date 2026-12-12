@@ -491,15 +491,14 @@ export function referenceFrame(
             .map(boundsOf)
             .filter((box): box is Box => box !== undefined),
         );
-        const ownClip =
-          layer.kind === "group" && layer.clip !== undefined
-            ? merged === undefined
-              ? undefined
-              : (() => {
-                  const a = apertureOf(id);
-                  return a === undefined ? undefined : intersect(merged, a);
-                })()
-            : merged;
+        let ownClip: Box | undefined;
+        if (layer.kind === "group" && layer.clip !== undefined) {
+          if (merged === undefined) ownClip = undefined;
+          else {
+            const a = apertureOf(id);
+            ownClip = a === undefined ? undefined : intersect(merged, a);
+          }
+        } else ownClip = merged;
         return clipWorld(id, ownClip);
       }
       const box = localBox(id);

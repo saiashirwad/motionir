@@ -1,0 +1,13 @@
+% Runtime imports have no cycles in packages, examples, workbench and scripts. Type-only imports may be circular.
+%
+% A cycle of value imports can read a binding before its module has run.
+in_scope(File) :- ts:file(File), startsWith(File, "packages/"), contains(File, "/src/").
+in_scope(File) :- ts:file(File), startsWith(File, "examples/").
+in_scope(File) :- ts:file(File), startsWith(File, "workbench/").
+in_scope(File) :- ts:file(File), startsWith(File, "scripts/").
+edge(From, To) :- ts:import_kind(From, _, To, "value"), in_scope(From), in_scope(To).
+reaches(From, To) :- edge(From, To).
+reaches(From, To) :- edge(From, Via), reaches(Via, To).
+on_cycle(File) :- reaches(File, File).
+on_cycle(File), edge(File, Next), reaches(Next, File), ts:import(File, _, Next, _, Line);
+on_cycle(File), edge(File, Next), reaches(Next, File), ts:reexport(File, _, Next, _), defined_at(File, File, Line)

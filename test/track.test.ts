@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
-import type { Property } from "motionir";
+import type { Property, SceneIR } from "motionir";
 import { at } from "motionir/query";
 import { PaintSchema } from "@motionir/effect/schema";
 import { arbitrary, random } from "./support/arbitrary.ts";
@@ -179,13 +179,13 @@ describe("tracks reproduce the reference evaluator", () => {
       [0, [1, 0, 0, 1]],
       [1, [0, 0, 1, 1]],
     ] as const;
-    const ir = {
-      size: [100, 100] as const,
+    const ir: SceneIR = {
+      size: [100, 100],
       duration: 3,
       root: "root",
       layers: {
-        root: { kind: "group", children: ["a"] } as const,
-        a: { kind: "rect" } as const,
+        root: { kind: "group", children: ["a"] },
+        a: { kind: "rect" },
       },
       bindings: {
         a: {
@@ -214,12 +214,10 @@ describe("tracks reproduce the reference evaluator", () => {
       },
       clocks: {},
       params: {},
-    } as const;
+    };
     const base = { params: {} };
-    const track = motionOf(ir as never)
-      .timeline(base)
-      .track("a", "fill");
-    const env: Env = { ir: ir as never, trace: { ...base, time: 3 } };
+    const track = motionOf(ir).timeline(base).track("a", "fill");
+    const env: Env = { ir, trace: { ...base, time: 3 } };
     for (const t of [1, 1.9, 2.1, 2.9])
       expect(track.at(t)).toEqual(valueOf(env, "a", "fill", t));
     expect(track.at(1.9).kind).toBe("linear");
@@ -227,13 +225,13 @@ describe("tracks reproduce the reference evaluator", () => {
   });
 
   test("a looped range value near an integer multiple of period matches clock modulo", () => {
-    const ir = {
-      size: [100, 100] as const,
+    const ir: SceneIR = {
+      size: [100, 100],
       duration: 2,
       root: "root",
       layers: {
-        root: { kind: "group", children: ["a"] } as const,
-        a: { kind: "rect" } as const,
+        root: { kind: "group", children: ["a"] },
+        a: { kind: "rect" },
       },
       bindings: {
         a: {
@@ -248,17 +246,15 @@ describe("tracks reproduce the reference evaluator", () => {
         },
       },
       clocks: {
-        loop: { kind: "loop", parent: "r", period: 1.671 } as const,
+        loop: { kind: "loop", parent: "r", period: 1.671 },
       },
       params: {
-        r: { kind: "range", min: 0, max: 6, initial: 5.013 } as const,
+        r: { kind: "range", min: 0, max: 6, initial: 5.013 },
       },
-    } as const;
+    };
     const base = { params: {} };
-    const track = motionOf(ir as never)
-      .timeline(base)
-      .track("a", "strokeWidth");
-    const env: Env = { ir: ir as never, trace: { ...base, time: 2 } };
+    const track = motionOf(ir).timeline(base).track("a", "strokeWidth");
+    const env: Env = { ir, trace: { ...base, time: 2 } };
     for (const t of [0, 0.5, 1, 2])
       expect(track.at(t)).toBeCloseTo(
         valueOf(env, "a", "strokeWidth", t) as number,

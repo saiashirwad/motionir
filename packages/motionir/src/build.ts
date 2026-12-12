@@ -1,10 +1,11 @@
 import { caller } from "./caller.ts";
 import { resolveConnectGeometry } from "./connect.ts";
 import { defaultChecks } from "./defaults.ts";
-import { own, stringsOf } from "./evaluate.ts";
+import { stringsOf } from "./evaluate.ts";
 import { inter } from "./fonts/inter.ts";
 import {
   freeze,
+  own,
   rootClock,
   type Binding,
   type Bindings,
@@ -514,12 +515,11 @@ export function add(
   return flat.length === 1 ? flat[0]! : { kind: "add", terms: flat };
 }
 
-const toPaint = (value: PaintInput): Paint =>
-  typeof value === "string"
-    ? { kind: "solid", color: hex(value) }
-    : isTuple(value)
-      ? { kind: "solid", color: value }
-      : value;
+const toPaint = (value: PaintInput): Paint => {
+  if (typeof value === "string") return { kind: "solid", color: hex(value) };
+  if (isTuple(value)) return { kind: "solid", color: value };
+  return value;
+};
 
 function mapBinding<A, B>(
   binding: Binding<A>,
@@ -675,7 +675,7 @@ function resolveStart(
     ]);
   }
   if (options.after === undefined) return options.start ?? 0;
-  const before = state.clocks[options.after.id];
+  const before = own(state.clocks, options.after.id);
   if (before?.kind !== "span" || before.parent !== parent) {
     throw new SceneError([
       {
@@ -703,27 +703,27 @@ function spanBindings(
             { at: start, value: true, ease: easing.linear },
           ],
         };
-  const active: Binding<boolean> =
-    duration <= 0
-      ? alwaysFalse
-      : start <= 0
-        ? {
-            kind: "keyframes",
-            clock: parent,
-            keyframes: [
-              { at: 0, value: true, ease: easing.step },
-              { at: start + duration, value: false, ease: easing.linear },
-            ],
-          }
-        : {
-            kind: "keyframes",
-            clock: parent,
-            keyframes: [
-              { at: 0, value: false, ease: easing.step },
-              { at: start, value: true, ease: easing.step },
-              { at: start + duration, value: false, ease: easing.linear },
-            ],
-          };
+  let active: Binding<boolean>;
+  if (duration <= 0) active = alwaysFalse;
+  else if (start <= 0)
+    active = {
+      kind: "keyframes",
+      clock: parent,
+      keyframes: [
+        { at: 0, value: true, ease: easing.step },
+        { at: start + duration, value: false, ease: easing.linear },
+      ],
+    };
+  else
+    active = {
+      kind: "keyframes",
+      clock: parent,
+      keyframes: [
+        { at: 0, value: false, ease: easing.step },
+        { at: start, value: true, ease: easing.step },
+        { at: start + duration, value: false, ease: easing.linear },
+      ],
+    };
   return { started, active };
 }
 
@@ -1149,12 +1149,10 @@ function makeScope(
       `layers.${full(id)}`,
     );
 
-    const drawClock =
-      props.draw === undefined
-        ? undefined
-        : "ref" in props.draw
-          ? props.draw
-          : props.draw.clock;
+    let drawClock: ClockRef | undefined;
+    if (props.draw === undefined) drawClock = undefined;
+    else if ("ref" in props.draw) drawClock = props.draw;
+    else drawClock = props.draw.clock;
     const drawEase =
       props.draw === undefined || "ref" in props.draw
         ? easing.out
@@ -1267,12 +1265,10 @@ function makeScope(
 
     let label: LayerRef<"text"> | undefined;
     if (props.label !== undefined) {
-      const labelSpec: ConnectLabelProps =
-        typeof props.label === "string"
-          ? { content: props.label }
-          : "content" in props.label
-            ? props.label
-            : { content: props.label };
+      let labelSpec: ConnectLabelProps;
+      if (typeof props.label === "string") labelSpec = { content: props.label };
+      else if ("content" in props.label) labelSpec = props.label;
+      else labelSpec = { content: props.label };
       const fontSize = labelSpec.fontSize ?? 12;
       const weight = labelSpec.weight ?? 500;
       const stack = stackOf(state.fonts, weight);
@@ -1357,12 +1353,11 @@ function makeScope(
     if (zoomBinding !== undefined) {
       validateZoomBinding(zoomBinding, `layers.${full(id)}.zoom`);
     }
-    const scaleBinding: Binding<Vec> | undefined =
-      zoomBinding === undefined
-        ? undefined
-        : zoomBinding.kind === "add"
-          ? { kind: "vec", x: zoomBinding, y: zoomBinding }
-          : mapBinding(zoomBinding, (z): Vec => [z, z]);
+    let scaleBinding: Binding<Vec> | undefined;
+    if (zoomBinding === undefined) scaleBinding = undefined;
+    else if (zoomBinding.kind === "add")
+      scaleBinding = { kind: "vec", x: zoomBinding, y: zoomBinding };
+    else scaleBinding = mapBinding(zoomBinding, (z): Vec => [z, z]);
     const rotateBinding =
       props.rotate === undefined
         ? undefined

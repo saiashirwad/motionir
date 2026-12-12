@@ -11,7 +11,10 @@ export const ticksOf = (duration: number): ReadonlyArray<Tick> => {
       { at: 0, label: null, align: "middle" },
     ];
   const minor = duration <= 2 ? 0.25 : 0.5;
-  const major = duration <= 4 ? 0.5 : duration <= 12 ? 1 : 2;
+  let major: number;
+  if (duration <= 4) major = 0.5;
+  else if (duration <= 12) major = 1;
+  else major = 2;
   const ticks: Tick[] = [];
   for (let t = 0; t <= duration + 1e-9; t += minor) {
     const at = Math.min(t, duration) / duration;
@@ -20,10 +23,14 @@ export const ticksOf = (duration: number): ReadonlyArray<Tick> => {
       t === 0 || Math.abs(t / major - Math.round(t / major)) < 1e-6;
     const isEnd = Math.abs(t - duration) < 1e-6;
     if (isMajor && (isEnd || duration - t >= major * 0.35)) {
+      let align: Tick["align"];
+      if (t === 0) align = "start";
+      else if (isEnd) align = "end";
+      else align = "middle";
       ticks.push({
         at,
         label: `${Number(t.toFixed(2))}s`,
-        align: t === 0 ? "start" : isEnd ? "end" : "middle",
+        align,
       });
     }
   }

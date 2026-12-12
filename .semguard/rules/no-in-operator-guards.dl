@@ -1,0 +1,8 @@
+% Effect tooling uses Effect Schema instead of `"x" in value` manual shape checks.
+% AGENTS.md, Code standard: no hand-written structural type guards on unknown input.
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/effect/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/cli/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "workbench/").
+tooling_src(File) :- ts:file(File), startsWith(File, "bench/").
+tooling_src(File) :- ts:file(File), startsWith(File, "scripts/").
+ts:expr(B, _, "binary", "in", File, Line), tooling_src(File)

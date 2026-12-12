@@ -1,0 +1,16 @@
+% Core is synchronous and never catches.
+% AGENTS.md, Boundary: report problems as data (Issue[], Outcome, EmitReport); async work and error handling go in @motionir/effect or @motionir/cli.
+%
+% The syntax facts have no `async` flag. A function's first child starts at a fixed offset when the source is formatted, and `async ` adds six bytes to it.
+first_child(Node, min(Start)) :- ts:parent(Child, Node), ts:node_span(Child, Start, _).
+async_node(Line) :- ts:node(N, "ArrowFunctionExpression", Line, _, _), ts:node_span(N, Start, _), first_child(N, First), First > Start.
+async_node(Line) :- ts:node(N, "Function", Line, _, _), ts:node_span(N, Start, _), first_child(N, First), First = (Start + 15).
+async_node(Line) :- ts:node(N, "Function", Line, _, _), ts:node_span(N, Start, _), first_child(N, First), First = (Start + 16).
+async_node(Line) :- ts:node(N, "MethodDefinition", Line, _, _), ts:node_span(N, Start, _), first_child(N, First), First = (Start + 6).
+async_node(Line) :- ts:node(N, "ObjectProperty", Line, _, _), ts:node_span(N, Start, _), first_child(N, First), First = (Start + 6).
+core_catch_or_promise(File, Line) :- ts:statement(_, _, "try", File, Line), core_src(File).
+core_catch_or_promise(File, Line) :- ts:identifier("catch", _, File, Line), core_src(File).
+core_catch_or_promise(File, Line) :- ts:identifier("Promise", _, File, Line), core_src(File).
+core_catch_or_promise(File, Line) :- ts:expr(_, _, "await", _, File, Line), core_src(File).
+core_catch_or_promise(File, Line) :- ts:file(File), core_src(File), async_node(Line).
+core_catch_or_promise(File, Line)

@@ -1,10 +1,11 @@
-import { own, rangeDriver } from "./evaluate.ts";
-import type {
-  Binding,
-  Continuous,
-  Property,
-  PropertyMap,
-  SceneIR,
+import { rangeDriver } from "./evaluate.ts";
+import {
+  own,
+  type Binding,
+  type Continuous,
+  type Property,
+  type PropertyMap,
+  type SceneIR,
 } from "./ir.ts";
 import { clipsOf, isContainer, layersOf, lineage } from "./tree.ts";
 import {
@@ -591,19 +592,39 @@ export function speedLimit(
 const call = (name: string, ...args: ReadonlyArray<string | number>): string =>
   `${name}(${args.join(", ")})`;
 
-const edgesIn = (n: Num): ReadonlyArray<string> =>
-  n.kind === "edge"
-    ? [n.layer]
-    : n.kind === "add" ||
-        n.kind === "sub" ||
-        n.kind === "mul" ||
-        n.kind === "max"
-      ? [...edgesIn(n.a), ...edgesIn(n.b)]
-      : [];
+const edgesIn = (n: Num): ReadonlyArray<string> => {
+  if (n.kind === "edge") return [n.layer];
+  if (
+    n.kind === "add" ||
+    n.kind === "sub" ||
+    n.kind === "mul" ||
+    n.kind === "max"
+  )
+    return [...edgesIn(n.a), ...edgesIn(n.b)];
+  return [];
+};
+
+function sameMeasure(a: Num, b: Num): boolean {
+  if (a.kind === "edge")
+    return b.kind === "edge" && a.layer === b.layer && a.side === b.side;
+  if (a.kind === "lit") return b.kind === "lit" && a.value === b.value;
+  if (
+    (a.kind === "add" ||
+      a.kind === "sub" ||
+      a.kind === "mul" ||
+      a.kind === "max") &&
+    (b.kind === "add" ||
+      b.kind === "sub" ||
+      b.kind === "mul" ||
+      b.kind === "max")
+  )
+    return a.kind === b.kind && sameMeasure(a.a, b.a) && sameMeasure(a.b, b.b);
+  return false;
+}
 
 function shorthand(n: Num): string | undefined {
   const ids = [...new Set(edgesIn(n))];
-  const same = (m: Num) => JSON.stringify(m) === JSON.stringify(n);
+  const same = (m: Num) => sameMeasure(m, n);
   if (ids.length === 2 && same(gap(ids[1]!, ids[0]!)))
     return call("gap", ids[1]!, ids[0]!);
   if (ids.length !== 1) return undefined;
@@ -614,8 +635,10 @@ function shorthand(n: Num): string | undefined {
   return found && call(found[0], id);
 }
 
-const rank = (n: Num): number =>
-  n.kind === "add" || n.kind === "sub" ? 1 : n.kind === "mul" ? 2 : 3;
+const rank = (n: Num): number => {
+  if (n.kind === "add" || n.kind === "sub") return 1;
+  return n.kind === "mul" ? 2 : 3;
+};
 
 const span = (values: ReadonlyArray<number>): string =>
   values.length === 1 ? `${values[0]}` : `[${values.join(", ")}]`;
@@ -711,8 +734,10 @@ export function show(expr: Num | Predicate): string {
       return call("inside", expr.layer, expr.container);
     case "fits": {
       const [px, py] = expr.padding;
-      const pad =
-        px === 0 && py === 0 ? [] : px === py ? [px] : [`[${px}, ${py}]`];
+      let pad: ReadonlyArray<string | number>;
+      if (px === 0 && py === 0) pad = [];
+      else if (px === py) pad = [px];
+      else pad = [`[${px}, ${py}]`];
       return call("fits", expr.layer, expr.box, ...pad);
     }
     case "onStage":

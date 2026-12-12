@@ -2,6 +2,7 @@ import type { Predicate, RuleKind } from "./ast.ts";
 import type { Face } from "./font.ts";
 import {
   freeze,
+  own,
   type Anchor,
   type Binding,
   type Box,
@@ -408,9 +409,7 @@ export interface Scene<R = unknown> {
 
 class SceneNode {
   layer(this: SceneData, id: string): LayerRef {
-    const found = Object.hasOwn(this.ir.layers, id)
-      ? this.ir.layers[id]
-      : undefined;
+    const found = own(this.ir.layers, id);
     if (found === undefined)
       throw new SceneError([
         { path: `layers.${id}`, message: `unknown layer ${id}` },

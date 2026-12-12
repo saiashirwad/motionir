@@ -37,8 +37,8 @@ import {
   type Predicate,
   type RuleKind,
 } from "./ast.ts";
-import { own, type Rgb } from "./evaluate.ts";
-import type { Continuous, SceneIR, Vec } from "./ir.ts";
+import { type Rgb } from "./evaluate.ts";
+import { own, type Continuous, type SceneIR, type Vec } from "./ir.ts";
 import { numAt, worstContrastAt } from "./solve.ts";
 import { pathBounds } from "./space.ts";
 import { leavesOf, lineage } from "./tree.ts";
@@ -176,12 +176,11 @@ const channelOf = (
   width: number,
 ): Channel => {
   if (width === 1) return property as Channel;
-  const parts =
-    property === "fill" || property === "strokeColor"
-      ? ["r", "g", "b", "a"]
-      : property === "size"
-        ? ["w", "h"]
-        : ["x", "y"];
+  let parts: ReadonlyArray<string>;
+  if (property === "fill" || property === "strokeColor")
+    parts = ["r", "g", "b", "a"];
+  else if (property === "size") parts = ["w", "h"];
+  else parts = ["x", "y"];
   return `${property}.${parts[index]}` as Channel;
 };
 
@@ -214,12 +213,11 @@ function falsehood(name: string, holds: Bool, f: FrameBase): string {
   return `${name} is false: ${a} ${compared === decisive ? "<" : ">="} ${b}`;
 }
 
-const combine = (items: ReadonlyArray<Bool>): Bool =>
-  items.length === 0
-    ? bool(true)
-    : items.length === 1
-      ? items[0]!
-      : and(...items);
+const combine = (items: ReadonlyArray<Bool>): Bool => {
+  if (items.length === 0) return bool(true);
+  if (items.length === 1) return items[0]!;
+  return and(...items);
+};
 
 export function toBool(ir: SceneIR, pred: Predicate): Bool {
   if (isBool(pred)) return pred;

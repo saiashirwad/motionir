@@ -1,0 +1,11 @@
+% Examples, scripts, workbench, sibling packages and tests import packages only through package specifiers, never by a relative path into a package src. Test support helpers under test/support may reach in directly.
+in_scope(File) :- ts:file(File), startsWith(File, "examples/").
+in_scope(File) :- ts:file(File), startsWith(File, "scripts/").
+in_scope(File) :- ts:file(File), startsWith(File, "workbench/").
+in_scope(File) :- ts:file(File), startsWith(File, "packages/"), notStartsWith(File, "packages/motionir/").
+in_scope(File) :- ts:file(File), startsWith(File, "test/"), notStartsWith(File, "test/support/").
+in_scope(File) :- ts:file(File), startsWith(File, "packages/"), contains(File, "/test/").
+reaches_in(File, Spec, Target) :- ts:import_kind(File, Spec, Target, _), in_scope(File), matchesRegex(Spec, "^(\.\./)+(packages/)?([^/]+/)?src(/|$)").
+bad_relative_src_import(File, Line, Spec) :- reaches_in(File, Spec, Target), ts:import(File, _, Target, _, Line).
+bad_relative_src_import(File, Line, Spec) :- reaches_in(File, Spec, Target), ts:reexport(File, _, Target, _), defined_at(File, File, Line).
+bad_relative_src_import(File, Line, Spec)

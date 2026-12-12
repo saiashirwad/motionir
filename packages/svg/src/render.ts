@@ -11,6 +11,7 @@ import type {
 import { track, type Curve } from "motionir/query";
 import {
   clamp,
+  combineCurves,
   ellipseSegments,
   firstPaintOf,
   formatNumber,
@@ -18,6 +19,7 @@ import {
   isOvershoot,
   isStaticCurve,
   mapCurve,
+  own,
   paintIsTransparent,
   paintKindsOf,
   pathBounds,
@@ -32,7 +34,6 @@ import {
 import {
   alphaOf,
   clampedRadiusCurve,
-  combineCurves,
   conicEndpoints,
   lowerContinuous,
   lowerDiscrete,
@@ -81,6 +82,23 @@ const escapeXml = (value: string): string =>
 
 const attr = (name: string, value: string): string =>
   `${name}="${escapeXml(value)}"`;
+const sanitizeFragmentId = (value: string): string =>
+  value.replace(/[^A-Za-z0-9_-]/g, "-");
+const sanitizeClipPath = (clipId: string): string =>
+  `url(#${sanitizeFragmentId(clipId)})`;
+const sanitizeImageSrc = (src: string): string => {
+  const url = src
+    .replace(/[\t\n\r]/g, "")
+    .replace(/^[\x00-\x20]+/, "")
+    .toLowerCase();
+  const scheme = /^([a-z][a-z0-9+.-]*):/.exec(url)?.[1];
+  return scheme === undefined ||
+    scheme === "http" ||
+    scheme === "https" ||
+    url.startsWith("data:image/")
+    ? src
+    : "";
+};
 const indent = (text: string, depth: number, pretty: boolean): string =>
   pretty ? `${"  ".repeat(depth)}${text}` : text;
 const joinLines = (lines: ReadonlyArray<string>, pretty: boolean): string =>
@@ -285,15 +303,16 @@ function lowerFill(
   if (!(hasRadial && !hasLinear && !hasConic)) {
     const firstLinear = firstPaintOf(fillCurve, "linear");
     const firstConic = firstPaintOf(fillCurve, "conic");
-    const fallback: readonly [Vec, Vec] =
-      firstLinear?.kind === "linear"
-        ? [firstLinear.from, firstLinear.to]
-        : firstConic?.kind === "conic"
-          ? conicEndpoints(firstConic.angle)
-          : [
-              [0, 0],
-              [1, 0],
-            ];
+    let fallback: readonly [Vec, Vec];
+    if (firstLinear?.kind === "linear")
+      fallback = [firstLinear.from, firstLinear.to];
+    else if (firstConic?.kind === "conic")
+      fallback = conicEndpoints(firstConic.angle);
+    else
+      fallback = [
+        [0, 0],
+        [1, 0],
+      ];
     const endpointsOf = (paint: Paint): readonly [Vec, Vec] => {
       if (paint.kind === "linear") return [paint.from, paint.to];
       if (paint.kind === "conic") return conicEndpoints(paint.angle);
@@ -621,10 +640,7 @@ function lowerTrimmedDashPath(
     (isStaticCurve(trimCurve, sameVec) &&
       (layer.kind === "path"
         ? segmentsCurve === undefined ||
-          isStaticCurve(
-            segmentsCurve,
-            (a, b) => JSON.stringify(a) === JSON.stringify(b),
-          )
+          isStaticCurve(segmentsCurve, samePathSegs)
         : isStaticCurve(sizeCurve, sameVec) &&
           (layer.kind === "ellipse" ||
             isStaticCurve(radiusCurve, (a, b) => a === b))));
@@ -911,7 +927,7 @@ function renderLayer(
   depth: number,
   ctx: RenderContext,
 ): string {
-  const layer = ctx.ir.layers[layerId];
+  const layer = own(ctx.ir.layers, layerId);
   if (layer === undefined) return "";
 
   const isRoot = layerId === ctx.ir.root;
@@ -1051,7 +1067,9 @@ function renderLayer(
               ctx.pretty,
             );
           }
-          const clipId = `${ctx.idPrefix}-clip-${ctx.nextId++}`;
+          const clipId = sanitizeFragmentId(
+            `${ctx.idPrefix}-clip-${ctx.nextId++}`,
+          );
           const sizeCurve = track(ctx.ir, layerId, "size", ctx.queryOptions);
           let aperture: string;
           if (layer.clip.kind === "rect") {
@@ -1095,7 +1113,7 @@ function renderLayer(
           );
           return element(
             "g",
-            [...baseAttrs, attr("clip-path", `url(#${clipId})`)],
+            [...baseAttrs, attr("clip-path", sanitizeClipPath(clipId))],
             [...animLines, ...children],
             d,
             ctx.pretty,
@@ -1224,7 +1242,7 @@ function renderLayer(
             ctx,
           );
           const imgAttrs = [
-            attr("href", layer.src),
+            attr("href", sanitizeImageSrc(layer.src)),
             ...box.attrs,
             attr("preserveAspectRatio", "none"),
           ];
@@ -1244,6 +1262,33 @@ function renderLayer(
     depth,
     ctx,
   );
+}
+
+function samePathSeg(a: PathSeg, b: PathSeg): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "close") return true;
+  if (a.kind === "cubic" && b.kind === "cubic")
+    return sameVec(a.c1, b.c1) && sameVec(a.c2, b.c2) && sameVec(a.to, b.to);
+  if (
+    (a.kind === "move" || a.kind === "line") &&
+    (b.kind === "move" || b.kind === "line")
+  )
+    return sameVec(a.to, b.to);
+  return false;
+}
+
+function samePathSegs(
+  a: ReadonlyArray<PathSeg>,
+  b: ReadonlyArray<PathSeg>,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ai = a[i];
+    const bi = b[i];
+    if (ai === undefined || bi === undefined || !samePathSeg(ai, bi))
+      return false;
+  }
+  return true;
 }
 
 export function renderSvg(

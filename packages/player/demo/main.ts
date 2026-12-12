@@ -1,13 +1,15 @@
+import { SerializedSceneSchema } from "@motionir/effect/schema";
 import {
   createPlayer,
   type Player,
   type SerializedScene,
 } from "@motionir/player";
+import { Schema } from "effect";
 
-interface CatalogResponse {
-  readonly examples: ReadonlyArray<string>;
-  readonly initial: string;
-}
+const CatalogResponseSchema = Schema.Struct({
+  examples: Schema.Array(Schema.String),
+  initial: Schema.String,
+});
 
 const selectEl = document.getElementById("scene-select") as HTMLSelectElement;
 const stageAreaEl = document.getElementById("stage-area") as HTMLElement;
@@ -82,8 +84,8 @@ const renderFacts = (payload: SerializedScene) => {
 const syncClockUi = () => {
   if (activePlayer !== undefined) {
     const t = activePlayer.trace.time;
-    const shown =
-      activeDuration > 0 ? (t >= activeDuration ? t % activeDuration : t) : t;
+    let shown = t;
+    if (activeDuration > 0 && t >= activeDuration) shown = t % activeDuration;
     timeReadout.textContent = `${shown.toFixed(2)}s / ${activeDuration.toFixed(2)}s`;
     if (activeDuration > 0) {
       scrubber.value = String(Math.min(activeDuration, shown));
@@ -172,7 +174,9 @@ const loadScene = async (name: string) => {
   lastPlaying = undefined;
   const response = await fetch(`/api/scene/${encodeURIComponent(name)}`);
   if (!response.ok) throw new Error(`failed to load scene ${name}`);
-  const payload = (await response.json()) as SerializedScene;
+  const payload = Schema.decodeUnknownSync(SerializedSceneSchema)(
+    await response.json(),
+  );
   activePayload = payload;
   activeDuration = payload.ir.duration;
   fitViewport();
@@ -219,9 +223,9 @@ selectEl.addEventListener("change", () => {
   void loadScene(selectEl.value);
 });
 
-const catalog = (await (
-  await fetch("/api/examples")
-).json()) as CatalogResponse;
+const catalog = Schema.decodeUnknownSync(CatalogResponseSchema)(
+  await (await fetch("/api/examples")).json(),
+);
 for (const name of catalog.examples) {
   const opt = document.createElement("option");
   opt.value = name;

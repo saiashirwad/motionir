@@ -1,14 +1,15 @@
-import { defaults, own } from "./evaluate.ts";
+import { defaults } from "./evaluate.ts";
 import type { Face } from "./font.ts";
-import type {
-  Binding,
-  Bindings,
-  Box,
-  Clock,
-  Layer,
-  Location,
-  Param,
-  Vec,
+import {
+  own,
+  type Binding,
+  type Bindings,
+  type Box,
+  type Clock,
+  type Layer,
+  type Location,
+  type Param,
+  type Vec,
 } from "./ir.ts";
 import {
   centered,
@@ -51,12 +52,10 @@ export function normalizePadding(
   fallback: Vec,
   path: string,
 ): Vec {
-  const value: Vec =
-    padding === undefined
-      ? fallback
-      : typeof padding === "number"
-        ? [padding, padding]
-        : padding;
+  let value: Vec;
+  if (padding === undefined) value = fallback;
+  else if (typeof padding === "number") value = [padding, padding];
+  else value = padding;
   if (
     !Number.isFinite(value[0]) ||
     !Number.isFinite(value[1]) ||

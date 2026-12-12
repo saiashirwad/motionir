@@ -1,13 +1,13 @@
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene } from "motionir";
-import { Params } from "../trace.ts";
+import { ParamsSchema } from "@motionir/effect/schema";
 import { marksOf, type ProofItem, type Selection } from "../proofs.ts";
 import { palette } from "./palette.ts";
 
 export const OverlayArgs = Schema.Struct({
   time: Schema.Finite,
-  params: Params,
+  params: ParamsSchema,
   selected: Schema.NullOr(Schema.Finite),
   hovered: Schema.NullOr(Schema.Finite),
   pointed: Schema.NullOr(Schema.String),
@@ -68,14 +68,11 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
             width / scene.ir.size[0],
           )) {
             const [x, y, w, h] = mark.box;
-            const color =
-              mark.kind === "hovered"
-                ? colors.accent
-                : mark.tone === "warning"
-                  ? colors.second
-                  : mark.tone === "pass"
-                    ? colors.success
-                    : colors.danger;
+            let color: string;
+            if (mark.kind === "hovered") color = colors.accent;
+            else if (mark.tone === "warning") color = colors.second;
+            else if (mark.tone === "pass") color = colors.success;
+            else color = colors.danger;
             context.strokeStyle = color;
             context.lineWidth = mark.kind === "selected" ? 1.5 : 1;
             context.setLineDash(mark.kind === "live" ? [4, 3] : []);
@@ -88,22 +85,30 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
             context.fillText(mark.node, x + 5, y - 6);
           }
         });
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const observer = new ResizeObserver(() => {
-              Effect.runSync(render);
-            });
-            observer.observe(node);
-            return observer;
-          }),
-          (observer) => Effect.sync(() => observer.disconnect()),
+        const resizes = Stream.callback<null>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const observer = new ResizeObserver(() => {
+                Queue.offerUnsafe(queue, null);
+              });
+              observer.observe(node);
+              return observer;
+            }),
+            (observer) => Effect.sync(() => observer.disconnect()),
+          ),
         );
         yield* render;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            latest = next;
-          }).pipe(Effect.andThen(render)),
-        );
+        yield* Stream.merge(
+          changes.pipe(
+            Stream.tap((next) =>
+              Effect.sync(() => {
+                latest = next;
+              }),
+            ),
+          ),
+          resizes,
+        ).pipe(Stream.runForEach(() => render));
+
         return Component.noop;
       }),
   );

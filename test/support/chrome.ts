@@ -150,9 +150,7 @@ async function startSession(): Promise<Session> {
     { stderr: "pipe", stdout: "pipe" },
   );
   const cleanup = () => {
-    try {
-      proc.kill();
-    } catch {}
+    if (proc.exitCode === null) proc.kill();
     rmSync(dir, { recursive: true, force: true });
   };
   process.once("exit", cleanup);
