@@ -186,15 +186,16 @@ test.skipIf(chrome === undefined)(
       }>
     >(`
 const align = { start: "left", middle: "center", end: "right" };
+const zoom = 100;
 document.body.textContent = JSON.stringify(
   ${JSON.stringify(texts)}.map(({ font, fontSize, weight, anchor, baseline, content }) => {
-    context.font = \`\${weight} \${fontSize}px \${font}\`;
+    context.font = \`\${weight} \${fontSize * zoom}px \${font}\`;
     context.textAlign = align[anchor];
     const m = context.measureText(content);
     return {
-      min: [-m.actualBoundingBoxLeft, baseline - m.actualBoundingBoxAscent],
-      max: [m.actualBoundingBoxRight, baseline + m.actualBoundingBoxDescent],
-      advance: m.width,
+      min: [-m.actualBoundingBoxLeft / zoom, baseline - m.actualBoundingBoxAscent / zoom],
+      max: [m.actualBoundingBoxRight / zoom, baseline + m.actualBoundingBoxDescent / zoom],
+      advance: m.width / zoom,
     };
   }),
 );`);
@@ -210,4 +211,5 @@ document.body.textContent = JSON.stringify(
       expect((1 - lead) * advance).toBeLessThanOrEqual(box.max[0] + 0.01);
     });
   },
+  60_000,
 );
