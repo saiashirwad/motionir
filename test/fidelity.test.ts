@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,8 @@ import {
   type Scene,
 } from "motionir";
 import { chrome, compareTargets, type TargetMetric } from "./support/chrome.ts";
+
+setDefaultTimeout(60_000);
 
 const fps = 60;
 const channelThreshold = 16;

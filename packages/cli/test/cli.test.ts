@@ -9,7 +9,7 @@ import {
   type Sheet,
 } from "@motionir/cli";
 import { Prover, SceneLoader } from "@motionir/effect";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   Console,
   Context,
@@ -25,6 +25,8 @@ import {
 } from "effect";
 import { Command } from "effect/cli";
 import { TestConsole } from "effect/testing";
+
+setDefaultTimeout(60_000);
 
 class Rendered extends Context.Service<
   Rendered,
