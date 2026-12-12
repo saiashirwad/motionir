@@ -1,22 +1,17 @@
-# Open
+# Open questions
 
-Nothing here is decided.
+## Can we preserve a gesture through a bigger revision?
 
-- The API beyond `scene`, `query` and `prove`. Verbs like transform and emit are directions, not signatures.
-- Node contents: geometry, paint, stroke, text, clip, mask, effects, color schemes.
-- Which properties are animatable.
-- Combining several choice inputs, and choices too large for one variant each.
-- How targets declare features, and how much approximation is allowed.
-- Whether the TypeScript or the IR is the source of truth.
-- The file format, and where fonts and images live.
+The [seven-second cut](docs/review.md) needed a shared wingbeat schedule and hand-adjusted lighting. Try the same technique on a different subject. Can we move one named event and keep dependent poses in sync without editing a dozen timestamps?
 
-## Ideas (tracked in #25)
+## What should a checker tell a director?
 
-- Zero-authoring default spatial checks.
-- Build-time `measureText` + content-hugging layout & connectors.
-- Stroke trim, caps, joins, dash, `pivot` & path morphing.
-- Additive & per-channel bindings, and multi-param `match`.
-- `format()` numeric text helper.
-- Merge `group` & `clip` (done).
-- Lottie importer to check existing animations.
-- WebGPU / 3D surface host targets.
+The [silhouette experiment](bench/state/reframe.md#finding-the-weakest-silhouette) found a muddy transition. Would the same signal help on a different shot? Can an agent tell deliberate concealment from an accidental loss of contrast after seeing the frames on either side?
+
+## Where does the search lose information?
+
+The [collision experiment](bench/state/checker.md) still misses a crossing between timeline knots at an interior input value. Explore whether reporting searched states and unresolved regions helps an agent choose its next inspection.
+
+## Where does an export lose information?
+
+Synchronized easings now survive addition. Adding two different easings still produces baked samples. Can independent transforms remain editable on each target without changing clipping, opacity or the order of transforms?
