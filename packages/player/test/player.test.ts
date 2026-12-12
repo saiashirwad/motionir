@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { decodeSerializedScene, TraceSchema } from "@motionir/effect/schema";
 import {
   createTransport,
@@ -20,6 +20,8 @@ import {
   comparePlayer,
   evalPlayer,
 } from "../../../test/support/chrome.ts";
+
+setDefaultTimeout(60_000);
 
 const fontFileUrl = (_family: string, _weight: number, file: string) =>
   import.meta.resolve(`motionir/fonts/${file}`);

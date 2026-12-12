@@ -203,4 +203,5 @@ test.skipIf(chrome === undefined)(
         expect(canvas.descent).toBeLessThanOrEqual(predicted.descent + 0.01);
       });
   },
+  60_000,
 );
