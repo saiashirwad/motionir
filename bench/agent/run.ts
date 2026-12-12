@@ -95,14 +95,14 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
             prepared.sceneFile,
             Duration.seconds(options.budgetSeconds),
           );
-          const verdict = graded.passed
-            ? "PASS"
-            : graded.sceneLoaded
-              ? "FAIL"
-              : "ERR";
+          let verdict: string;
+          if (graded.passed) verdict = "PASS";
+          else if (graded.sceneLoaded) verdict = "FAIL";
+          else verdict = "ERR";
           yield* Console.log(
             `[${tag}] ${task.id}: ${verdict} (${graded.checksPassed}/${graded.checksTotal}, ${graded.oracleViolations} bugs, prover ${graded.proverPassed}p/${graded.proverFailed}f/${graded.proverUnknown}u) in ${(run.durationMs / 1000).toFixed(1)}s`,
           );
+
           return {
             taskId: task.id,
             taskTitle: task.title,
@@ -178,6 +178,7 @@ export const runBenchmark = Effect.fn("runBenchmark")(function* (
       ),
     );
   yield* Console.log(`\nWrote ${jsonPath} and ${mdPath}\n\n${markdown}`);
+
   return report;
 });
 

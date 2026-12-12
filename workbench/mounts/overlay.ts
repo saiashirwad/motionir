@@ -68,14 +68,11 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
             width / scene.ir.size[0],
           )) {
             const [x, y, w, h] = mark.box;
-            const color =
-              mark.kind === "hovered"
-                ? colors.accent
-                : mark.tone === "warning"
-                  ? colors.second
-                  : mark.tone === "pass"
-                    ? colors.success
-                    : colors.danger;
+            let color: string;
+            if (mark.kind === "hovered") color = colors.accent;
+            else if (mark.tone === "warning") color = colors.second;
+            else if (mark.tone === "pass") color = colors.success;
+            else color = colors.danger;
             context.strokeStyle = color;
             context.lineWidth = mark.kind === "selected" ? 1.5 : 1;
             context.setLineDash(mark.kind === "live" ? [4, 3] : []);
@@ -111,6 +108,7 @@ export const overlay = (scene: Scene, proofs: ReadonlyArray<ProofItem>) =>
           ),
           resizes,
         ).pipe(Stream.runForEach(() => render));
+
         return Component.noop;
       }),
   );

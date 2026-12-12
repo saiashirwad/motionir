@@ -1,0 +1,3 @@
+% Do not silence TypeScript with `as never`; type the value directly.
+% AGENTS.md, Code standard.
+ts:node(A, "TSAsExpression", _, _, _), ts:parent(K, A), ts:node(K, "TSNeverKeyword", _, _, _), ts:expr(E, _, "as", _, File, Line), ts:expr_node(E, A)

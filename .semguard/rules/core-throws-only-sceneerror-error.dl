@@ -1,0 +1,5 @@
+% Core throws only SceneError (builder) or Error (broken invariant).
+% AGENTS.md, Boundary.
+thrown_new(EN) :- ts:parent(EN, TN), ts:node(TN, "ThrowStatement", _, _, _).
+thrown_new(EN) :- ts:parent(EN, MN), ts:node(MN, "ConditionalExpression", _, _, _), ts:parent(MN, TN), ts:node(TN, "ThrowStatement", _, _, _).
+thrown_new(EN), ts:expr(E, _, "new", N, File, Line), ts:expr_node(E, EN), core_src(File), N != "Error", N != "SceneError"

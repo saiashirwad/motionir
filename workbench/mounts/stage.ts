@@ -84,6 +84,7 @@ export const stage = (scene: Scene) =>
             latest = next;
           }).pipe(Effect.andThen(render)),
         );
+
         return Component.noop;
       }),
   );

@@ -1,0 +1,13 @@
+% Effect tooling and workbench do not silently swallow typed errors or die outside CLI output.
+% AGENTS.md, Boundary: typed errors flow through the Effect error channel.
+effect_app(File) :- ts:file(File), startsWith(File, "packages/effect/src/").
+effect_app(File) :- ts:file(File), startsWith(File, "packages/cli/src/").
+effect_app(File) :- ts:file(File), startsWith(File, "workbench/").
+swallow_method("catchAll").
+swallow_method("ignore").
+swallow_method("orElseSucceed").
+error_escape(File, Line) :- ts:method_call(_, M, File, Line), swallow_method(M), effect_app(File).
+error_escape(File, Line) :- ts:expr(_, _, "member", M, File, Line), swallow_method(M), effect_app(File).
+error_escape(File, Line) :- ts:method_call(_, "orDie", File, Line), effect_app(File), File != "packages/cli/src/output.ts".
+error_escape(File, Line) :- ts:expr(_, _, "member", "orDie", File, Line), effect_app(File), File != "packages/cli/src/output.ts".
+error_escape(File, Line)

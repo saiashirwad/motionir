@@ -52,12 +52,10 @@ export function normalizePadding(
   fallback: Vec,
   path: string,
 ): Vec {
-  const value: Vec =
-    padding === undefined
-      ? fallback
-      : typeof padding === "number"
-        ? [padding, padding]
-        : padding;
+  let value: Vec;
+  if (padding === undefined) value = fallback;
+  else if (typeof padding === "number") value = [padding, padding];
+  else value = padding;
   if (
     !Number.isFinite(value[0]) ||
     !Number.isFinite(value[1]) ||

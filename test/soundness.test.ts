@@ -459,41 +459,46 @@ describe("prove is sound", () => {
         const x0 = r.int(40, 360);
         const x1 = r.int(40, 360);
         const x2 = r.int(40, 360);
+        const box1Size: [number, number] = [r.int(30, 80), 36];
+        const box1Offset = r.chance(0.5)
+          ? mode.match({
+              a: [x0, 100],
+              b: [x1, 100],
+              c: [x2, 100],
+            })
+          : keyframes(
+              r.chance(0.5) ? time : st[1]!,
+              [0, [x0, 100], kfEase1],
+              [
+                r.chance(0.5) ? duration * 0.5 : duration * 0.6,
+                [x1, 100],
+                kfEase2,
+              ],
+              [r.chance(0.5) ? duration : staggerDur, [x2, 100]],
+            );
+        const box1Opacity = r.chance(0.25)
+          ? keyframes(
+              time,
+              [0, r.pick([0, 0.5, 1]), kfEase1],
+              [duration, r.pick([0, 1])],
+            )
+          : 1;
+        let visible: ReturnType<typeof mode.is> | boolean;
+        if (r.chance(0.35)) visible = mode.is(r.pick(["a", "b"]), "c");
+        else if (r.chance(0.5))
+          visible = keyframes(
+            time,
+            [0, r.chance(0.5), visEase],
+            [duration, r.chance(0.5)],
+          );
+        else visible = true;
+        const box1Fill = r.pick(colors);
         const box1 = b.rect("box1", {
-          size: [r.int(30, 80), 36],
-          offset: r.chance(0.5)
-            ? mode.match({
-                a: [x0, 100],
-                b: [x1, 100],
-                c: [x2, 100],
-              })
-            : keyframes(
-                r.chance(0.5) ? time : st[1]!,
-                [0, [x0, 100], kfEase1],
-                [
-                  r.chance(0.5) ? duration * 0.5 : duration * 0.6,
-                  [x1, 100],
-                  kfEase2,
-                ],
-                [r.chance(0.5) ? duration : staggerDur, [x2, 100]],
-              ),
-          opacity: r.chance(0.25)
-            ? keyframes(
-                time,
-                [0, r.pick([0, 0.5, 1]), kfEase1],
-                [duration, r.pick([0, 1])],
-              )
-            : 1,
-          visible: r.chance(0.35)
-            ? mode.is(r.pick(["a", "b"]), "c")
-            : r.chance(0.5)
-              ? keyframes(
-                  time,
-                  [0, r.chance(0.5), visEase],
-                  [duration, r.chance(0.5)],
-                )
-              : true,
-          fill: r.pick(colors),
+          size: box1Size,
+          offset: box1Offset,
+          opacity: box1Opacity,
+          visible,
+          fill: box1Fill,
         });
 
         const r0 = r.int(40, 340);

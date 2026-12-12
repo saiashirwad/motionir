@@ -1,0 +1,12 @@
+% JSON entering tooling is decoded with Effect Schema, not asserted or parsed into typed values.
+% AGENTS.md, Boundary.
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/cli/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/effect/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/player/src/").
+tooling_src(File) :- ts:file(File), startsWith(File, "packages/player/demo/").
+tooling_src(File) :- ts:file(File), startsWith(File, "workbench/").
+tooling_src(File) :- ts:file(File), startsWith(File, "bench/").
+tooling_src(File) :- ts:file(File), startsWith(File, "scripts/").
+undecoded_json(File, Line) :- ts:expr(E, _, "as", _, File, Line), ts:operand(E, 0, W), ts:operand(W, 0, C), ts:expr(C, _, "call", "json", File, _), tooling_src(File).
+undecoded_json(File, Line) :- ts:method_call(_, "parse", File, Line), ts:identifier("JSON", _, File, Line), tooling_src(File).
+undecoded_json(File, Line)

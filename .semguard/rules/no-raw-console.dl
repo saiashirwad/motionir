@@ -1,0 +1,6 @@
+% Packages and workbench use Effect Console instead of raw console.* calls.
+% AGENTS.md, Boundary: IO and presentation go through Effect services.
+app_src(File) :- ts:file(File), startsWith(File, "packages/").
+app_src(File) :- ts:file(File), startsWith(File, "workbench/").
+raw_console(File, Line) :- ts:identifier("console", "reference", File, Line), app_src(File).
+raw_console(File, Line)

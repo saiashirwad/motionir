@@ -37,12 +37,13 @@ const setup = Effect.gen(function* () {
     candidate !== undefined && (yield* fs.exists(candidate))
       ? candidate
       : undefined;
-  const initialName =
-    customFile !== undefined
-      ? path.basename(customFile, ".ts")
-      : requestedArg !== undefined && available.includes(requestedArg)
-        ? requestedArg
-        : (available.find((name) => name === "request-flow") ?? available[0]!);
+  let initialName: string;
+  if (customFile !== undefined) initialName = path.basename(customFile, ".ts");
+  else if (requestedArg !== undefined && available.includes(requestedArg))
+    initialName = requestedArg;
+  else
+    initialName =
+      available.find((name) => name === "request-flow") ?? available[0]!;
   const catalogNames =
     customFile !== undefined && !available.includes(initialName)
       ? [initialName, ...available]
@@ -61,6 +62,7 @@ const loadSerialized = Effect.fn("loadSerialized")(function* (name: string) {
       ? customFile
       : path.join(examplesDir, `${name}.ts`);
   const loaded = yield* (yield* SceneLoader).load(target, Option.none());
+
   return serializeScene(loaded.scene, {
     fontUrl: (_family, _weight, file) => `/fonts/${file}`,
   });

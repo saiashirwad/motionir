@@ -1,0 +1,5 @@
+% Unit tests do not assert on the wall clock.
+% AGENTS.md, Code standard: commits require bun run check passing.
+wall_clock(File, Line) :- ts:identifier("performance", "reference", File, Line), contains(File, ".test.ts").
+wall_clock(File, Line) :- ts:identifier("Date", "reference", File, Line), contains(File, ".test.ts").
+wall_clock(File, Line)

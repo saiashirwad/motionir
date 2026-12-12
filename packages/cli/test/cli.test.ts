@@ -42,6 +42,7 @@ const RendererTest = Layer.effect(
   Renderer,
   Effect.gen(function* () {
     const rendered = yield* Rendered;
+
     return Renderer.of({
       render: (sheet) =>
         Effect.as(

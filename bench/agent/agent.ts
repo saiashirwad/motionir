@@ -252,6 +252,7 @@ export class AgentRunner extends Context.Service<
               ],
               { concurrency: "unbounded" },
             );
+
             return { stdout, stderr, exitCode: Number(exitCode) };
           }),
         ).pipe(

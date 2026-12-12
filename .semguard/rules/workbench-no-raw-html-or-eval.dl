@@ -1,0 +1,8 @@
+% Workbench UI never assigns raw HTML or calls eval.
+% Workbench renders text through effect/ui Html.children; keep XSS sinks out.
+workbench_src(File) :- ts:file(File), startsWith(File, "workbench/").
+raw_sink(File, Line) :- ts:identifier("innerHTML", "member", File, Line), workbench_src(File).
+raw_sink(File, Line) :- ts:identifier("outerHTML", "member", File, Line), workbench_src(File).
+raw_sink(File, Line) :- ts:method_call(_, "insertAdjacentHTML", File, Line), workbench_src(File).
+raw_sink(File, Line) :- ts:identifier("eval", "reference", File, Line), workbench_src(File).
+raw_sink(File, Line)

@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "violations": [
+    {
+      "rule": "core-dead-export-no-refs",
+      "bindings": {}
+    },
+    {
+      "rule": "core-duplicate-function-names",
+      "bindings": {},
+      "count": 5
+    },
+    {
+      "rule": "core-no-double-cast",
+      "bindings": {},
+      "count": 7
+    },
+    {
+      "rule": "no-wall-clock-in-tests",
+      "bindings": {},
+      "count": 6
+    },
+    {
+      "rule": "structure/no-test-code-in-production",
+      "bindings": {
+        "To": "test/fixtures/architecture.ts#architecture"
+      },
+      "count": 2
+    },
+    {
+      "rule": "structure/no-test-code-in-production",
+      "bindings": {
+        "To": "test/fixtures/protocol.ts#protocol"
+      },
+      "count": 2
+    },
+    {
+      "rule": "structure/no-test-code-in-production",
+      "bindings": {
+        "To": "test/fixtures/telemetry.ts#telemetry"
+      },
+      "count": 2
+    },
+    {
+      "rule": "structure/private-module-import",
+      "bindings": {
+        "Private": "test/support/internal.ts"
+      },
+      "count": 70
+    },
+    {
+      "rule": "structure/utils-dumping-ground",
+      "bindings": {
+        "Name": "helpers.ts"
+      }
+    },
+    {
+      "rule": "structure/wide-modules",
+      "bindings": {
+        "M": "packages/motionir/src",
+        "N": 30
+      }
+    },
+    {
+      "rule": "structure/wide-modules",
+      "bindings": {
+        "M": "test",
+        "N": 28
+      }
+    },
+    {
+      "rule": "tooling-runtime-boundary",
+      "bindings": {},
+      "count": 9
+    },
+    {
+      "rule": "typescript/fetch-without-timeout",
+      "bindings": {},
+      "count": 2
+    },
+    {
+      "rule": "typescript/no-barrel-reexports",
+      "bindings": {
+        "F": "packages/cli/src/index.ts"
+      }
+    },
+    {
+      "rule": "typescript/no-barrel-reexports",
+      "bindings": {
+        "F": "packages/lottie/src/index.ts"
+      }
+    },
+    {
+      "rule": "typescript/no-explicit-any",
+      "bindings": {},
+      "count": 4
+    },
+    {
+      "rule": "typescript/no-hardcoded-urls",
+      "bindings": {
+        "Text": "http://www.w3.org/2000/svg"
+      }
+    },
+    {
+      "rule": "typescript/no-inner-html",
+      "bindings": {
+        "Sink": "innerHTML"
+      },
+      "count": 4
+    },
+    {
+      "rule": "typescript/no-process-exit-in-library",
+      "bindings": {}
+    },
+    {
+      "rule": "undecoded-json-boundary",
+      "bindings": {}
+    }
+  ]
+}

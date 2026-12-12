@@ -6,7 +6,7 @@
   ],
   "type": "module",
   "scripts": {
-    "check": "tsc && bun test",
+    "check": "tsc && semguard check --no-server && bun test",
     "motionir": "bun packages/cli/src/bin.ts",
     "player:demo": "bun packages/player/demo/serve.ts",
     "workbench": "bun workbench/serve.ts",
@@ -27,6 +27,7 @@
     "effect": "4.2.0",
     "lottie-web": "5.12.2",
     "oxfmt": "^0.82.0",
+    "semguard": "0.8.0",
     "typescript": "^7.0.2"
   }
 }

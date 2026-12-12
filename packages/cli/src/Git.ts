@@ -62,6 +62,7 @@ const makeGit = (cwd?: string) =>
           ],
           { concurrency: "unbounded" },
         );
+
         return { stdout, stderr, exitCode: Number(exitCode) } satisfies GitRun;
       },
       Effect.scoped,
@@ -77,6 +78,7 @@ const makeGit = (cwd?: string) =>
         "--quiet",
         `${ref}^{commit}`,
       ]);
+
       return exitCode === 0;
     });
 

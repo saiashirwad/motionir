@@ -17,14 +17,13 @@ import type { Base } from "../../packages/motionir/src/evaluate.ts";
 
 const contents = (
   binding: Binding<string> | undefined,
-): ReadonlyArray<string> =>
-  binding === undefined
-    ? [""]
-    : binding.kind === "const"
-      ? [binding.value]
-      : binding.kind === "keyframes"
-        ? binding.keyframes.map((key) => key.value)
-        : [...Object.values(binding.cases), binding.default].flatMap(contents);
+): ReadonlyArray<string> => {
+  if (binding === undefined) return [""];
+  if (binding.kind === "const") return [binding.value];
+  if (binding.kind === "keyframes")
+    return binding.keyframes.map((key) => key.value);
+  return [...Object.values(binding.cases), binding.default].flatMap(contents);
+};
 
 const textOf = (fontSize: number): Extract<Layer, { kind: "text" }> => ({
   kind: "text",
@@ -96,11 +95,9 @@ export function cubicOf(r: Random): Ease {
 
 const easeOf = (r: Random): Ease => {
   const roll = r.next();
-  return roll < 0.35
-    ? { kind: "linear" }
-    : roll < 0.5
-      ? { kind: "step" }
-      : cubicOf(r);
+  if (roll < 0.35) return { kind: "linear" };
+  if (roll < 0.5) return { kind: "step" };
+  return cubicOf(r);
 };
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -283,14 +280,12 @@ export function arbitrary(seed: number): Arbitrary {
       return id;
     }
     const roll = r.next();
-    layers[id] =
-      roll < 0.4
-        ? { kind: "rect" }
-        : roll < 0.6
-          ? { kind: "ellipse" }
-          : roll < 0.85
-            ? textOf(r.int(8, 24))
-            : { kind: "path" };
+    let layer: Layer;
+    if (roll < 0.4) layer = { kind: "rect" };
+    else if (roll < 0.6) layer = { kind: "ellipse" };
+    else if (roll < 0.85) layer = textOf(r.int(8, 24));
+    else layer = { kind: "path" };
+    layers[id] = layer;
     return id;
   };
   const root = grow(0);

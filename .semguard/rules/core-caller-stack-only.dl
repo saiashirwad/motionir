@@ -1,0 +1,8 @@
+% Only caller.ts captures stack locations; only build.ts and prove.ts import it.
+% AGENTS.md, Boundary.
+may_import_caller("packages/motionir/src/build.ts").
+may_import_caller("packages/motionir/src/prove.ts").
+caller_misuse(File, Line) :- ts:identifier("stack", "member", File, Line), core_src(File), File != "packages/motionir/src/caller.ts".
+caller_misuse(File, Line) :- ts:import(File, _, "packages/motionir/src/caller.ts", _, Line), !may_import_caller(File).
+caller_misuse(File, Line) :- ts:reexport(File, _, "packages/motionir/src/caller.ts", _), defined_at(File, File, Line), !may_import_caller(File).
+caller_misuse(File, Line)

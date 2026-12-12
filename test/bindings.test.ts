@@ -202,7 +202,10 @@ describe("multi-param match", () => {
         size: [120, 40],
         offset: match([theme, mood], (t, m) => {
           const x = t === "light" ? 100 : 300;
-          const y = m === "calm" ? 80 : m === "alert" ? 150 : 220;
+          let y: number;
+          if (m === "calm") y = 80;
+          else if (m === "alert") y = 150;
+          else y = 220;
           return [x, y] as const;
         }),
         fill: match([theme, mood], (t, m) => {

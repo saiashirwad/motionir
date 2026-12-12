@@ -1,0 +1,8 @@
+% What the project's rules share.
+%
+% Every package but cli, effect and player is core, so a new package is held to the core's rules until it is named here.
+tooling_package("packages/cli/").
+tooling_package("packages/effect/").
+tooling_package("packages/player/").
+in_tooling_package(File) :- ts:file(File), tooling_package(Dir), startsWith(File, Dir).
+core_src(File) :- ts:file(File), startsWith(File, "packages/"), contains(File, "/src/"), !in_tooling_package(File).

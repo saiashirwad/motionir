@@ -755,10 +755,6 @@ function evalMargin(ctx: EvalCtx, b: Bool): number {
   }
 }
 
-export function marginAt(frame: FrameBase, b: Bool): number {
-  return evalMargin(makeCtx(frame), b);
-}
-
 export function numAt(frame: FrameBase, value: Num): number {
   return evalNum(makeCtx(frame), value);
 }

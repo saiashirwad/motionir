@@ -1,0 +1,4 @@
+% Core does not cast through unknown with a double assertion.
+% AGENTS.md, Boundary: the types in ir.ts and types.ts are the source of truth.
+double_cast(File, Line) :- ts:expr(E, _, "as", _, File, Line), ts:operand(E, 0, C), ts:expr(C, _, "as", _, File, _), core_src(File).
+double_cast(File, Line)

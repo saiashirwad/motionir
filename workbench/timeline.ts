@@ -138,34 +138,30 @@ const hexOf = (color: Color) =>
     .join("")}`;
 const isColor = Schema.is(ColorSchema);
 const isPaint = Schema.is(PaintSchema);
-const colorOf = (value: Value): Color | undefined =>
-  isColor(value)
-    ? value
-    : isPaint(value)
-      ? value.kind === "solid"
-        ? value.color
-        : value.stops[0]?.[1]
-      : undefined;
-const numbers = (value: Value): ReadonlyArray<number> =>
-  typeof value === "number" ? [value] : Array.isArray(value) ? value : [];
+const colorOf = (value: Value): Color | undefined => {
+  if (isColor(value)) return value;
+  if (!isPaint(value)) return undefined;
+  return value.kind === "solid" ? value.color : value.stops[0]?.[1];
+};
+const numbers = (value: Value): ReadonlyArray<number> => {
+  if (typeof value === "number") return [value];
+  return Array.isArray(value) ? value : [];
+};
 const trim = (n: number) => Number(n.toFixed(2));
 
-export const format = (value: Value): string =>
-  typeof value === "number"
-    ? value.toFixed(2)
-    : typeof value === "boolean"
-      ? String(value)
-      : typeof value === "string"
-        ? JSON.stringify(value)
-        : isColor(value)
-          ? hexOf(value)
-          : isPaint(value)
-            ? value.kind === "solid"
-              ? hexOf(value.color)
-              : `${value.kind}(${value.stops.map(([, c]) => hexOf(c)).join("→")})`
-            : typeof value[0] === "number" && typeof value[1] === "number"
-              ? `${value[0].toFixed(1)}, ${value[1].toFixed(1)}`
-              : `${value.length} segs`;
+export const format = (value: Value): string => {
+  if (typeof value === "number") return value.toFixed(2);
+  if (typeof value === "boolean") return String(value);
+  if (typeof value === "string") return JSON.stringify(value);
+  if (isColor(value)) return hexOf(value);
+  if (isPaint(value))
+    return value.kind === "solid"
+      ? hexOf(value.color)
+      : `${value.kind}(${value.stops.map(([, c]) => hexOf(c)).join("→")})`;
+  if (typeof value[0] === "number" && typeof value[1] === "number")
+    return `${value[0].toFixed(1)}, ${value[1].toFixed(1)}`;
+  return `${value.length} segs`;
+};
 
 const boundsOf = (pieces: ReadonlyArray<Piece<Value>>): Bounds | undefined => {
   const all = pieces.flatMap((piece) => [
@@ -525,14 +521,12 @@ export function createTimeline(
       top.fillStyle = palette.grid;
       top.fillRect(tx, rulerHeight - 6, 1, 6);
       top.fillStyle = palette.muted;
-      top.textAlign =
-        viewStart === 0
-          ? t === 0
-            ? "left"
-            : Math.abs(t - duration) < 1e-6
-              ? "right"
-              : "center"
-          : "center";
+      let tickAlign: CanvasTextAlign;
+      if (viewStart !== 0) tickAlign = "center";
+      else if (t === 0) tickAlign = "left";
+      else if (Math.abs(t - duration) < 1e-6) tickAlign = "right";
+      else tickAlign = "center";
+      top.textAlign = tickAlign;
       top.fillText(`${trim(t)}s`, tx, rulerHeight / 2 - 2);
     }
     top.restore();
@@ -615,8 +609,11 @@ export function createTimeline(
             )
               return;
             const active = trace.time >= p.from && trace.time <= p.to;
-            context.globalAlpha =
-              rowAlpha * (active ? 0.95 : k % 2 === 0 ? 0.55 : 0.35);
+            let alpha: number;
+            if (active) alpha = 0.95;
+            else if (k % 2 === 0) alpha = 0.55;
+            else alpha = 0.35;
+            context.globalAlpha = rowAlpha * alpha;
             context.fillStyle = palette.accent;
             context.beginPath();
             context.roundRect(
@@ -728,12 +725,11 @@ export function createTimeline(
       const index = rows.findIndex(isFocused);
       return index < 0 ? undefined : index * rowHeight;
     },
-    timeAt: (px) =>
-      px < labels || px > labels + plot()
-        ? undefined
-        : duration <= 0
-          ? 0
-          : viewStart + ((px - labels) / plot()) * duration,
+    timeAt: (px) => {
+      if (px < labels || px > labels + plot()) return undefined;
+      if (duration <= 0) return 0;
+      return viewStart + ((px - labels) / plot()) * duration;
+    },
     rowAt: (px, py) =>
       px < labels + plot() || py < 0
         ? undefined

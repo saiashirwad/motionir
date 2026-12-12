@@ -1,0 +1,11 @@
+% Scripts use Effect FileSystem/Path/ChildProcess instead of node:* IO.
+% AGENTS.md, Boundary: extends Effect IO discipline to scripts/.
+in_scope(File) :- ts:file(File), startsWith(File, "scripts/").
+node_io("node:fs").
+node_io("node:fs/promises").
+node_io("node:path").
+node_io("node:os").
+node_io("node:child_process").
+bad_node_io(File, Line) :- ts:import(File, _, Spec, _, Line), in_scope(File), node_io(Spec).
+bad_node_io(File, Line) :- ts:reexport(File, _, Spec, _), defined_at(File, File, Line), in_scope(File), node_io(Spec).
+bad_node_io(File, Line)

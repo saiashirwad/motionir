@@ -63,14 +63,12 @@ export function describeFailure(
     0,
   );
   const windows = formatIntervals(during);
-  const timing =
-    during.length === 0
-      ? `at ${short(trace.time)}s`
-      : total < 0.0005
-        ? `at ${windows}`
-        : total < 1
-          ? `for ${Math.round(total * 1000)} ms (${windows})`
-          : `for ${short(total)}s (${windows})`;
+  let timing: string;
+  if (during.length === 0) timing = `at ${short(trace.time)}s`;
+  else if (total < 0.0005) timing = `at ${windows}`;
+  else if (total < 1)
+    timing = `for ${Math.round(total * 1000)} ms (${windows})`;
+  else timing = `for ${short(total)}s (${windows})`;
 
   const paramParts = Object.entries(trace.params).map(
     ([id, value]) =>
@@ -478,7 +476,7 @@ const findNodeModules = Effect.fn("findNodeModules")(function* (
     let dir = path.resolve(start);
     while (true) {
       const candidate = path.join(dir, "node_modules");
-      if (yield* Effect.orElseSucceed(fs.exists(candidate), () => false)) {
+      if (yield* fs.exists(candidate)) {
         return Option.some(candidate);
       }
       const parent = path.dirname(dir);
@@ -933,16 +931,15 @@ export const diff = Command.make(
             const previousFile = renamed ? basePath : undefined;
 
             if (headSide.kind === "error") {
+              let status: "added" | "modified" | "removed" | "renamed";
+              if (basePath === undefined) status = "added";
+              else if (renamed) status = "renamed";
+              else status = "modified";
               results.push({
                 file: displayFile,
                 ...(previousFile === undefined ? {} : { previousFile }),
                 scene: baseSide.kind === "loaded" ? baseSide.loaded.name : "",
-                status:
-                  basePath === undefined
-                    ? "added"
-                    : renamed
-                      ? "renamed"
-                      : "modified",
+                status,
                 checks: [],
                 error: formatLoadError(headSide.error),
               });
@@ -991,14 +988,11 @@ export const diff = Command.make(
               proveLoaded(headLoaded),
             ]);
 
-            const status =
-              Option.isSome(baseLoaded) && Option.isSome(headLoaded)
-                ? renamed
-                  ? "renamed"
-                  : "modified"
-                : Option.isSome(headLoaded)
-                  ? "added"
-                  : "removed";
+            let status: "added" | "modified" | "removed" | "renamed";
+            if (Option.isSome(baseLoaded) && Option.isSome(headLoaded))
+              status = renamed ? "renamed" : "modified";
+            else if (Option.isSome(headLoaded)) status = "added";
+            else status = "removed";
 
             const sceneName = Option.isSome(headLoaded)
               ? headLoaded.value.name

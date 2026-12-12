@@ -139,12 +139,6 @@ export function mixPaint(a: Paint, b: Paint, u: number): Paint {
   return u < 0.5 ? a : b;
 }
 
-export function paintColors(paint: Paint): ReadonlyArray<Color> {
-  return paint.kind === "solid"
-    ? [paint.color]
-    : paint.stops.map(([, color]) => color);
-}
-
 export function paintChannelRange(
   paint: Paint,
   channel: number,
@@ -275,19 +269,6 @@ export const isDiscrete = (
 ): property is "visible" | "content" =>
   property === "visible" || property === "content";
 
-export const widthOf = (property: Property): number =>
-  property === "fill" || property === "strokeColor"
-    ? 4
-    : property === "offset" ||
-        property === "pivot" ||
-        property === "scale" ||
-        property === "size" ||
-        property === "strokeTrim"
-      ? 2
-      : isDiscrete(property) || property === "segments"
-        ? 0
-        : 1;
-
 export function rangeDriver(ir: SceneIR, id: string): string | undefined {
   let current = id;
   for (let i = 0; i <= Object.keys(ir.clocks).length; i++) {
@@ -337,10 +318,6 @@ const srgbLinear = (c: number): number => c / 12.92;
 const srgbPower = (c: number): number => ((c + 0.055) / 1.055) ** 2.4;
 export const srgbTransfer = (c: number): number =>
   c <= srgbThreshold ? srgbLinear(c) : srgbPower(c);
-export const srgbSlope = (c: number): number =>
-  (2.4 / 1.055) * ((c + 0.055) / 1.055) ** 1.4;
-export const srgbJump =
-  Math.abs(srgbLinear(srgbThreshold) - srgbPower(srgbThreshold)) * 2;
 
 export const rgbOver = (color: Color, alpha: number, below: Rgb): Rgb => [
   color[0] * alpha + below[0] * (1 - alpha),

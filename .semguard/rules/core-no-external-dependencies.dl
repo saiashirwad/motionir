@@ -1,0 +1,10 @@
+% Core packages declare no external dependencies; svg, lottie and any other core package may depend on motionir.
+% AGENTS.md, Boundary: put Effect and runtime dependencies in @motionir/effect or @motionir/cli.
+manifest(M) :- symbol(M, "file", "package.json"), startsWith(M, "packages/").
+tooling_manifest(M) :- manifest(M), tooling_package(Dir), startsWith(M, Dir).
+section("dependencies").
+section("peerDependencies").
+section("optionalDependencies").
+declares(M, Name, File, Line) :- manifest(M), !tooling_manifest(M), parent(Section, M), symbol(Section, _, Key), section(Key), parent(S, Section), symbol(S, _, Name), defined_at(S, File, Line).
+allowed(M, "motionir") :- manifest(M), M != "packages/motionir/package.json".
+declares(M, Name, File, Line), !allowed(M, Name)

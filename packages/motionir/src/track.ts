@@ -244,12 +244,11 @@ function step(clock: Clock): Step {
     const end = clock.start + clock.duration;
     return {
       cuts: () => [clock.start, end],
-      branch: (middle) =>
-        middle < clock.start
-          ? () => 0
-          : middle > end
-            ? () => clock.duration
-            : (u) => clamp(u - clock.start, 0, clock.duration),
+      branch: (middle) => {
+        if (middle < clock.start) return () => 0;
+        if (middle > end) return () => clock.duration;
+        return (u) => clamp(u - clock.start, 0, clock.duration);
+      },
     };
   }
   const { period } = clock;

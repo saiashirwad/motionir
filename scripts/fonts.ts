@@ -26,6 +26,7 @@ const program = Effect.gen(function* () {
       path.join(motionir, "src/fonts", `${module}.ts`),
       `import type { Face } from "../font.ts";\n\nexport const ${name}: ReadonlyArray<Face> = [\n${lines}];\n`,
     );
+
     return faces.map(({ family, weight }) => ({ family, weight }));
   });
 

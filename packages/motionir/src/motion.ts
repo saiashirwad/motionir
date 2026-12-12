@@ -59,9 +59,10 @@ export function motionOf(ir: SceneIR): Motion {
       ? `|${until}`
       : JSON.stringify([
           until,
-          Object.entries(base.params).sort(([a], [b]) =>
-            a < b ? -1 : a > b ? 1 : 0,
-          ),
+          Object.entries(base.params).sort(([a], [b]) => {
+            if (a < b) return -1;
+            return a > b ? 1 : 0;
+          }),
         ]);
 
   const motion: Motion = {

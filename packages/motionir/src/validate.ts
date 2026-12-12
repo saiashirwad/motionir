@@ -99,12 +99,12 @@ const valueMessage: {
   strokeWidth: (value) =>
     scalar("strokeWidth")(value) ??
     (value < 0 ? "strokeWidth must not be negative" : undefined),
-  strokeColor: (value: Color) =>
-    !finite(...value)
-      ? "strokeColor must be four finite numbers"
-      : value.some((c) => c < 0 || c > 1)
-        ? "strokeColor channels must be within [0, 1]"
-        : undefined,
+  strokeColor: (value: Color) => {
+    if (!finite(...value)) return "strokeColor must be four finite numbers";
+    if (value.some((c) => c < 0 || c > 1))
+      return "strokeColor channels must be within [0, 1]";
+    return undefined;
+  },
   strokeTrim: (value: Vec) =>
     pair("strokeTrim")(value) ??
     (value[0] < 0 || value[0] > 1 || value[1] < 0 || value[1] > 1
@@ -225,19 +225,17 @@ function bindingIssues<P extends Property>(
           const at = `${path}.keyframes.${i}`;
           const before = anyBinding.keyframes[i - 1];
           const message = valueMessage[property](kf.value as PropertyMap[P]);
+          let atIssues: ReadonlyArray<Issue> = [];
+          if (!finite(kf.at))
+            atIssues = [issue(at, "at must be a finite number")];
+          else if (before !== undefined && kf.at < before.at)
+            atIssues = [issue(at, "keyframes must be sorted by at")];
+          else if (before !== undefined && kf.at === before.at)
+            atIssues = [
+              issue(at, "keyframes must have strictly increasing at times"),
+            ];
           return [
-            ...(!finite(kf.at)
-              ? [issue(at, "at must be a finite number")]
-              : before !== undefined && kf.at < before.at
-                ? [issue(at, "keyframes must be sorted by at")]
-                : before !== undefined && kf.at === before.at
-                  ? [
-                      issue(
-                        at,
-                        "keyframes must have strictly increasing at times",
-                      ),
-                    ]
-                  : []),
+            ...atIssues,
             ...(message === undefined ? [] : [issue(at, message)]),
             ...easeIssues(at, kf.ease),
           ];
@@ -290,14 +288,16 @@ function bindingIssues<P extends Property>(
         return [issue(path, `add binding is not valid for ${property}`)];
       if (anyBinding.terms.length === 0)
         return [issue(path, "add binding must have at least one term")];
-      const termProperty =
+      let termProperty: Property;
+      if (
         property === "opacity" ||
         property === "radius" ||
         property === "strokeWidth"
-          ? "rotate"
-          : property === "size" || property === "strokeTrim"
-            ? "offset"
-            : property;
+      )
+        termProperty = "rotate";
+      else if (property === "size" || property === "strokeTrim")
+        termProperty = "offset";
+      else termProperty = property;
       return anyBinding.terms.flatMap((term, i) =>
         bindingIssues(
           ir,

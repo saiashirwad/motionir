@@ -56,12 +56,11 @@ export const panelBar = (h: H, model: Model, context: Context) => {
     ["failed", failed],
     ["passed", context.proofs.length - failed],
   ];
-  const position =
-    visible.length === 0
-      ? ""
-      : model.selected === null || !visible.includes(model.selected)
-        ? `– / ${visible.length}`
-        : `${visible.indexOf(model.selected) + 1} / ${visible.length}`;
+  let position: string;
+  if (visible.length === 0) position = "";
+  else if (model.selected === null || !visible.includes(model.selected))
+    position = `– / ${visible.length}`;
+  else position = `${visible.indexOf(model.selected) + 1} / ${visible.length}`;
   return h.div.class("panel-bar").children(
     Tabs(h, {
       props: {

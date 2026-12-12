@@ -1,0 +1,7 @@
+% Core sources have no UI or DOM dependencies: no document, window, HTMLElement, HTMLCanvasElement or requestAnimationFrame, canvas.ts included.
+dom_global(File, Line) :- ts:identifier("document", _, File, Line), core_src(File).
+dom_global(File, Line) :- ts:identifier("window", _, File, Line), core_src(File).
+dom_global(File, Line) :- ts:identifier("HTMLElement", _, File, Line), core_src(File).
+dom_global(File, Line) :- ts:identifier("HTMLCanvasElement", _, File, Line), core_src(File).
+dom_global(File, Line) :- ts:identifier("requestAnimationFrame", _, File, Line), core_src(File).
+dom_global(File, Line)

@@ -1,0 +1,6 @@
+% Player sources stay dependency-free and import only motionir (relative paths and the motionir package).
+player_src(File) :- ts:file(File), startsWith(File, "packages/player/src/").
+outside(File, Spec, Target) :- ts:import_kind(File, Spec, Target, _), player_src(File), notStartsWith(Spec, "."), Spec != "motionir", notStartsWith(Spec, "motionir/").
+bad_player_import(File, Line, Spec) :- outside(File, Spec, Target), ts:import(File, _, Target, _, Line).
+bad_player_import(File, Line, Spec) :- outside(File, Spec, Target), ts:reexport(File, _, Target, _), defined_at(File, File, Line).
+bad_player_import(File, Line, Spec)

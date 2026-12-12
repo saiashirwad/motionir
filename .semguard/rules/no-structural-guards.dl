@@ -1,0 +1,6 @@
+% No hand-written structural type guards: no isRecord, no `typeof x === "object"`, no Object.getPrototypeOf.
+% AGENTS.md, Code standard: use Effect Schema (@motionir/effect/schema) in tooling, and discriminated unions or instanceof in core.
+structural_guard(File, Line) :- ts:expr(B, _, "binary", _, File, Line), ts:operand(B, _, U), ts:expr(U, _, "unary", "typeof", File, _), ts:operand(B, _, S), ts:expr(S, _, "string", "object", File, _).
+structural_guard(File, Line) :- ts:identifier("getPrototypeOf", _, File, Line).
+structural_guard(File, Line) :- ts:identifier("isRecord", _, File, Line).
+structural_guard(File, Line)

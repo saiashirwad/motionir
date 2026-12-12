@@ -552,6 +552,7 @@ describe("motionir diff with fake Git, SceneLoader and Prover", () => {
           run(["diff", "main", "HEAD", "--json"]),
         );
         const report = yield* printed(DiffOutput);
+
         return { error, report };
       }).pipe(Effect.provide(removedFailing));
       expect(rem.error).toMatchObject({ _tag: "ChecksFailed", failed: 1 });
@@ -657,6 +658,7 @@ export const card = scene({ size: [200, 80], duration: 1 }, (s) => {
             run(["diff", "HEAD~1", "HEAD", "--json"]),
           );
           const report = yield* printed(DiffOutput);
+
           return { error, report };
         }).pipe(Effect.provide(repoLayer));
 
@@ -778,6 +780,7 @@ export const demo = scene({ size: [200, 100], duration: 1 }, (s) => {
             run(["diff", "HEAD~1", "HEAD", "--json"]),
           );
           const report = yield* printed(DiffOutput);
+
           return { error, report };
         }).pipe(Effect.provide(repoLayer));
         expect(removedFail.error).toMatchObject({
@@ -850,6 +853,7 @@ export const value = x + dummy.ir.size[0];
             run(["diff", "HEAD~1", "HEAD", "--json"]),
           );
           const report = yield* printed(DiffOutput);
+
           return { error, report };
         }).pipe(Effect.provide(repoLayer));
         expect(brokenRun.error).toMatchObject({ _tag: "ChecksFailed" });
@@ -874,6 +878,7 @@ export const value = x + dummy.ir.size[0];
             run(["diff", "HEAD", "--working-tree", "--json"]),
           );
           const report = yield* printed(DiffOutput);
+
           return { error, report };
         }).pipe(Effect.provide(repoLayer));
         expect(workingRun.error).toMatchObject({

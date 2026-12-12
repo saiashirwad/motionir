@@ -223,11 +223,11 @@ const formatTaskCell = (
   multi: boolean,
 ): string => {
   if (stats === undefined) return "—";
-  const rate = multi
-    ? `${stats.runsPassed}/${stats.runsTotal} (${pct(stats.passRate)})`
-    : stats.runsPassed === stats.runsTotal
-      ? "PASS"
-      : "FAIL";
+  let rate: string;
+  if (multi)
+    rate = `${stats.runsPassed}/${stats.runsTotal} (${pct(stats.passRate)})`;
+  else if (stats.runsPassed === stats.runsTotal) rate = "PASS";
+  else rate = "FAIL";
   const bugs = multi
     ? `${stats.oracleViolationsTotal} bugs (${stats.oracleViolations.min}–${stats.oracleViolations.max})`
     : `${stats.oracleViolationsTotal} bugs`;

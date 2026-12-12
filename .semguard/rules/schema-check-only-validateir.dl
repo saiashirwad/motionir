@@ -1,0 +1,8 @@
+% Semantic rules live in validateIR and traceIssues, not in schema filter bodies or CLI commands.
+% AGENTS.md, Boundary.
+effect_or_cli(File) :- ts:file(File), startsWith(File, "packages/effect/src/").
+effect_or_cli(File) :- ts:file(File), startsWith(File, "packages/cli/src/").
+schema_rule_leak(File, Line) :- ts:method_call(_, "makeFilter", File, Line), effect_or_cli(File), File != "packages/effect/src/schema.ts".
+schema_rule_leak(File, Line) :- ts:method_call(_, "check", File, Line), effect_or_cli(File), File != "packages/effect/src/schema.ts".
+schema_rule_leak(File, Line) :- ts:identifier("validateIR", "reference", File, Line), effect_or_cli(File), File != "packages/effect/src/schema.ts", File != "packages/cli/src/input.ts".
+schema_rule_leak(File, Line)

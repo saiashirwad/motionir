@@ -1,0 +1,18 @@
+% Pure core, emitter, and player transport/serialize modules never use entropy or browser globals.
+% AGENTS.md, Boundary: core and pure subpaths are deterministic and headless-safe.
+pure_src(File) :- ts:file(File), startsWith(File, "packages/motionir/src/").
+pure_src(File) :- ts:file(File), startsWith(File, "packages/svg/src/").
+pure_src(File) :- ts:file(File), startsWith(File, "packages/lottie/src/").
+pure_player_src(File) :- ts:file(File), File = "packages/player/src/transport.ts".
+pure_player_src(File) :- ts:file(File), File = "packages/player/src/serialize.ts".
+all_pure(File) :- pure_src(File).
+all_pure(File) :- pure_player_src(File).
+impure_global(File, Line) :- ts:expr(M, _, "member", "random", File, Line), ts:operand(M, 0, O), ts:expr(O, _, "name", "Math", File, _), all_pure(File).
+impure_global(File, Line) :- ts:identifier("crypto", "reference", File, Line), all_pure(File).
+impure_global(File, Line) :- ts:identifier("document", "reference", File, Line), pure_player_src(File).
+impure_global(File, Line) :- ts:identifier("window", "reference", File, Line), pure_player_src(File).
+impure_global(File, Line) :- ts:identifier("FontFace", "reference", File, Line), pure_player_src(File).
+impure_global(File, Line) :- ts:identifier("requestAnimationFrame", "reference", File, Line), pure_player_src(File).
+impure_global(File, Line) :- ts:identifier("Date", "reference", File, Line), pure_player_src(File).
+impure_global(File, Line) :- ts:identifier("performance", "reference", File, Line), pure_player_src(File).
+impure_global(File, Line)

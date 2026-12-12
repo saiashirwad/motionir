@@ -11,12 +11,14 @@ import { track, type Curve } from "motionir/query";
 import {
   atomizeCurve,
   clamp,
+  combineCurves,
   firstPaintOf,
   initTargetContext,
   isContainer,
   isOvershoot,
   isStaticCurve,
   mapCurve,
+  own,
   paintIsTransparent,
   paintKindsOf,
   pathBounds,
@@ -27,7 +29,6 @@ import {
   type TargetContext,
 } from "motionir/target";
 import {
-  combineCurves,
   composeOpacityCurve,
   ellipseToBezier,
   encodeGradientStops,
@@ -101,14 +102,12 @@ const sameVec = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
 
 const justification = { start: 0, end: 1, middle: 2 } as const;
 
-const weightStyle = (weight: number): string =>
-  weight >= 700
-    ? "Bold"
-    : weight >= 600
-      ? "SemiBold"
-      : weight >= 500
-        ? "Medium"
-        : "Regular";
+const weightStyle = (weight: number): string => {
+  if (weight >= 700) return "Bold";
+  if (weight >= 600) return "SemiBold";
+  if (weight >= 500) return "Medium";
+  return "Regular";
+};
 
 function registerFont(
   ctx: BuildContext,
@@ -786,7 +785,7 @@ function groupNeedsIsolation(
   if (layer.children.length === 0) return false;
   if (!hasTranslucentOpacity(localOpacity, ctx.duration)) return false;
   if (layer.children.length > 1) return true;
-  const only = ctx.ir.layers[layer.children[0]!];
+  const only = own(ctx.ir.layers, layer.children[0]!);
   return only !== undefined && isContainer(only);
 }
 
@@ -868,7 +867,7 @@ function emitSubtree(
   scope: CompScope,
   ctx: BuildContext,
 ): void {
-  const layer = ctx.ir.layers[layerId];
+  const layer = own(ctx.ir.layers, layerId);
   if (layer === undefined) return;
 
   const localOpacity = track(ctx.ir, layerId, "opacity", ctx.queryOptions);
@@ -1171,7 +1170,7 @@ export function renderLottie(
   };
 
   const scope: CompScope = { nextInd: 1, layers: [] };
-  const rootLayer = ir.layers[ir.root];
+  const rootLayer = own(ir.layers, ir.root);
   if (rootLayer?.kind === "group") {
     const rootOpacity = track(ir, ir.root, "opacity", ctx.queryOptions);
     const rootVisible = track(ir, ir.root, "visible", ctx.queryOptions);

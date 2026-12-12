@@ -1,0 +1,5 @@
+% Core does not compare values with JSON.stringify equality.
+% AGENTS.md, Boundary: core reports problems as data and works over typed values.
+stringify_equality(File, Line) :- ts:expr(B, _, "binary", "===", File, Line), ts:operand(B, 0, X), ts:expr(X, _, "call", "stringify", File, _), ts:operand(X, 0, M), ts:operand(M, 0, J), ts:expr(J, _, "name", "JSON", File, _), ts:operand(B, 1, Y), ts:expr(Y, _, "call", "stringify", File, _), ts:operand(Y, 0, M2), ts:operand(M2, 0, J2), ts:expr(J2, _, "name", "JSON", File, _), core_src(File).
+stringify_equality(File, Line) :- ts:expr(B, _, "binary", "!==", File, Line), ts:operand(B, 0, X), ts:expr(X, _, "call", "stringify", File, _), ts:operand(X, 0, M), ts:operand(M, 0, J), ts:expr(J, _, "name", "JSON", File, _), ts:operand(B, 1, Y), ts:expr(Y, _, "call", "stringify", File, _), ts:operand(Y, 0, M2), ts:operand(M2, 0, J2), ts:expr(J2, _, "name", "JSON", File, _), core_src(File).
+stringify_equality(File, Line)

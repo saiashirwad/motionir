@@ -1,0 +1,7 @@
+% Core reads id-keyed records through own(), not direct computed indexing.
+% AGENTS.md, Boundary: core is synchronous functions over typed values.
+direct_index(File, Line) :- ts:expr(E, _, "member", "", File, Line), ts:operand(E, 0, O), ts:expr(O, _, "member", "layers", File, _), core_src(File).
+direct_index(File, Line) :- ts:expr(E, _, "member", "", File, Line), ts:operand(E, 0, O), ts:expr(O, _, "member", "params", File, _), core_src(File).
+direct_index(File, Line) :- ts:expr(E, _, "member", "", File, Line), ts:operand(E, 0, O), ts:expr(O, _, "member", "clocks", File, _), core_src(File).
+direct_index(File, Line) :- ts:expr(E, _, "member", "", File, Line), ts:operand(E, 0, O), ts:expr(O, _, "member", "bindings", File, _), core_src(File).
+direct_index(File, Line)

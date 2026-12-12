@@ -84,8 +84,8 @@ const renderFacts = (payload: SerializedScene) => {
 const syncClockUi = () => {
   if (activePlayer !== undefined) {
     const t = activePlayer.trace.time;
-    const shown =
-      activeDuration > 0 ? (t >= activeDuration ? t % activeDuration : t) : t;
+    let shown = t;
+    if (activeDuration > 0 && t >= activeDuration) shown = t % activeDuration;
     timeReadout.textContent = `${shown.toFixed(2)}s / ${activeDuration.toFixed(2)}s`;
     if (activeDuration > 0) {
       scrubber.value = String(Math.min(activeDuration, shown));

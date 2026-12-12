@@ -126,6 +126,8 @@ Shared compiler contract and lowering helpers for target backends:
 - `resolveDuration`: `resolveDuration(ir, options?) => number`.
 - `atomizeCurve`: `atomizeCurve(curve, opts) => AtomizedCurve<B>`.
 - `mapCurve`: `mapCurve(curve, map) => Curve<B>`.
+- `segmentCovering`: `segmentCovering(curve, t) => Segment<T> | undefined`.
+- `combineCurves`: `combineCurves(a, b, duration, sameA, sameB, combine, exactWith) => Curve<C>`.
 - `isStaticCurve`: `isStaticCurve(curve, same) => boolean`.
 - `formatNumber`: `formatNumber(value, precision?) => string`.
 - `layerBoundsAt`: `layerBoundsAt(layer, sizeCurve, t) => [x, y, w, h]`.
@@ -140,6 +142,7 @@ Shared compiler contract and lowering helpers for target backends:
 - `isContainer`: `isContainer(layer) => boolean`.
 - `isOvershoot`: `isOvershoot(ease) => boolean`.
 - `mixPaint`: `mixPaint(a, b, u) => Paint`.
+- `own`: `own(record, id) => V | undefined` — own-property lookup for id-keyed records such as `ir.layers`.
 - `paintMaxAlpha`: `paintMaxAlpha(paint) => number`.
 - `parentsOf`: `parentsOf(ir) => ReadonlyMap<string, string>`.
 - `pathBounds`: `pathBounds(segments) => Box | undefined`.

@@ -1,0 +1,8 @@
+% Core never reads the clock, the environment, the process, or the runtime.
+% AGENTS.md, Boundary.
+runtime_name("Date").
+runtime_name("process").
+runtime_name("Bun").
+runtime_name("performance").
+core_runtime(File, Line) :- runtime_name(Name), ts:identifier(Name, _, File, Line), core_src(File).
+core_runtime(File, Line)
