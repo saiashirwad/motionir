@@ -41,7 +41,7 @@ import type {
   Trace,
   Vec,
 } from "motionir";
-import type { Check, Counterexample, Interval, Outcome } from "motionir/prove";
+import type { Check, Counterexample, Interval, Outcome } from "motionir/check";
 import type { EmitReport } from "motionir/target";
 
 const Vec: Schema.Codec<Vec> = Schema.Tuple([Schema.Finite, Schema.Finite]);

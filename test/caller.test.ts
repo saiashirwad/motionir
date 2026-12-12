@@ -20,7 +20,7 @@ import {
   shown,
   within,
 } from "motionir/expr";
-import { check, prove } from "motionir/prove";
+import { check, runChecks } from "motionir/check";
 import { at, intervals, track } from "motionir/query";
 import { decodeIR } from "@motionir/effect/schema";
 
@@ -157,7 +157,7 @@ const checks = [
 ];
 
 test("owner caller example", () => {
-  const report = prove(checkout, checks);
+  const report = runChecks(checkout, checks);
   const frame = at(checkout, {
     time: 1.2,
     params: { screen: "paying", theme: "dark", locale: "de", tip: 15 },

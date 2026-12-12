@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { makeToggleGroup, Button, makeTabs, Toolbar } from "effect/ui/kit";
 import type { Html } from "effect/ui/html";
-import { ProofFilter, Tab, seconds, visibleProofs } from "../proofs.ts";
+import { CheckFilter, Tab, seconds, visibleChecks } from "../checks.ts";
 import { down, pause, play, restart, up } from "./icons.ts";
 import { Message } from "./message.ts";
 import type { Context, Model } from "./state.ts";
@@ -9,17 +9,17 @@ import type { Context, Model } from "./state.ts";
 type H = Html.H<Message>;
 
 const Tabs = makeTabs({ value: Tab });
-const Filters = makeToggleGroup({ value: ProofFilter });
+const Filters = makeToggleGroup({ value: CheckFilter });
 
 const tabItems: ReadonlyArray<{ readonly value: Tab; readonly label: string }> =
   [
-    { value: "proofs", label: "Proofs" },
+    { value: "checks", label: "Checks" },
     { value: "clocks", label: "Clocks" },
     { value: "properties", label: "Properties" },
   ];
 
 const filterItems: ReadonlyArray<{
-  readonly value: ProofFilter;
+  readonly value: CheckFilter;
   readonly label: string;
 }> = [
   { value: "all", label: "All" },
@@ -44,17 +44,17 @@ const iconButton = (h: H, label: string, message: Message) =>
 
 export const panelBar = (h: H, model: Model, context: Context) => {
   const counts = context.counts;
-  const visible = visibleProofs(context.proofs, model.filter);
+  const visible = visibleChecks(context.checks, model.filter);
   const tabCounts: ReadonlyArray<readonly [Tab, number]> = [
-    ["proofs", context.proofs.length],
+    ["checks", context.checks.length],
     ["clocks", counts.clocks],
     ["properties", counts.properties],
   ];
-  const failed = context.proofs.filter((item) => item.status === "fail").length;
-  const filterCounts: ReadonlyArray<readonly [ProofFilter, number]> = [
-    ["all", context.proofs.length],
+  const failed = context.checks.filter((item) => item.status === "fail").length;
+  const filterCounts: ReadonlyArray<readonly [CheckFilter, number]> = [
+    ["all", context.checks.length],
     ["failed", failed],
-    ["passed", context.proofs.length - failed],
+    ["passed", context.checks.length - failed],
   ];
   let position: string;
   if (visible.length === 0) position = "";
@@ -96,8 +96,8 @@ export const panelBar = (h: H, model: Model, context: Context) => {
     }),
     h.div.class("panel-right").children(
       h.div
-        .class("proofs-controls")
-        .attr("hidden", model.tab === "proofs" ? undefined : "")
+        .class("checks-controls")
+        .attr("hidden", model.tab === "checks" ? undefined : "")
         .children(
           Filters(h, {
             props: {
@@ -106,7 +106,7 @@ export const panelBar = (h: H, model: Model, context: Context) => {
             },
             onEmit: ({ value }) => {
               const picked = value[0];
-              return Schema.is(ProofFilter)(picked)
+              return Schema.is(CheckFilter)(picked)
                 ? Message.ToggledFilter({ filter: picked })
                 : undefined;
             },
@@ -115,7 +115,7 @@ export const panelBar = (h: H, model: Model, context: Context) => {
                 .root(
                   h.div
                     .class("filter-pills")
-                    .attr("aria-label", "Proof filter"),
+                    .attr("aria-label", "Check filter"),
                 )
                 .children(
                   filterItems.map(({ value, label }) =>
@@ -155,7 +155,7 @@ export const panelBar = (h: H, model: Model, context: Context) => {
                     .button({
                       element: iconButton(
                         h,
-                        "Previous proof",
+                        "Previous check",
                         Message.Stepped({ by: "previous" }),
                       ),
                       value: "previous",
@@ -165,7 +165,7 @@ export const panelBar = (h: H, model: Model, context: Context) => {
                     .button({
                       element: iconButton(
                         h,
-                        "Next proof",
+                        "Next check",
                         Message.Stepped({ by: "next" }),
                       ),
                       value: "next",

@@ -15,7 +15,7 @@ import {
   readableSize,
   within,
 } from "motionir/expr";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 const badgeSvg = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><rect width="28" height="28" rx="6" fill="#0284c7"/><path d="M7 14h14M16 9l5 5-5 5" stroke="#fff" stroke-width="2" fill="none"/></svg>',

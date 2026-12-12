@@ -1,83 +1,50 @@
-<h1 align="center">motionir</h1>
+# MotionIR
 
-<p align="center">An IR for programmatic 2D motion & diagrams — author scenes in TypeScript, check spatial and contrast invariants across timelines and variants, and emit to Canvas, zero-JS SVG, or Lottie</p>
+MotionIR is a TypeScript toolkit for creating motion graphics that agents can inspect, verify, and repair before exporting.
 
-<div align="center">
-  <a href="VISION.md">Vision</a> · <a href="examples/">Examples</a> · <a href="docs/llms.md">Agent docs</a> · <a href="https://github.com/saiashirwad/motionir/issues/25">What's next</a>
-</div>
+[![Penumbra. A swallow crosses an eclipsed sun above a sea of curves.](docs/penumbra.jpg)](examples/kinetic.ts)
 
-<br/>
+[Penumbra](examples/kinetic.ts) is a 12-second loop. The bird's wings change shape, its lift and flight path add together, and the sky changes color as the moon moves across the sun. The scene includes a direction for the shot that doubles as a check. During totality, keep the bird's eye within half a lunar radius of the center.
 
-<p align="center">
-  <img src="docs/hero.jpg" width="760" alt="motionir: geometric layers gliding along bezier motion trails with bounding boxes, keyframe timeline, and a verification checkmark" />
-</p>
+## Try it
 
-<br/>
-
-Describe a programmatic diagram or explainer once, as typed data. motionir checks rules like _"labels never collide"_, _"callouts fit their boxes"_, or _"contrast holds through every cross-fade"_ across every moment, parameter combination, and timeline span, and returns the exact failing frame when one breaks. The same scene plays in the browser and compiles to SVG and Lottie.
-
-Early prototype, derived from [svjeez](https://github.com/saiashirwad/svjeez).
+From this checkout with Bun installed, run the following commands.
 
 ```sh
-bun install && bun run check   # tests
-bun run workbench              # http://localhost:4321
-bun run motionir prove examples/bug-diagram-overlap.ts
+bun install
+bun run workbench
 ```
 
-## Status
+Open [the workbench](http://localhost:4321) to scrub the scene. To inspect the eclipse and compile both vector formats, run these commands in a second terminal.
 
-✅ done · 🟡 partial · ⬜ not started
+```sh
+bun run motionir check examples/kinetic.ts
+bun run motionir frame examples/kinetic.ts --at 6 -o out/eclipse.png
+bun run motionir emit examples/kinetic.ts --strict --json
+```
 
-### Core
+For a failure you can replay, run `bun run motionir check examples/bug-diagram-overlap.ts`. It exits with code 1 by design. Run `bun run motionir frame examples/bug-diagram-overlap.ts --check 1` to see the first collision. Frame rendering needs Chrome or Chromium.
 
-|     |                                                                                       |
-| :-: | ------------------------------------------------------------------------------------- |
-| ✅  | Typed scene builder: keyframes, static choice & range variants, spans, loops, stagger |
-| ✅  | Real font metrics (Inter, Noto Sans JP), exact to Chrome on 18/18 strings             |
-| ✅  | Zero-dependency core; Effect only at the edges                                        |
-| ✅  | Validation rejects malformed colours, out-of-range values, duplicate keyframes        |
+## What a check tells you
 
-### Checker / Prover
+A failure gives you a time and inputs that reproduce it. A pass means the checker found no violation in the states it searched. Brief events and combinations of continuous inputs can escape the search.
 
-|     |                                                                                                                                             |
-| :-: | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✅  | Deterministic knot + timeline sweep checker: `onStage`, `inside`, `fits`, `apart`, `gap`, `within`, `legible`, `readableSize`, `speedLimit` |
-| ✅  | Exact `pass` / `fail` verdicts (no unknowns) with replayable counterexamples                                                                |
+Canvas draws the evaluated scene. The SVG and Lottie compilers report what they baked, approximated or dropped. Strict mode rejects drops. Compare frames and watch the exported motion before judging composition, rhythm or fidelity.
 
-### Targets
+## Finding the frame worth looking at
 
-|     |                                                                                                         |
-| :-: | ------------------------------------------------------------------------------------------------------- |
-| ✅  | Canvas, SVG + SMIL, Lottie, with honest reports of what each drops                                      |
-| ✅  | Pixel-identical across targets on fading groups, pills, gradients, animated text                        |
-| ✅  | Browser player, 16 KB gzipped, live inputs                                                              |
-| ⬜  | iOS / Android runtimes                                                                                  |
-| ⬜  | Lottie importer to check existing animations ([#25](https://github.com/saiashirwad/motionir/issues/25)) |
+![The same pose at 3.15 seconds. The original gray silhouette blends into the sunset on the left. A band of light moves across the bird on the right.](docs/penumbra-light.jpg)
 
-### Tooling
+Both versions pass the scene checks. The first loses the bird against the sunset. Rendering the bird and backdrop separately helped find the moment to revisit. The second version lets the eclipse travel across the feathers from beak to tail. [Run the comparison](bench/state/reframe.md#finding-the-weakest-silhouette).
 
-|     |                                                                                                       |
-| :-: | ----------------------------------------------------------------------------------------------------- |
-| ✅  | CLI: `prove` `frame` `sheet` `emit` `diff`, all with `--json`                                         |
-| ✅  | Workbench and player demo                                                                             |
-| ✅  | PR behaviour diffs with a sticky comment                                                              |
-| ⬜  | Zero-authoring default checks ([#25](https://github.com/saiashirwad/motionir/issues/25))              |
-| ⬜  | Build-time layout & measurement ([#25](https://github.com/saiashirwad/motionir/issues/25))            |
-| ⬜  | Stroke trim, connectors, pivot, path morph ([#25](https://github.com/saiashirwad/motionir/issues/25)) |
+## Experiments
 
-### Agents
+- [Splice launch film trial](bench/film/README.md) compares four independent filmmakers using MotionIR and handwritten Canvas on the same brief and a surprise revision.
 
-|     |                                                                                                         |
-| :-: | ------------------------------------------------------------------------------------------------------- |
-| ✅  | Agent skill and single-file reference (`docs/llms.md`)                                                  |
-| ✅  | Fair benchmark: 27 tasks, sampling-based grader, equal tools except `prove`                             |
-| 🟡  | Result: both arms ~100% correct; with `prove` ~20% faster and fewer tokens. Tasks too easy to show more |
+- [Phase / Shift](docs/phase.md) turns motion into music. Choose when a chord should land and the scene finds where to put the line that plays it.
+- [Two cuts of Penumbra](docs/review.md) compares a seven-second edit with uniform playback, looks for competing motion and measures how much of the animation survives export. Open `kinetic` and `penumbra-short` in the workbench to inspect both timelines.
+- [Reframing a moving subject](bench/state/reframe.md) compares two agents editing the same shot with different feedback.
+- [Searching for collisions](bench/state/checker.md) includes a reproducible false pass.
+- [Agent reference](docs/llms.md) covers authoring, querying, checks and exports.
 
-## Packages
-
-| Package                              |                                           |
-| ------------------------------------ | ----------------------------------------- |
-| `motionir`                           | Core IR, builder, prover, Canvas renderer |
-| `@motionir/svg` · `@motionir/lottie` | Compilers                                 |
-| `@motionir/player`                   | Browser player                            |
-| `@motionir/effect` · `@motionir/cli` | Effect services and the `motionir` CLI    |
+MotionIR grew out of [Svjeez](https://github.com/saiashirwad/svjeez). Run `bun run check` and `bun run fmt:check` to verify the checkout.

@@ -1,21 +1,21 @@
-import { Clock, Context, Duration, Effect, Layer, Stream } from "effect";
+import { Context, Duration, Effect, Layer, Stream } from "effect";
 import type { Scene } from "motionir";
-import { proveCheck, type Check } from "motionir/prove";
+import { runCheck, type Check } from "motionir/check";
 import type { Timed } from "./schema.ts";
 
-export class Prover extends Context.Service<
-  Prover,
+export class Checker extends Context.Service<
+  Checker,
   {
     outcomes(scene: Scene, checks: ReadonlyArray<Check>): Stream.Stream<Timed>;
   }
->()("@motionir/effect/Prover") {
+>()("@motionir/effect/Checker") {
   static readonly layer = Layer.succeed(
-    Prover,
-    Prover.of({
+    Checker,
+    Checker.of({
       outcomes: (scene, checks) =>
         Stream.fromIterable(checks).pipe(
           Stream.mapEffect((check) =>
-            Effect.timed(Effect.sync(() => proveCheck(scene, check))),
+            Effect.timed(Effect.sync(() => runCheck(scene, check))),
           ),
           Stream.map(([elapsed, outcome]) => ({
             outcome,

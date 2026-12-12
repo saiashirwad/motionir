@@ -1,15 +1,7 @@
-import { Prover, SceneLoader } from "@motionir/effect";
-import {
-  Clock,
-  Context,
-  Duration,
-  Effect,
-  Layer,
-  Option,
-  Stream,
-} from "effect";
+import { Checker, SceneLoader } from "@motionir/effect";
+import { Clock, Context, Effect, Layer, Option, Stream } from "effect";
 import { scene } from "motionir";
-import type { Check } from "motionir/prove";
+import type { Check } from "motionir/check";
 import { oracleChecks } from "./oracle.ts";
 import type { BenchmarkTask, CheckOutcome } from "./types.ts";
 
@@ -23,10 +15,9 @@ export interface GradeResult {
   readonly oraclePassed: number;
   readonly oracleViolations: number;
   readonly oracleTotal: number;
-  readonly proverPassed: number;
-  readonly proverFailed: number;
-  readonly proverUnknown: number;
-  readonly proverTotal: number;
+  readonly checkerPassed: number;
+  readonly checkerFailed: number;
+  readonly checkerTotal: number;
   readonly checksPassed: number;
   readonly checksFailed: number;
   readonly checksTotal: number;
@@ -39,23 +30,18 @@ const emptyScene = scene({ size: [1, 1], duration: 0 }, () => ({}));
 export class Grader extends Context.Service<
   Grader,
   {
-    grade(
-      task: BenchmarkTask,
-      sceneFile: string,
-      budget: Duration.Input,
-    ): Effect.Effect<GradeResult>;
+    grade(task: BenchmarkTask, sceneFile: string): Effect.Effect<GradeResult>;
   }
 >()("@motionir/bench/Grader") {
   static readonly layer = Layer.effect(
     Grader,
     Effect.gen(function* () {
       const loader = yield* SceneLoader;
-      const prover = yield* Prover;
+      const checker = yield* Checker;
 
       const grade = Effect.fn("Grader.grade")(function* (
         task: BenchmarkTask,
         sceneFile: string,
-        _budget: Duration.Input,
       ) {
         const started = yield* Clock.currentTimeMillis;
         return yield* Effect.matchEffect(
@@ -71,7 +57,7 @@ export class Grader extends Context.Service<
                     status: "fail",
                     message: error.message,
                   })),
-                  ...skeleton.proveChecks.map((planned): CheckOutcome => ({
+                  ...skeleton.behaviorChecks.map((planned): CheckOutcome => ({
                     label:
                       planned.kind === "check"
                         ? planned.check.label
@@ -90,11 +76,10 @@ export class Grader extends Context.Service<
                   shapeTotal: skeleton.shapeChecks.length,
                   oraclePassed: 0,
                   oracleViolations: 0,
-                  oracleTotal: skeleton.proveChecks.length,
-                  proverPassed: 0,
-                  proverFailed: 0,
-                  proverUnknown: 0,
-                  proverTotal: skeleton.proveChecks.length,
+                  oracleTotal: skeleton.behaviorChecks.length,
+                  checkerPassed: 0,
+                  checkerFailed: 0,
+                  checkerTotal: skeleton.behaviorChecks.length,
                   checksPassed: 0,
                   checksFailed: checks.length,
                   checksTotal: checks.length,
@@ -115,24 +100,23 @@ export class Grader extends Context.Service<
                       : { message: shape.message }),
                   }));
 
-                const runnable: ReadonlyArray<Check> = plan.proveChecks.flatMap(
-                  (planned) =>
+                const runnable: ReadonlyArray<Check> =
+                  plan.behaviorChecks.flatMap((planned) =>
                     planned.kind === "check" ? [planned.check] : [],
-                );
+                  );
                 const oracleResults = oracleChecks(loaded.scene, runnable);
                 const timed = yield* Stream.runCollect(
-                  prover.outcomes(loaded.scene, runnable),
+                  checker.outcomes(loaded.scene, runnable),
                 );
 
                 let cursor = 0;
                 let oraclePassed = 0;
                 let oracleViolations = 0;
-                let proverPassed = 0;
-                let proverFailed = 0;
-                let proverUnknown = 0;
+                let checkerPassed = 0;
+                let checkerFailed = 0;
 
                 const behaviorOutcomes: ReadonlyArray<CheckOutcome> =
-                  plan.proveChecks.map((planned): CheckOutcome => {
+                  plan.behaviorChecks.map((planned): CheckOutcome => {
                     if (planned.kind === "missing") {
                       return {
                         label: planned.label,
@@ -148,8 +132,8 @@ export class Grader extends Context.Service<
                     if (oracle.status === "pass") oraclePassed++;
                     else oracleViolations++;
 
-                    if (outcome.status === "pass") proverPassed++;
-                    else proverFailed++;
+                    if (outcome.status === "pass") checkerPassed++;
+                    else checkerFailed++;
 
                     return {
                       label: outcome.label,
@@ -158,10 +142,10 @@ export class Grader extends Context.Service<
                       ...(oracle.message === undefined
                         ? {}
                         : { message: oracle.message }),
-                      proverStatus: outcome.status,
+                      checkerStatus: outcome.status,
                       ...(outcome.status === "pass"
                         ? {}
-                        : { proverMessage: outcome.message }),
+                        : { checkerMessage: outcome.message }),
                       checkedTraces: oracle.checkedTraces,
                     };
                   });
@@ -185,11 +169,10 @@ export class Grader extends Context.Service<
                   shapeTotal: shapeOutcomes.length,
                   oraclePassed,
                   oracleViolations,
-                  oracleTotal: plan.proveChecks.length,
-                  proverPassed,
-                  proverFailed,
-                  proverUnknown,
-                  proverTotal: plan.proveChecks.length,
+                  oracleTotal: plan.behaviorChecks.length,
+                  checkerPassed,
+                  checkerFailed,
+                  checkerTotal: plan.behaviorChecks.length,
                   checksPassed,
                   checksFailed,
                   checksTotal: checks.length,

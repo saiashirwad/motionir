@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import type { Scene, Trace } from "motionir";
-import { prove, type Check, type Outcome } from "motionir/prove";
+import { runChecks, type Check, type Outcome } from "motionir/check";
 import { at } from "motionir/query";
 import {
   CheckSchema,
@@ -100,12 +100,13 @@ describe("decoded predicates keep their operators", () => {
   });
 });
 
-describe("examples prove cleanly and bug-* examples surface failing checks", () => {
+describe("examples pass their checks and bug-* examples surface failing checks", () => {
   for (const { name, scene, checks } of examples.filter(
     ({ dir }) => dir === showcase,
   ))
     test(name, () => {
-      const report = prove(scene, checks);
+      const report = runChecks(scene, checks);
+      expect(report.coverage).toBe("sampled");
       if (name.startsWith("bug-")) {
         expect(report.ok).toBe(false);
         expect(report.fail).toBeGreaterThan(0);
@@ -122,16 +123,16 @@ describe("examples prove cleanly and bug-* examples surface failing checks", () 
     });
 });
 
-describe("outcomes survive JSON and prove the same", () => {
+describe("outcomes survive JSON and give the same results", () => {
   for (const name of ["architecture", "protocol", "telemetry"])
     test(name, () => {
       const { scene, checks } = examples.find((each) => each.name === name)!;
-      const outcomes = prove(scene, checks).outcomes;
+      const outcomes = runChecks(scene, checks).outcomes;
       const decoded = outcomes.map((outcome) => trip(OutcomeSchema, outcome));
       expect(decoded).toEqual([...outcomes]);
       expect(
         statuses(
-          prove(
+          runChecks(
             scene,
             decoded.map((each) => each.check),
           ).outcomes,

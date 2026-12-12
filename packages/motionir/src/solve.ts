@@ -802,7 +802,7 @@ function hasTimeAst(b: Bool): boolean {
   return bool(b);
 }
 
-function gatherKnots(
+export function gatherKnots(
   timeline: Timeline,
   holds: Bool,
   from: number,
@@ -851,24 +851,31 @@ export function failingIntervals(
   to: number,
 ): { readonly fails: ReadonlyArray<Interval>; readonly precision: number } {
   if (to < from) return { fails: [], precision: 0 };
+  const { knots, constant } = gatherKnots(timeline, holds, from, to);
+  if (constant) {
+    return holdsAt(timeline.frame(from), holds)
+      ? { fails: [], precision: 0 }
+      : { fails: [{ from, to }], precision: 0 };
+  }
+  return searchIntervals(knots, holds, (t) => timeline.frame(t));
+}
+
+export function searchIntervals(
+  knots: ReadonlyArray<number>,
+  holds: Bool,
+  frame: (position: number) => FrameBase,
+): { readonly fails: ReadonlyArray<Interval>; readonly precision: number } {
   const oks = new Map<number, boolean>();
   const ok = (t: number): boolean => {
     let v = oks.get(t);
     if (v === undefined) {
-      v = evalBool(makeCtx(timeline.frame(t)), holds) === true;
+      v = evalBool(makeCtx(frame(t)), holds) === true;
       oks.set(t, v);
     }
     return v;
   };
-  const margin = (t: number): number =>
-    evalMargin(makeCtx(timeline.frame(t)), holds);
+  const margin = (t: number): number => evalMargin(makeCtx(frame(t)), holds);
 
-  const { knots, constant } = gatherKnots(timeline, holds, from, to);
-  if (constant) {
-    return ok(from)
-      ? { fails: [], precision: 0 }
-      : { fails: [{ from, to }], precision: 0 };
-  }
   const fails: Interval[] = [];
   let precision = 0;
 
@@ -900,7 +907,7 @@ export function failingIntervals(
         for (let k = 0; k <= steps; k++) {
           const t = k === steps ? hi : lo + ((hi - lo) * k) / steps;
           grid[k] = t;
-          const c = makeCtx(timeline.frame(t));
+          const c = makeCtx(frame(t));
           gridCtxs[k] = c;
           const v = evalBool(c, holds) === true;
           gridOks[k] = v;
@@ -912,30 +919,26 @@ export function failingIntervals(
           const margins = new Array<number>(steps + 1);
           for (let idx = 0; idx <= steps; idx++)
             margins[idx] = evalMargin(gridCtxs[idx]!, holds);
-          let i0 = -1;
-          let m0 = Infinity;
-          let i1 = -1;
-          let m1 = Infinity;
-          for (let idx = 1; idx < steps; idx++) {
+          const minima: number[] = [];
+          for (let idx = 0; idx <= steps; idx++) {
             const m = margins[idx]!;
-            const prev = margins[idx - 1]!;
-            const next = margins[idx + 1]!;
+            const left = Math.max(0, idx - 1);
+            const right = Math.min(steps, idx + 1);
+            const prev = margins[left]!;
+            const next = margins[right]!;
             if (!(m <= prev && m <= next && (m < prev || m < next))) continue;
-            if (m < m0) {
-              i1 = i0;
-              m1 = m0;
-              i0 = idx;
-              m0 = m;
-            } else if (m < m1) {
-              i1 = idx;
-              m1 = m;
+            if (idx === 0 || idx === steps) {
+              const edge = grid[idx]!;
+              const neighbor = grid[idx === 0 ? right : left]!;
+              if (margin(edge + (neighbor - edge) * 0.01) >= m) continue;
             }
+            minima.push(idx);
           }
-          const brackets: Array<readonly [number, number]> = [];
-          if (i0 > 0) brackets.push([grid[i0 - 1]!, grid[i0 + 1]!]);
-          if (i1 > 0) brackets.push([grid[i1 - 1]!, grid[i1 + 1]!]);
           const extra: number[] = [];
-          for (const [bl0, br0] of brackets) {
+          minima.sort((x, y) => margins[x]! - margins[y]!);
+          for (const idx of minima.slice(0, 2)) {
+            const bl0 = grid[Math.max(0, idx - 1)]!;
+            const br0 = grid[Math.min(steps, idx + 1)]!;
             if (!(br0 > bl0)) continue;
             let bl = bl0;
             let br = br0;

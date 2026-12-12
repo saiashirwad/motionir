@@ -5,7 +5,12 @@ import { rangeDriver } from "./evaluate.ts";
 import { own, type Binding, type SceneIR } from "./ir.ts";
 import { motionOf, type Motion } from "./motion.ts";
 import { kindOf, layersIn, lower, type Obligation } from "./rules.ts";
-import { failingIntervals, holdsAt } from "./solve.ts";
+import {
+  failingIntervals,
+  gatherKnots,
+  holdsAt,
+  searchIntervals,
+} from "./solve.ts";
 import {
   irOf,
   type Check,
@@ -237,13 +242,37 @@ function settledCombos(
   });
 }
 
-function buildScenarios(
-  ir: SceneIR,
-  depParams: ReadonlyArray<string>,
+function* buildScenarios(
+  motion: Motion,
+  holds: Obligation["holds"],
   breaks: ReadonlyMap<string, ReadonlyArray<number>>,
-): ReadonlyArray<Readonly<Record<string, string | number>>> {
+): Generator<Readonly<Record<string, string | number>>> {
+  const { ir } = motion;
+  const depParams = reads(ir, holds).params.filter(
+    (id) => own(ir.params, id) !== undefined,
+  );
   const domains = depParams.map((id) => paramDomain(ir, id, breaks));
-  return settledCombos(depParams, domains);
+  yield* settledCombos(depParams, domains);
+  const [id] = depParams;
+  if (id === undefined || depParams.length !== 1) return;
+  const param = own(ir.params, id);
+  if (param?.kind !== "range") return;
+  const interior = (breaks.get(id) ?? []).filter(
+    (v) => v > param.min && v < param.max,
+  );
+  const knots = [param.min, ...interior, param.max];
+  const base = motion.timeline({ params: {} });
+  const timing = gatherKnots(base, holds, 0, ir.duration);
+  const times = timing.constant ? [0] : timing.knots;
+  const last = times.length - 1;
+  const steps = Math.min(last, 8);
+  for (let i = 0; i <= steps; i++) {
+    const time = times[steps === 0 ? 0 : Math.round((i * last) / steps)]!;
+    const found = searchIntervals(knots, holds, (value) =>
+      motion.timeline({ params: { [id]: value } }).frame(time),
+    );
+    for (const value of witnesses(found.fails)) yield { [id]: value };
+  }
 }
 
 function witnesses(fails: ReadonlyArray<Interval>): ReadonlyArray<number> {
@@ -270,13 +299,8 @@ function discharge(
   ? | (Omit<F, keyof Head> & { readonly layers?: ReadonlyArray<string> })
     | undefined
   : never {
-  const { ir } = motion;
-  const depParams = reads(ir, obligation.holds).params.filter(
-    (id) => own(ir.params, id) !== undefined,
-  );
-  const scenarios = buildScenarios(ir, depParams, breaks);
-  for (const params of scenarios) {
-    const timeline = motion.timeline({ params }, ir.duration);
+  for (const params of buildScenarios(motion, obligation.holds, breaks)) {
+    const timeline = motion.timeline({ params }, motion.ir.duration);
     const solved = failingIntervals(
       timeline,
       obligation.holds,
@@ -319,7 +343,7 @@ function breaksOf(ir: SceneIR): ReadonlyMap<string, ReadonlyArray<number>> {
   return made;
 }
 
-export function proveCheck(scene: SceneLike, check: Check): Outcome {
+export function runCheck(scene: SceneLike, check: Check): Outcome {
   const ir = irOf(scene);
   const motion = motionOf(ir);
   const breaks = breaksOf(ir);
@@ -356,12 +380,12 @@ export function summarize(outcomes: ReadonlyArray<Outcome>): Summary {
   };
 }
 
-export function prove(
+export function runChecks(
   scene: SceneLike,
   checks: ReadonlyArray<Check> = "checks" in scene
     ? scene.checks
     : defaultChecks(scene),
 ): Report {
-  const outcomes = checks.map((item) => proveCheck(scene, item));
-  return { ...summarize(outcomes), outcomes };
+  const outcomes = checks.map((item) => runCheck(scene, item));
+  return { ...summarize(outcomes), coverage: "sampled", outcomes };
 }

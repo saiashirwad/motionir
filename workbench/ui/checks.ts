@@ -1,7 +1,7 @@
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { playheadAt, type Tick } from "../ticks.ts";
-import { primitives, span, type ProofItem } from "../proofs.ts";
+import { primitives, span, type CheckItem } from "../checks.ts";
 import { revealChild } from "../mounts/observe.ts";
 import { close } from "./icons.ts";
 import { Message } from "./message.ts";
@@ -30,10 +30,10 @@ const tick = (h: H, { at, label, align }: Tick) => [
 const ruler = (h: H, model: Model, context: Context) => {
   const at = playheadAt(model.time, context.duration);
   const over = model.time > context.duration;
-  return h.div.class("proofs-ruler").children(
-    h.div.class("proof-col-label").children("Proof"),
+  return h.div.class("checks-ruler").children(
+    h.div.class("check-col-label").children("Check"),
     h.div
-      .class("proof-col-track", "proofs-ruler-track")
+      .class("check-col-track", "checks-ruler-track")
       .onMount(
         context
           .scrub()
@@ -48,16 +48,16 @@ const ruler = (h: H, model: Model, context: Context) => {
           .class("track-rail", "ticks")
           .children(context.ticks.flatMap((each) => tick(h, each))),
         h.div
-          .class("track-rail", "proofs-head-rail")
+          .class("track-rail", "checks-head-rail")
           .children(
-            h.div.class("proofs-head", over && "over").style({ left: pct(at) }),
+            h.div.class("checks-head", over && "over").style({ left: pct(at) }),
           ),
       ),
-    h.div.class("proof-col-rule").children("Rule"),
+    h.div.class("check-col-rule").children("Rule"),
   );
 };
 
-const track = (h: H, item: ProofItem, duration: number) => {
+const track = (h: H, item: CheckItem, duration: number) => {
   if (item.status === "pass") return h.span.class("pass-rail");
   return item.counterexample.during.map((interval) => {
     const left = duration <= 0 ? 0 : Math.max(0, interval.from) / duration;
@@ -80,38 +80,38 @@ const rows = (
       (h, current: number, isSelected: boolean, isLive: boolean) =>
         h.li
           .class(
-            "proof-row",
-            context.proofs[current]!.status === "pass"
+            "check-row",
+            context.checks[current]!.status === "pass"
               ? "pass"
-              : context.proofs[current]!.severity,
+              : context.checks[current]!.severity,
             isSelected && "selected",
             isLive && "now",
           )
           .on(
             "click",
-            Message.SelectedProof({ index: isSelected ? null : current }),
+            Message.SelectedCheck({ index: isSelected ? null : current }),
           )
-          .on("pointerenter", Message.HoveredProof({ index: current }))
-          .on("pointerleave", Message.HoveredProof({ index: null }))
+          .on("pointerenter", Message.HoveredCheck({ index: current }))
+          .on("pointerleave", Message.HoveredCheck({ index: null }))
           .children(
             h.div
-              .class("proof-name")
+              .class("check-name")
               .children(
                 h.span.class("dot"),
-                h.span.class("label").children(context.proofs[current]!.label),
+                h.span.class("label").children(context.checks[current]!.label),
               ),
             h.div
-              .class("proof-col-track")
+              .class("check-col-track")
               .children(
                 h.div
                   .class("track-rail")
                   .children(
-                    track(h, context.proofs[current]!, context.duration),
+                    track(h, context.checks[current]!, context.duration),
                   ),
               ),
             h.span
-              .class("proof-col-rule", "badge")
-              .children(context.proofs[current]!.kind),
+              .class("check-col-rule", "badge")
+              .children(context.checks[current]!.kind),
           ),
       index,
       model.selected === index,
@@ -163,7 +163,7 @@ const inputAction = (
 
 const detailFields = (
   h: H,
-  item: ProofItem,
+  item: CheckItem,
   context: Context,
 ): ReadonlyArray<Content> => {
   if (item.status === "pass") {
@@ -171,7 +171,9 @@ const detailFields = (
       ...field(
         h,
         "Status",
-        h.span.class("value", "ok").children("Proved for any inputs"),
+        h.span
+          .class("value", "ok")
+          .children("No violation found in sampled states"),
       ),
       ...field(h, "Kind", h.span.class("value").children(item.kind)),
       ...field(h, "Severity", h.span.class("value").children(item.severity)),
@@ -218,7 +220,7 @@ const detailFields = (
   return fields.flat();
 };
 
-const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
+const detail = (h: H, item: CheckItem, model: Model, context: Context) => {
   const limit = 8;
   const shown = model.expanded ? item.layers : item.layers.slice(0, limit);
   const nodes = shown.map((node) =>
@@ -251,7 +253,7 @@ const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
         focusButton(h)
           .class("icon")
           .attr("aria-label", "Close detail")
-          .on("click", Message.SelectedProof({ index: null }))
+          .on("click", Message.SelectedCheck({ index: null }))
           .children(close(h)),
       ),
     ),
@@ -262,7 +264,7 @@ const detail = (h: H, item: ProofItem, model: Model, context: Context) => {
   );
 };
 
-export const proofsPanel = (
+export const checksPanel = (
   h: H,
   model: Model,
   context: Context,
@@ -271,20 +273,20 @@ export const proofsPanel = (
   const at = playheadAt(model.time, context.duration);
   const over = model.time > context.duration;
   const selected =
-    model.selected === null ? undefined : context.proofs[model.selected];
+    model.selected === null ? undefined : context.checks[model.selected];
   return h.div
-    .class("tab-panel", "proofs-panel")
-    .attr("hidden", model.tab === "proofs" ? undefined : "")
+    .class("tab-panel", "checks-panel")
+    .attr("hidden", model.tab === "checks" ? undefined : "")
     .children(
       h.div
-        .class("proofs-split", selected !== undefined && "has-detail")
+        .class("checks-split", selected !== undefined && "has-detail")
         .children(
-          h.div.class("proofs-main").children(
-            h.div.class("proofs-scroller").children(
+          h.div.class("checks-main").children(
+            h.div.class("checks-scroller").children(
               ruler(h, model, context),
-              h.div.class("proofs-stage").children(
+              h.div.class("checks-stage").children(
                 h.ul
-                  .class("proof-list")
+                  .class("check-list")
                   .onMount(
                     revealChild({
                       index:
@@ -295,22 +297,22 @@ export const proofsPanel = (
                   )
                   .children(
                     visible.length === 0
-                      ? h.li.class("empty").children("No proofs")
+                      ? h.li.class("empty").children("No checks")
                       : rows(h, model, context, visible),
                   ),
                 h.div
-                  .class("proofs-playhead-layer")
+                  .class("checks-playhead-layer")
                   .attr("aria-hidden", "true")
                   .children(
                     h.span,
                     h.div
-                      .class("proof-col-track")
+                      .class("check-col-track")
                       .children(
                         h.div
                           .class("track-rail")
                           .children(
                             h.div
-                              .class("proofs-playhead", over && "over")
+                              .class("checks-playhead", over && "over")
                               .style({ left: pct(at) }),
                           ),
                       ),

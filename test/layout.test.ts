@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { easing, keyframes, measureText, scene, SceneError } from "motionir";
 import { apart, fits, onStage } from "motionir/expr";
 import { inter, notoSansJP } from "motionir/fonts";
-import { check, prove } from "motionir/prove";
+import { check, runChecks } from "motionir/check";
 import { at } from "motionir/query";
 import { requestFlow } from "../examples/request-flow.ts";
 
@@ -38,7 +38,7 @@ describe("box and badge", () => {
     const boxSize = at(s, 0).value(s.refs.card.box, "size");
     expect(boxSize[0]).toBe(Math.ceil(Math.max(en.width, ja.width) + 40));
     expect(boxSize[1]).toBe(Math.ceil(Math.max(en.height, ja.height) + 24));
-    expect(prove(s).ok).toBe(true);
+    expect(runChecks(s).ok).toBe(true);
     expect(s.layer("card/box").kind).toBe("rect");
     expect(s.layer("card/label").kind).toBe("text");
   });
@@ -277,12 +277,12 @@ describe("align and attach", () => {
     const t = f.bounds(s.refs.tag)!;
     expect(t.min[0] - a.max[0]).toBeCloseTo(12, 6);
     expect((t.min[1] + t.max[1]) / 2).toBeCloseTo((a.min[1] + a.max[1]) / 2, 6);
-    expect(prove(s).ok).toBe(true);
+    expect(runChecks(s).ok).toBe(true);
   });
 });
 
-test("rewritten requestFlow example proves all checks cleanly", () => {
-  const report = prove(requestFlow);
+test("rewritten requestFlow example checks all checks cleanly", () => {
+  const report = runChecks(requestFlow);
   expect(report.ok).toBe(true);
   expect(report.pass).toBe(5);
   expect(report.fail).toBe(0);

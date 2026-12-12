@@ -1,5 +1,12 @@
 import { not, type Predicate } from "./ast.ts";
-import { isDiscrete, mix, normalize, type Base, type Mix } from "./evaluate.ts";
+import {
+  cropCubic,
+  isDiscrete,
+  mix,
+  normalize,
+  type Base,
+  type Mix,
+} from "./evaluate.ts";
 import type { Ease, Property, PropertyMap } from "./ir.ts";
 import { motionOf } from "./motion.ts";
 import { lower, toBool } from "./rules.ts";
@@ -85,6 +92,7 @@ function segmentOf<T>(
   to: number,
   shape: Shape<T>,
   lerp: Mix<T>,
+  property: Property,
 ): Segment<T> {
   switch (shape.kind) {
     case "hold":
@@ -108,23 +116,32 @@ function segmentOf<T>(
     case "ease": {
       const full =
         Math.abs(from - shape.t0) <= 1e-12 && Math.abs(to - shape.t1) <= 1e-12;
-      return full
-        ? {
-            from,
-            to,
-            start: shape.from,
-            end: shape.to,
-            ease: shape.ease,
-            exact: true,
-          }
-        : {
-            from,
-            to,
-            start: shapeAt(shape, from, lerp),
-            end: shapeAt(shape, to, lerp),
-            ease: shape.ease,
-            exact: false,
-          };
+      if (full)
+        return {
+          from,
+          to,
+          start: shape.from,
+          end: shape.to,
+          ease: shape.ease,
+          exact: true,
+        };
+      const duration = shape.t1 - shape.t0;
+      const cropped =
+        property === "fill"
+          ? undefined
+          : cropCubic(
+              shape.ease,
+              (from - shape.t0) / duration,
+              (to - shape.t0) / duration,
+            );
+      return {
+        from,
+        to,
+        start: shapeAt(shape, from, lerp),
+        end: shapeAt(shape, to, lerp),
+        ease: cropped ?? shape.ease,
+        exact: cropped !== undefined,
+      };
     }
     case "eval":
       return {
@@ -223,7 +240,7 @@ export function track(
     return { exact: true, segments, at: (t) => found.at(t) };
   }
   const segments = spans.map(([from, to, shape]) =>
-    segmentOf(from, to, shape, lerp),
+    segmentOf(from, to, shape, lerp, property),
   );
   return {
     exact: segments.every((segment) => segment.exact),

@@ -288,27 +288,56 @@ export function normalize(input: FrameInput): Trace {
   };
 }
 
+function bezier(a: number, b: number, t: number): number {
+  return 3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
+}
+
+function parameter(x1: number, x2: number, p: number): number {
+  if (p <= 0 || p >= 1) return p <= 0 ? 0 : 1;
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 40; i++) {
+    const middle = (low + high) / 2;
+    if (bezier(x1, x2, middle) < p) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
 export function ease(curve: Ease, p: number): number {
   switch (curve.kind) {
     case "linear":
       return p;
     case "step":
       return p >= 1 ? 1 : 0;
-    case "cubic": {
-      if (p <= 0 || p >= 1) return p <= 0 ? 0 : 1;
-      const { x1, y1, x2, y2 } = curve;
-      const bezier = (a: number, b: number, t: number) =>
-        3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3;
-      let low = 0;
-      let high = 1;
-      for (let i = 0; i < 40; i++) {
-        const middle = (low + high) / 2;
-        if (bezier(x1, x2, middle) < p) low = middle;
-        else high = middle;
-      }
-      return bezier(y1, y2, (low + high) / 2);
-    }
+    case "cubic":
+      return bezier(curve.y1, curve.y2, parameter(curve.x1, curve.x2, p));
   }
+}
+
+export function cropCubic(
+  curve: Extract<Ease, { kind: "cubic" }>,
+  from: number,
+  to: number,
+): Ease | undefined {
+  if (!(0 <= from && from < to && to <= 1) || isOvershoot(curve))
+    return undefined;
+  const u = parameter(curve.x1, curve.x2, from);
+  const v = parameter(curve.x1, curve.x2, to);
+  const controls = (a: number, b: number): Vec | undefined => {
+    const span = bezier(a, b, v) - bezier(a, b, u);
+    if (span <= 1e-10) return undefined;
+    const tangent = (t: number) =>
+      a * (1 - t) ** 2 + 2 * (b - a) * (1 - t) * t + (1 - b) * t ** 2;
+    const first = ((v - u) * tangent(u)) / span;
+    const last = 1 - ((v - u) * tangent(v)) / span;
+    if (first < 0 || first > 1 || last < 0 || last > 1) return undefined;
+    return [first, last];
+  };
+  const x = controls(curve.x1, curve.x2);
+  const y = controls(curve.y1, curve.y2);
+  if (x === undefined || y === undefined) return undefined;
+  return { kind: "cubic", x1: x[0], y1: y[0], x2: x[1], y2: y[1] };
 }
 
 export type Rgb = readonly [number, number, number];

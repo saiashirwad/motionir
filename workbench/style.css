@@ -503,7 +503,7 @@ dd {
   min-width: 0;
 }
 
-.proofs-controls {
+.checks-controls {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -590,17 +590,17 @@ dd {
   min-width: 0;
 }
 
-.proofs-split {
+.checks-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
-.proofs-split.has-detail {
+.checks-split.has-detail {
   grid-template-columns: minmax(0, 1fr) 340px;
 }
 
-.proofs-main {
+.checks-main {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -608,7 +608,7 @@ dd {
   height: 100%;
 }
 
-.proofs-scroller {
+.checks-scroller {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -616,14 +616,14 @@ dd {
   position: relative;
 }
 
-.proofs-ruler,
-.proof-row,
-.proofs-playhead-layer {
+.checks-ruler,
+.check-row,
+.checks-playhead-layer {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 104px;
 }
 
-.proofs-ruler {
+.checks-ruler {
   position: sticky;
   top: 0;
   z-index: 3;
@@ -636,14 +636,14 @@ dd {
   user-select: none;
 }
 
-.proof-col-label {
+.check-col-label {
   padding: 0 12px;
 }
-.proof-col-rule {
+.check-col-rule {
   padding: 0 12px;
   text-align: right;
 }
-.proof-col-track {
+.check-col-track {
   position: relative;
   height: 100%;
   padding: 0 12px;
@@ -651,7 +651,7 @@ dd {
   display: flex;
   align-items: center;
 }
-.proofs-ruler-track {
+.checks-ruler-track {
   cursor: col-resize;
 }
 
@@ -662,7 +662,7 @@ dd {
   display: flex;
   align-items: center;
 }
-.proofs-head-rail {
+.checks-head-rail {
   position: absolute;
   inset: 0 12px;
   width: auto;
@@ -690,7 +690,7 @@ dd {
   transform: translateX(-100%);
 }
 
-.proofs-head {
+.checks-head {
   position: absolute;
   bottom: 0;
   width: 0;
@@ -701,22 +701,22 @@ dd {
   transform: translateX(-5px);
   pointer-events: none;
 }
-.proofs-head.over {
+.checks-head.over {
   border-top-color: var(--muted);
 }
 
-.proofs-stage {
+.checks-stage {
   position: relative;
   min-height: calc(100% - 28px);
 }
 
-.proofs-playhead-layer {
+.checks-playhead-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 2;
 }
-.proofs-playhead {
+.checks-playhead {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -724,24 +724,24 @@ dd {
   background: var(--accent);
   transform: translateX(-0.5px);
 }
-.proofs-playhead.over {
+.checks-playhead.over {
   background: var(--muted);
 }
 
-.proof-row {
+.check-row {
   height: 30px;
   align-items: center;
   border-bottom: 1px solid var(--border);
   cursor: pointer;
 }
-.proof-row:hover {
+.check-row:hover {
   background: var(--hover);
 }
-.proof-row.selected {
+.check-row.selected {
   background: var(--selected);
 }
 
-.proof-name {
+.check-name {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -755,19 +755,19 @@ dd {
   flex-shrink: 0;
   background: var(--success);
 }
-.proof-row.error .dot {
+.check-row.error .dot {
   background: var(--danger);
 }
-.proof-row.warning .dot {
+.check-row.warning .dot {
   background: var(--second);
 }
-.proof-row.now.error .dot {
+.check-row.now.error .dot {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 24%, transparent);
 }
-.proof-row.now.warning .dot {
+.check-row.now.warning .dot {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--second) 24%, transparent);
 }
-.proof-name .label {
+.check-name .label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -780,7 +780,7 @@ dd {
   min-width: 3px;
   background: var(--danger);
 }
-.proof-row.warning .band {
+.check-row.warning .band {
   background: var(--second);
 }
 
@@ -790,8 +790,8 @@ dd {
   border-radius: 1px;
   background: color-mix(in srgb, var(--success) 38%, transparent);
 }
-.proof-row:hover .pass-rail,
-.proof-row.selected .pass-rail {
+.check-row:hover .pass-rail,
+.check-row.selected .pass-rail {
   background: color-mix(in srgb, var(--success) 68%, transparent);
 }
 

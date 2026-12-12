@@ -1,6 +1,6 @@
 # motionir
 
-> 2D motion IR: author scenes in TypeScript, prove properties over all time and inputs, query frames/intervals/curves, and emit Canvas, SVG, or Lottie.
+> 2D motion IR: author scenes in TypeScript, search for counterexamples, query frames/intervals/curves, and emit Canvas, SVG, or Lottie.
 
 Every module section below lists its exact runtime exports.
 
@@ -12,7 +12,7 @@ Every module section below lists its exact runtime exports.
   - Clocks: `span(id, { start?, after?, gap?, duration, parent? })`, `stagger(id, { count, step, start?, after?, gap?, duration, parent? })`, `loop(id, { period, phase?, parent? })`. Each returns a `ClockRef` with `.started` and `.active` boolean bindings.
   - Params: `choice(id, values, { initial? })` (returns `ChoiceRef` with `.match(cases, { default? })` and `.is(...values)`), `range(id, { min, max, initial? })` (returns `RangeRef`).
 - `keyframes`: `keyframes(driver, [at, value, ease?], ...)` — binds a property to a `ClockRef` (including `time`) or `RangeRef`; `ease` applies to the segment leaving that keyframe (default `easing.linear`). `Vec` props (`offset`, `scale`, `size`, `stroke.trim`) also accept per-channel `[xBinding, yBinding]` tuples.
-- `add`: `add(a, b, ...)` — combines two or more `number` or `Vec` values/bindings additively (folds constants at build time).
+- `add`: `add(a, b, ...)` — combines two or more `number` or `Vec` values/bindings additively (folds constants at build time). Sums of synchronized cubic segments retain their easing. Different easings may require baking on export.
 - `match`: `match([a, b, ...], (va, vb, ...) => value)` — multi-param choice matching lowered at build time to nested `match` bindings.
 - `format`: `format(driver, fn, { step, from?, to? })` — lowers a formatted counter/metric on a `ClockRef` or `RangeRef` to deduplicated `easing.step` keyframes (`to` is inferred for `span`, `loop`, and `range`).
 - `time`: global root `ClockRef` (`id: "time"`).
@@ -76,15 +76,15 @@ Numeric expressions (return `Num`, with fluent `.add(b)`, `.sub(b)`, `.mul(b)`, 
 ## `motionir/query`
 
 - `at`: `at(scene, time | { time?, params? }) => Frame` — evaluates one instant; `frame` exposes `.layer(id)`, `.bounds(id)`, `.opacity(id)`, `.visible(id)`, `.value(id, prop)`, `.clock(id)`, `.param(id)`, `.overlaps(a, b)`, `.hit([x, y])`, `.holds(predicate)`.
-- `intervals`: `intervals(scene, predicate, { params?, until? }?) => { during, precision }` — exact time intervals where `predicate` holds for a concrete trace.
+- `intervals`: `intervals(scene, predicate, { params?, until? }?) => { during, precision }` — estimated time intervals where `predicate` holds for a concrete trace.
 - `track`: `track(scene, layer, property, options?) => Curve<T>` or `track(scene, clock, options?) => Curve<number>` — piecewise segments and `.at(t)`.
 
-## `motionir/prove`
+## `motionir/check`
 
 - `check`: `check(label, predicate, { severity?: "error" | "warning" }?) => Check` — captures source location.
 - `defaultChecks`: `defaultChecks(scene) => Check[]` — built-in spatial rule pack (text non-overlap, legibility, readableSize warning, container fit, stage bounds) honoring layer `{ allowOverlap, decorative, bleed }` opt-outs; applied automatically when `scene()` omits `checks` (pass `[]` to opt out, or compose `[...defaultChecks(s), ...]`).
-- `prove`: `prove(scene, checks?) => Report` — verifies all checks across timelines and param states (defaults to `scene.checks` for `Scene`, or `defaultChecks(scene)` for raw `SceneIR`); returns `{ ok, pass, fail, outcomes }`.
-- `proveCheck`: `proveCheck(scene, check) => Outcome` — verifies a single check (`status: "pass" | "fail"`).
+- `runChecks`: `runChecks(scene, checks?) => Report` — searches for violations across sampled times and parameter states (defaults to `scene.checks` for `Scene`, or `defaultChecks(scene)` for raw `SceneIR`); returns `{ ok, pass, fail, coverage: "sampled", outcomes }`.
+- `runCheck`: `runCheck(scene, check) => Outcome` — runs a single check (`status: "pass" | "fail"`).
 - `summarize`: `summarize(outcomes) => Summary` (`{ ok, pass, fail }`).
 
 ## `motionir/ir`
@@ -127,7 +127,7 @@ Shared compiler contract and lowering helpers for target backends:
 - `atomizeCurve`: `atomizeCurve(curve, opts) => AtomizedCurve<B>`.
 - `mapCurve`: `mapCurve(curve, map) => Curve<B>`.
 - `segmentCovering`: `segmentCovering(curve, t) => Segment<T> | undefined`.
-- `combineCurves`: `combineCurves(a, b, duration, sameA, sameB, combine, exactWith) => Curve<C>`.
+- `combineCurves`: `combineCurves(a, b, duration, sameA, sameB, combine, exactWith) => Curve<C>`. Use `"affine"` only when `combine` preserves linear combinations with weights summing to one, such as adding two offsets. Products of two moving values need the callback form.
 - `isStaticCurve`: `isStaticCurve(curve, same) => boolean`.
 - `formatNumber`: `formatNumber(value, precision?) => string`.
 - `layerBoundsAt`: `layerBoundsAt(layer, sizeCurve, t) => [x, y, w, h]`.
@@ -167,7 +167,7 @@ Shared compiler contract and lowering helpers for target backends:
 
 - `SceneLoader`: Effect `Context.Service` (`SceneLoader.layer`) with `load(file, sceneNameOption) => Effect<LoadedScene, SceneLoadError>`.
 - `SceneLoadError`: `Schema.TaggedError` (exit code 2) with `file`, `message`, optional `location`.
-- `Prover`: Effect `Context.Service` (`Prover.layer`) with `outcomes(scene, checks) => Stream<Timed>`.
+- `Checker`: Effect `Context.Service` (`Checker.layer`) with `outcomes(scene, checks) => Stream<Timed>`.
 
 ## `@motionir/effect/schema`
 
@@ -211,18 +211,18 @@ Dependency-free browser canvas player (zero `effect`, uses `motionir/canvas` and
 
 Programmatic exports:
 
-- `cli`: root `effect/cli` `Command` (`motionir` with subcommands `prove`, `frame`, `sheet`, `emit`, `diff`).
-- `layer`: default Effect `Layer` merging `SceneLoader.layer`, `Prover.layer`, `Renderer.layerChrome`, `Git.layer`.
+- `cli`: root `effect/cli` `Command` (`motionir` with subcommands `check`, `frame`, `sheet`, `emit`, `diff`).
+- `layer`: default Effect `Layer` merging `SceneLoader.layer`, `Checker.layer`, `Renderer.layerChrome`, `Git.layer`.
 - `Renderer`: `Context.Service` (`Renderer.layerChrome`) rendering a `Sheet` to PNG bytes.
 - `Git`: `Context.Service` (`Git.layer`, `Git.layerAt`) reading git revisions via `git diff` / `git show`.
-- `Cell`, `Sheet`, `Proved`, `ProveOutput`, `FrameOutput`, `EmitOutput`, `DiffChange`, `CheckDiff`, `FileDiff`, `DiffSummary`, `DiffOutput`: Effect Schemas for CLI payloads.
+- `Cell`, `Sheet`, `CheckResult`, `CheckOutput`, `FrameOutput`, `EmitOutput`, `DiffChange`, `CheckDiff`, `FileDiff`, `DiffSummary`, `DiffOutput`: Effect Schemas for CLI payloads.
 - `ChecksFailed`, `InputError`, `RenderError`, `FileError`, `EmitError`, `GitError`, `Failure`: typed CLI errors.
 - `describe`, `flagsOf`, `print`, `reporting`, `save`: formatting and output helpers.
 - `diffOutcomes`, `describeFailure`, `isNewErrorFailure`, `summarizeDiff`, `formatDiffHuman`, `formatDiffMarkdown`: behaviour diff comparison and report formatting helpers.
 
 CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit codes: `0` ok, `1` check/strict failure or bad usage, `2` load/input/render/git error):
 
-- `motionir prove <file> [--json]`
+- `motionir check <file> [--json]`
 - `motionir frame <file> [--at <sec>...] [--param k=v...] [--check <n>] [--mark <layer>...] [-o <path>] [--scale <n>] [--json]`
 - `motionir sheet <file> [--moments <n>] [-o <path>] [--scale <n>] [--columns <n>] [--json]`
 - `motionir emit <file> [-t svg|lottie...] [--param k=v...] [--fps <n>] [--strict] [--preview] [-o <dir>] [--json]`
@@ -236,4 +236,4 @@ CLI commands (every command supports `--json`, `--scene <name>`, `--help`; exit 
 - **Text opacity & legibility**: Fading text `opacity` alone over an opaque background reduces its blended contrast mid-fade; fade text together with its own surface inside a shared group, or toggle with `visible`.
 - **Text fonts**: Measured at build from bundled font tables (no kerning/ligatures, single line). Missing glyphs throw `SceneError`; include `fonts: [...inter, ...notoSansJP]` for Japanese text.
 - **Radial gradients**: Radius scales by `max(width, height)` — use a square ellipse + `scale` for an elliptical glow.
-- **Evaluation domain**: Scenes are checked across keyframe knots, dense timeline sweeps, parameter combinations, and range values, returning exact `pass` or `fail` outcomes with replayable counterexamples.
+- **Evaluation domain**: The checker probes timeline knots, refines candidate violations and samples parameter combinations. A failure gives a replayable trace. A pass means the search found no violation. Brief events and interactions between time and inputs can be missed. The CLI reports `coverage: "sampled"`.

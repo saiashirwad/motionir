@@ -2,23 +2,9 @@
   "version": 1,
   "violations": [
     {
-      "rule": "core-dead-export-no-refs",
-      "bindings": {}
-    },
-    {
-      "rule": "core-duplicate-function-names",
-      "bindings": {},
-      "count": 5
-    },
-    {
       "rule": "core-no-double-cast",
       "bindings": {},
       "count": 7
-    },
-    {
-      "rule": "no-wall-clock-in-tests",
-      "bindings": {},
-      "count": 6
     },
     {
       "rule": "structure/no-test-code-in-production",
@@ -52,20 +38,6 @@
       "rule": "structure/utils-dumping-ground",
       "bindings": {
         "Name": "helpers.ts"
-      }
-    },
-    {
-      "rule": "structure/wide-modules",
-      "bindings": {
-        "M": "packages/motionir/src",
-        "N": 30
-      }
-    },
-    {
-      "rule": "structure/wide-modules",
-      "bindings": {
-        "M": "test",
-        "N": 28
       }
     },
     {

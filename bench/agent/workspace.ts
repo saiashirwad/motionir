@@ -48,7 +48,7 @@ const packageJsonOf = (cliBin: string): string =>
     2,
   )}\n`;
 
-const baselineSkippedSections = new Set(["`motionir/prove`"]);
+const baselineSkippedSections = new Set(["`motionir/check`"]);
 
 export function baselineDocsFrom(llmsMarkdown: string): string {
   const out: string[] = [];
@@ -64,36 +64,32 @@ export function baselineDocsFrom(llmsMarkdown: string): string {
     if (baselineSkippedSections.has(section)) continue;
 
     if (section === "" && rawLine.startsWith("> ")) {
-      out.push(
-        rawLine.replace("prove properties over all time and inputs, ", ""),
-      );
+      out.push(rawLine.replace("search for counterexamples, ", ""));
       continue;
     }
 
-    if (section === "`@motionir/effect`" && rawLine.startsWith("- `Prover`:")) {
+    if (
+      section === "`@motionir/effect`" &&
+      rawLine.startsWith("- `Checker`:")
+    ) {
       continue;
     }
 
     if (section === "`@motionir/cli`") {
       if (
-        rawLine.startsWith("- `motionir prove ") ||
+        rawLine.startsWith("- `motionir check ") ||
         rawLine.startsWith("- `motionir diff ")
       ) {
         continue;
       }
       const cleaned = rawLine
         .replace(
-          "`prove`, `frame`, `sheet`, `emit`, `diff`",
+          "`check`, `frame`, `sheet`, `emit`, `diff`",
           "`frame`, `sheet`, `emit`",
         )
-        .replace(", `Prover.layer`", "")
-        .replace(" [--check <n>]", "")
-        .replace(" [--budget <sec>]", "");
+        .replace(", `Checker.layer`", "")
+        .replace(" [--check <n>]", "");
       out.push(cleaned);
-      continue;
-    }
-
-    if (section === "Semantics & Gotchas" && rawLine.startsWith("- **Prover")) {
       continue;
     }
 
@@ -145,10 +141,10 @@ export const buildPrompt = (
       : [
           "An existing 2D motion scene is already in `scene.ts`. It may look fine in static states, but it has subtle animation, layout, range, or legibility bugs.",
           "First read `skills/motionir/SKILL.md`, `docs/llms.md`, and `scene.ts`, then follow the full feedback loop:",
-          "1. Add an exported array of `check(...)` invariants to `scene.ts` covering every constraint in the brief.",
-          "2. Run `bun run motionir prove scene.ts --json` (or `motionir prove scene.ts --json`) to find every counterexample.",
+          "1. Attach checks covering the brief as the third argument to `scene(...)` in `scene.ts`.",
+          "2. Run `bun run motionir check scene.ts --json` (or `motionir check scene.ts --json`) to look for counterexamples.",
           "3. Render failing counterexamples with `bun run motionir frame scene.ts --check <index> --json` and inspect the PNG; also run `bun run motionir sheet scene.ts --json` and inspect the contact sheet PNG.",
-          "4. Fix every bug in `scene.ts` and repeat until `prove --json` reports `ok: true` and `proved: true` and the visuals look right.",
+          "4. Fix every bug in `scene.ts` and repeat until `check --json` reports `ok: true` and the visuals look right.",
           "Do not look outside this workspace directory.",
           "",
           "Task brief:",
@@ -171,10 +167,10 @@ export const buildPrompt = (
     : [
         "You are authoring a 2D motion scene with the `motionir` library in this workspace.",
         "First read `skills/motionir/SKILL.md` (and `docs/llms.md` as needed), then follow the full feedback loop:",
-        "1. Write `scene.ts` exporting one `scene(...)` and an exported array of `check(...)` invariants covering every constraint in the brief.",
-        "2. Run `bun run motionir prove scene.ts --json` (or `motionir prove scene.ts --json`).",
+        "1. Write `scene.ts` exporting one `scene(...)` with checks covering the brief attached as its third argument.",
+        "2. Run `bun run motionir check scene.ts --json` (or `motionir check scene.ts --json`).",
         "3. On any failing check, run `bun run motionir frame scene.ts --check <index> --json` and inspect the PNG; also run `bun run motionir sheet scene.ts --json` and inspect the contact sheet PNG.",
-        "4. Fix any issues and repeat until `prove --json` reports `ok: true` and `proved: true` and the visuals look right.",
+        "4. Fix any issues and repeat until `check --json` reports `ok: true` and the visuals look right.",
         "Do not look outside this workspace directory.",
         "",
         "Task brief:",

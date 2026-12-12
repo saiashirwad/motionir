@@ -1,7 +1,7 @@
 import { Runtime, Schema } from "effect";
 import { CliError } from "effect/cli";
 import type { Scene } from "motionir";
-import type { Check } from "motionir/prove";
+import type { Check } from "motionir/check";
 
 export const ConditionSchema = Schema.Literals(["baseline", "loop"]);
 export type Condition = typeof ConditionSchema.Type;
@@ -12,16 +12,13 @@ export type Track = typeof TrackSchema.Type;
 export const OracleStatusSchema = Schema.Literals(["pass", "fail"]);
 export type OracleStatus = typeof OracleStatusSchema.Type;
 
-export const ProverStatusSchema = Schema.Literals(["pass", "fail", "unknown"]);
-export type ProverStatus = typeof ProverStatusSchema.Type;
-
 export const CheckOutcomeSchema = Schema.Struct({
   label: Schema.String,
   kind: Schema.Literals(["shape", "behavior"]),
   status: OracleStatusSchema,
   message: Schema.optionalKey(Schema.String),
-  proverStatus: Schema.optionalKey(ProverStatusSchema),
-  proverMessage: Schema.optionalKey(Schema.String),
+  checkerStatus: Schema.optionalKey(OracleStatusSchema),
+  checkerMessage: Schema.optionalKey(Schema.String),
   checkedTraces: Schema.optionalKey(Schema.Int),
 });
 export type CheckOutcome = typeof CheckOutcomeSchema.Type;
@@ -58,10 +55,9 @@ export const TaskRunResultSchema = Schema.Struct({
   oraclePassed: Schema.Int,
   oracleViolations: Schema.Int,
   oracleTotal: Schema.Int,
-  proverPassed: Schema.Int,
-  proverFailed: Schema.Int,
-  proverUnknown: Schema.Int,
-  proverTotal: Schema.Int,
+  checkerPassed: Schema.Int,
+  checkerFailed: Schema.Int,
+  checkerTotal: Schema.Int,
   checksPassed: Schema.Int,
   checksFailed: Schema.Int,
   checksTotal: Schema.Int,
@@ -85,11 +81,9 @@ export const ConditionSummarySchema = Schema.Struct({
   checkPassRate: Schema.Finite,
   oracleViolationsTotal: Schema.Int,
   oracleViolations: SpreadStatsSchema,
-  proverPassed: Schema.Int,
-  proverFailed: Schema.Int,
-  proverUnknownTotal: Schema.Int,
-  proverUnknown: SpreadStatsSchema,
-  proverTotal: Schema.Int,
+  checkerPassed: Schema.Int,
+  checkerFailed: Schema.Int,
+  checkerTotal: Schema.Int,
   totalDurationMs: Schema.Finite,
   durationMs: SpreadStatsSchema,
   totalTokens: Schema.optionalKey(Schema.Int),
@@ -108,11 +102,9 @@ export const TrackSummarySchema = Schema.Struct({
   checksTotal: Schema.Int,
   oracleViolationsTotal: Schema.Int,
   oracleViolations: SpreadStatsSchema,
-  proverPassed: Schema.Int,
-  proverFailed: Schema.Int,
-  proverUnknownTotal: Schema.Int,
-  proverUnknown: SpreadStatsSchema,
-  proverTotal: Schema.Int,
+  checkerPassed: Schema.Int,
+  checkerFailed: Schema.Int,
+  checkerTotal: Schema.Int,
   durationMs: SpreadStatsSchema,
   tokens: Schema.optionalKey(SpreadStatsSchema),
 });
@@ -129,11 +121,9 @@ export const TaskConditionStatsSchema = Schema.Struct({
   checksPassed: SpreadStatsSchema,
   oracleViolationsTotal: Schema.Int,
   oracleViolations: SpreadStatsSchema,
-  proverPassed: Schema.Int,
-  proverFailed: Schema.Int,
-  proverUnknownTotal: Schema.Int,
-  proverUnknown: SpreadStatsSchema,
-  proverTotal: Schema.Int,
+  checkerPassed: Schema.Int,
+  checkerFailed: Schema.Int,
+  checkerTotal: Schema.Int,
   durationMs: SpreadStatsSchema,
   tokens: Schema.optionalKey(SpreadStatsSchema),
 });
@@ -142,7 +132,6 @@ export type TaskConditionStats = typeof TaskConditionStatsSchema.Type;
 export const BenchmarkReportSchema = Schema.Struct({
   generatedAt: Schema.String,
   agentCommand: Schema.String,
-  budgetSeconds: Schema.Finite,
   repeats: Schema.Int,
   conditions: Schema.Array(ConditionSchema),
   summaries: Schema.Array(ConditionSummarySchema),
@@ -188,7 +177,7 @@ export interface ShapeCheck {
   readonly message?: string;
 }
 
-export type PlannedProveCheck =
+export type PlannedCheck =
   | { readonly kind: "check"; readonly check: Check }
   | {
       readonly kind: "missing";
@@ -198,7 +187,7 @@ export type PlannedProveCheck =
 
 export interface HiddenPlan {
   readonly shapeChecks: ReadonlyArray<ShapeCheck>;
-  readonly proveChecks: ReadonlyArray<PlannedProveCheck>;
+  readonly behaviorChecks: ReadonlyArray<PlannedCheck>;
 }
 
 export interface BenchmarkTask {

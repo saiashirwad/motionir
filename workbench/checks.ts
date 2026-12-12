@@ -1,15 +1,15 @@
 import { Predicate, Schema } from "effect";
 import type { Scene, Trace } from "motionir";
 import { at } from "motionir/query";
-import type { Interval, Outcome, Severity } from "motionir/prove";
+import type { Interval, Outcome, Severity } from "motionir/check";
 
-export const Tab = Schema.Literals(["proofs", "clocks", "properties"]);
+export const Tab = Schema.Literals(["checks", "clocks", "properties"]);
 export type Tab = typeof Tab.Type;
 
-export const ProofFilter = Schema.Literals(["all", "failed", "passed"]);
-export type ProofFilter = typeof ProofFilter.Type;
+export const CheckFilter = Schema.Literals(["all", "failed", "passed"]);
+export type CheckFilter = typeof CheckFilter.Type;
 
-export type ProofItem = Outcome;
+export type CheckItem = Outcome;
 
 export const seconds = (t: number) => `${t.toFixed(2)}s`;
 
@@ -30,23 +30,23 @@ export const primitives = (value: unknown) =>
       )
     : [];
 
-export const severityRank = (item: ProofItem): number => {
+export const severityRank = (item: CheckItem): number => {
   if (item.status === "pass") return 2;
   return item.severity === "warning" ? 1 : 0;
 };
 
-export const proofsOf = (
+export const checksOf = (
   outcomes: ReadonlyArray<Outcome>,
-): ReadonlyArray<ProofItem> =>
+): ReadonlyArray<CheckItem> =>
   outcomes.toSorted((a, b) => severityRank(a) - severityRank(b));
 
-export const failed = (item: ProofItem) => item.status !== "pass";
+export const failed = (item: CheckItem) => item.status !== "pass";
 
-export const visibleProofs = (
-  proofs: ReadonlyArray<ProofItem>,
-  filter: ProofFilter,
+export const visibleChecks = (
+  checks: ReadonlyArray<CheckItem>,
+  filter: CheckFilter,
 ): ReadonlyArray<number> =>
-  proofs.flatMap((item, index) =>
+  checks.flatMap((item, index) =>
     filter === "all" || (filter === "failed") === failed(item) ? [index] : [],
   );
 
@@ -64,17 +64,17 @@ export const stepIndex = (
 
 export const failingNow = (
   scene: Scene,
-  item: ProofItem,
+  item: CheckItem,
   trace: Trace,
 ): boolean =>
   item.status === "fail" && !at(scene, trace).holds(item.check.holds);
 
-export const liveProofs = (
+export const liveChecks = (
   scene: Scene,
-  proofs: ReadonlyArray<ProofItem>,
+  checks: ReadonlyArray<CheckItem>,
   trace: Trace,
 ): ReadonlyArray<number> =>
-  proofs.flatMap((item, index) =>
+  checks.flatMap((item, index) =>
     failingNow(scene, item, trace) ? [index] : [],
   );
 
@@ -90,14 +90,14 @@ export const subtree = (scene: Scene, id: string): ReadonlyArray<string> => {
   return ids;
 };
 
-export const toneOf = (item: ProofItem) =>
+export const toneOf = (item: CheckItem) =>
   item.status === "pass" ? "pass" : item.severity;
 
 export const tonesOf = (
-  proofs: ReadonlyArray<ProofItem>,
+  checks: ReadonlyArray<CheckItem>,
 ): ReadonlyMap<string, Severity | "pass"> => {
   const tones = new Map<string, Severity | "pass">();
-  for (const item of proofs) {
+  for (const item of checks) {
     const tone = toneOf(item);
     for (const layer of item.layers) {
       const prev = tones.get(layer);
@@ -125,20 +125,20 @@ export interface Mark {
 
 export const marksOf = (
   scene: Scene,
-  proofs: ReadonlyArray<ProofItem>,
+  checks: ReadonlyArray<CheckItem>,
   selection: Selection,
   trace: Trace,
   unit: number,
 ): ReadonlyArray<Mark> => {
-  const tones = tonesOf(proofs);
+  const tones = tonesOf(checks);
   const marks = new Map<string, Mark["kind"]>();
   const selected =
-    selection.selected === null ? undefined : proofs[selection.selected];
+    selection.selected === null ? undefined : checks[selection.selected];
   const hovered =
-    selection.hovered === null ? undefined : proofs[selection.hovered];
+    selection.hovered === null ? undefined : checks[selection.hovered];
   if (selected === undefined)
     for (const index of selection.live)
-      for (const layer of proofs[index]?.layers ?? []) marks.set(layer, "live");
+      for (const layer of checks[index]?.layers ?? []) marks.set(layer, "live");
   for (const layer of hovered?.layers ?? []) marks.set(layer, "hovered");
   for (const layer of selected?.layers ?? []) marks.set(layer, "selected");
   if (selection.pointed !== null) marks.set(selection.pointed, "hovered");

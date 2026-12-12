@@ -15,13 +15,9 @@ packs = ["typescript", "structure", "json"]
 dir = ".semguard/rules"
 # Rules whose violations are reported but don't fail `semguard check`, rules that fail it,
 # and rules that aren't run. A pack's rule is named `<pack>/<rule>`.
-warn = [
-  "core-duplicate-function-names",
-  "core-dead-export-no-refs",
-  "no-wall-clock-in-tests",
-]
 deny = []
 off = [
+  "structure/wide-modules",
   "structure/no-module-cycles",
   "typescript/nested-closures",
   "typescript/no-as-cast",

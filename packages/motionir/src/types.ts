@@ -566,6 +566,7 @@ export interface Summary {
 }
 
 export interface Report extends Summary {
+  readonly coverage: "sampled";
   readonly outcomes: ReadonlyArray<Outcome>;
 }
 

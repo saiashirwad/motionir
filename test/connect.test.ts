@@ -3,7 +3,7 @@ import { emit as emitLottie } from "@motionir/lottie";
 import { emit as emitSvg } from "@motionir/svg";
 import { easing, scene, SceneError } from "motionir";
 import { onStage } from "motionir/expr";
-import { check, prove } from "motionir/prove";
+import { check, runChecks } from "motionir/check";
 import { at } from "motionir/query";
 
 describe("connect", () => {
@@ -30,7 +30,7 @@ describe("connect", () => {
     expect(arrowBounds.max[1]).toBeGreaterThan(100);
     expect(s.refs.link.arrowStart).toBeUndefined();
     expect(s.refs.link.label).toBeUndefined();
-    expect(prove(s).ok).toBe(true);
+    expect(runChecks(s).ok).toBe(true);
   });
 
   test("orthogonal and curved routes respect explicit sides, both arrows, and labels", () => {

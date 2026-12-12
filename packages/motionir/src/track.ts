@@ -490,82 +490,48 @@ function lineAt<T>(line: Line<T>, t: number, lerp: Mix<T>): T {
 const sameCubic = (a: Cubic, b: Cubic): boolean =>
   a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
 
-function combineVecShape(
-  sx: Shape<number>,
-  sy: Shape<number>,
-  s0: number,
-  s1: number,
-): Shape<Vec> {
-  if (sx.kind === "hold" && sy.kind === "hold")
-    return hold([sx.value, sy.value]);
-  if (
-    (sx.kind === "hold" || sx.kind === "ramp") &&
-    (sy.kind === "hold" || sy.kind === "ramp") &&
-    Number.isFinite(s0) &&
-    Number.isFinite(s1)
-  ) {
-    return {
-      kind: "ramp",
-      t0: s0,
-      t1: s1,
-      from: [shapeAt(sx, s0, mix.rotate), shapeAt(sy, s0, mix.rotate)],
-      to: [shapeAt(sx, s1, mix.rotate), shapeAt(sy, s1, mix.rotate)],
-    };
-  }
-  if (
-    sx.kind === "ease" &&
-    sy.kind === "ease" &&
-    sx.t0 === sy.t0 &&
-    sx.t1 === sy.t1 &&
-    sameCubic(sx.ease, sy.ease)
-  ) {
-    return {
-      kind: "ease",
-      t0: sx.t0,
-      t1: sx.t1,
-      from: [sx.from, sy.from],
-      to: [sx.to, sy.to],
-      ease: sx.ease,
-    };
-  }
-  return {
-    kind: "eval",
-    at: (t) => [shapeAt(sx, t, mix.rotate), shapeAt(sy, t, mix.rotate)],
-  };
-}
-
-function vecLine(
-  ctx: Context,
-  binding: {
-    readonly kind: "vec";
-    readonly x: Binding<number>;
-    readonly y: Binding<number>;
-  },
-): Line<Vec> {
-  const lx = lineOf(ctx, "rotate", binding.x);
-  const ly = lineOf(ctx, "rotate", binding.y);
-  const cuts = sortedUnique([...lx.knots.slice(1), ...ly.knots.slice(1)], 0);
-  const b = start<Vec>(
-    [lx.points[0]!, ly.points[0]!],
-    combineVecShape(
-      lx.shapes[0]!,
-      ly.shapes[0]!,
-      -Infinity,
-      cuts[0] ?? Infinity,
-    ),
+function affineLine<T, R extends number | Vec>(
+  lines: ReadonlyArray<Line<T>>,
+  lerp: Mix<T>,
+  combine: (values: ReadonlyArray<T>) => R,
+): Line<R> {
+  const cuts = sortedUnique(
+    lines.flatMap((line) => line.knots.slice(1)),
+    0,
   );
-  for (let i = 0; i < cuts.length; i++) {
-    const s0 = cuts[i]!;
-    const s1 = cuts[i + 1] ?? Infinity;
-    const mid = Number.isFinite(s1) ? (s0 + s1) / 2 : s0 + 1;
-    const sx = lx.shapes[locate(lx.knots, mid)]!;
-    const sy = ly.shapes[locate(ly.knots, mid)]!;
-    knot(
-      b,
-      s0,
-      [lineAt(lx, s0, mix.rotate), lineAt(ly, s0, mix.rotate)],
-      combineVecShape(sx, sy, s0, s1),
-    );
+  const piece = (t0: number, t1: number): Shape<R> => {
+    const shapes = lines.map((line) => line.shapes[locate(line.knots, t0)]!);
+    if (shapes.every((s) => s.kind === "hold"))
+      return hold(combine(shapes.map((s) => s.value)));
+    const at = (t: number) => combine(shapes.map((s) => shapeAt(s, t, lerp)));
+    if (
+      Number.isFinite(t0) &&
+      Number.isFinite(t1) &&
+      shapes.every((s) => s.kind === "hold" || s.kind === "ramp")
+    )
+      return { kind: "ramp", t0, t1, from: at(t0), to: at(t1) };
+    const curve = shapes.find((s) => s.kind === "ease");
+    if (
+      curve &&
+      shapes.every(
+        (s) =>
+          s.kind === "hold" ||
+          (s.kind === "ease" &&
+            s.t0 === curve.t0 &&
+            s.t1 === curve.t1 &&
+            sameCubic(s.ease, curve.ease)),
+      )
+    )
+      return { ...curve, from: at(curve.t0), to: at(curve.t1) };
+    return { kind: "eval", at };
+  };
+  const b = start(
+    combine(lines.map((line) => line.points[0]!)),
+    piece(-Infinity, cuts[0] ?? Infinity),
+  );
+  for (const [i, t] of cuts.entries()) {
+    const point = combine(lines.map((line) => lineAt(line, t, lerp)));
+    knot(b, t, point, piece(t, cuts[i + 1] ?? Infinity));
   }
   return simplify(b);
 }
@@ -587,38 +553,6 @@ function sumValues<T extends number | Vec>(values: ReadonlyArray<T>): T {
   return [x, y] as unknown as T;
 }
 
-function combineAddShape<T extends number | Vec>(
-  shapes: ReadonlyArray<Shape<T>>,
-  lerp: Mix<T>,
-  s0: number,
-  s1: number,
-): Shape<T> {
-  if (shapes.every((s) => s.kind === "hold")) {
-    return hold(
-      sumValues(
-        shapes.map((s) => (s as Extract<Shape<T>, { kind: "hold" }>).value),
-      ),
-    );
-  }
-  if (
-    shapes.every((s) => s.kind === "hold" || s.kind === "ramp") &&
-    Number.isFinite(s0) &&
-    Number.isFinite(s1)
-  ) {
-    return {
-      kind: "ramp",
-      t0: s0,
-      t1: s1,
-      from: sumValues(shapes.map((s) => shapeAt(s, s0, lerp))),
-      to: sumValues(shapes.map((s) => shapeAt(s, s1, lerp))),
-    };
-  }
-  return {
-    kind: "eval",
-    at: (t) => sumValues(shapes.map((s) => shapeAt(s, t, lerp))),
-  };
-}
-
 function addLine<P extends Property>(
   ctx: Context,
   property: P,
@@ -631,32 +565,7 @@ function addLine<P extends Property>(
   const lines = terms.map(
     (term) => lineOf(ctx, property, term) as unknown as Line<NumOrVec>,
   );
-  const cuts = sortedUnique(
-    lines.flatMap((line) => line.knots.slice(1)),
-    0,
-  );
-  const b = start<NumOrVec>(
-    sumValues(lines.map((line) => line.points[0]!)),
-    combineAddShape(
-      lines.map((line) => line.shapes[0]!),
-      lerp,
-      -Infinity,
-      cuts[0] ?? Infinity,
-    ),
-  );
-  for (let i = 0; i < cuts.length; i++) {
-    const s0 = cuts[i]!;
-    const s1 = cuts[i + 1] ?? Infinity;
-    const mid = Number.isFinite(s1) ? (s0 + s1) / 2 : s0 + 1;
-    const shapes = lines.map((line) => line.shapes[locate(line.knots, mid)]!);
-    knot(
-      b,
-      s0,
-      sumValues(lines.map((line) => lineAt(line, s0, lerp))),
-      combineAddShape(shapes, lerp, s0, s1),
-    );
-  }
-  return simplify(b) as unknown as Line<PropertyMap[P]>;
+  return affineLine(lines, lerp, sumValues) as unknown as Line<PropertyMap[P]>;
 }
 
 function lineOf<P extends Property>(
@@ -688,7 +597,14 @@ function lineOf<P extends Property>(
           : { default: anyBinding.default as Binding<PropertyMap[P]> }),
       });
     case "vec":
-      return vecLine(ctx, anyBinding) as Line<PropertyMap[P]>;
+      return affineLine<number, Vec>(
+        [
+          lineOf(ctx, "rotate", anyBinding.x),
+          lineOf(ctx, "rotate", anyBinding.y),
+        ],
+        mix.rotate,
+        (values) => [values[0]!, values[1]!],
+      ) as Line<PropertyMap[P]>;
     case "add":
       return addLine(
         ctx,

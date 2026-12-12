@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import { decodeIR, SceneSchema } from "@motionir/effect/schema";
 import { keyframes, scene, time } from "motionir";
 import { apart, readableSize } from "motionir/expr";
-import { check, defaultChecks, prove } from "motionir/prove";
+import { check, defaultChecks, runChecks } from "motionir/check";
 
 describe("defaultChecks", () => {
   test("clean scene passes automatically with zero authored checks", () => {
@@ -30,10 +30,10 @@ describe("defaultChecks", () => {
 
     expect(s.checks.length).toBe(5);
     expect(s.checks.every((c) => c.source === undefined)).toBe(true);
-    const report = prove(s);
+    const report = runChecks(s);
     expect(report.ok).toBe(true);
     expect(report.fail).toBe(0);
-    expect(prove(s.ir).ok).toBe(true);
+    expect(runChecks(s.ir).ok).toBe(true);
   });
 
   test("explicit empty checks and custom checks are preserved without forcing defaults", () => {
@@ -45,13 +45,13 @@ describe("defaultChecks", () => {
       [],
     );
     expect(optedOut.checks).toEqual([]);
-    expect(prove(optedOut).outcomes).toEqual([]);
+    expect(runChecks(optedOut).outcomes).toEqual([]);
 
     const withDefaults = scene({ size: [200, 100] }, (scope) => {
       scope.rect("off", { size: [60, 60], offset: [-10, 50], fill: "#fff" });
     });
-    expect(prove(withDefaults).ok).toBe(false);
-    expect(prove(withDefaults, []).outcomes).toEqual([]);
+    expect(runChecks(withDefaults).ok).toBe(false);
+    expect(runChecks(withDefaults, []).outcomes).toEqual([]);
 
     const composed = scene(
       { size: [300, 150] },
@@ -82,7 +82,7 @@ describe("defaultChecks", () => {
       "Layers stay on stage",
     );
     expect(composed.checks.map((c) => c.label)).toContain("shapes apart");
-    expect(prove(composed).ok).toBe(true);
+    expect(runChecks(composed).ok).toBe(true);
   });
 
   test("text non-overlap catches colliding text and respects allowOverlap", () => {
@@ -95,7 +95,7 @@ describe("defaultChecks", () => {
       scope.text("a", { content: "Alpha", offset: [150, 60], fill: "#f8fafc" });
       scope.text("b", { content: "Beta", offset: [155, 60], fill: "#f8fafc" });
     });
-    const failed = prove(overlapping).outcomes.filter(
+    const failed = runChecks(overlapping).outcomes.filter(
       (o) => o.status === "fail",
     );
     expect(failed.map((o) => o.label)).toEqual(["Text layers do not overlap"]);
@@ -114,7 +114,7 @@ describe("defaultChecks", () => {
       });
       scope.text("b", { content: "Beta", offset: [155, 60], fill: "#f8fafc" });
     });
-    expect(prove(allowed).ok).toBe(true);
+    expect(runChecks(allowed).ok).toBe(true);
   });
 
   test("legibility and readableSize catch bad text and respect decorative", () => {
@@ -131,7 +131,7 @@ describe("defaultChecks", () => {
         fill: "#334155",
       });
     });
-    const report = prove(lowContrastAndTiny);
+    const report = runChecks(lowContrastAndTiny);
     expect(report.ok).toBe(false);
     const byLabel = Object.fromEntries(
       report.outcomes.map((o) => [
@@ -161,7 +161,7 @@ describe("defaultChecks", () => {
         fill: "#f8fafc",
       });
     });
-    const tinyReport = prove(tinyOnly);
+    const tinyReport = runChecks(tinyOnly);
     expect(tinyReport.ok).toBe(true);
     expect(tinyReport.fail).toBe(1);
 
@@ -179,8 +179,8 @@ describe("defaultChecks", () => {
         decorative: true,
       });
     });
-    expect(prove(decorative).ok).toBe(true);
-    expect(prove(decorative).fail).toBe(0);
+    expect(runChecks(decorative).ok).toBe(true);
+    expect(runChecks(decorative).fail).toBe(0);
   });
 
   test("container fit catches overflowing box labels and skips rotated pairs", () => {
@@ -198,7 +198,9 @@ describe("defaultChecks", () => {
         label: "Way Too Long Label",
       });
     });
-    const failed = prove(overflow).outcomes.filter((o) => o.status === "fail");
+    const failed = runChecks(overflow).outcomes.filter(
+      (o) => o.status === "fail",
+    );
     expect(failed.map((o) => o.label)).toEqual([
       "Text fits inside its container",
     ]);
@@ -214,7 +216,7 @@ describe("defaultChecks", () => {
         g.text("label", { content: "Hi", fill: "#f8fafc", rotate: 15 });
       });
     });
-    expect(prove(rotated).ok).toBe(true);
+    expect(runChecks(rotated).ok).toBe(true);
   });
 
   test("stage bounds catches off-stage layers and respects bleed and clipped camera", () => {
@@ -225,9 +227,9 @@ describe("defaultChecks", () => {
         fill: "#38bdf8",
       });
     });
-    expect(prove(offStage).outcomes.map((o) => [o.label, o.status])).toEqual([
-      ["Layers stay on stage", "fail"],
-    ]);
+    expect(
+      runChecks(offStage).outcomes.map((o) => [o.label, o.status]),
+    ).toEqual([["Layers stay on stage", "fail"]]);
 
     const bleeding = scene({ size: [300, 150] }, (scope) => {
       scope.group("wrap", (g) => {
@@ -244,7 +246,7 @@ describe("defaultChecks", () => {
         });
       });
     });
-    expect(prove(bleeding).ok).toBe(true);
+    expect(runChecks(bleeding).ok).toBe(true);
 
     const clipped = scene({ size: [300, 150] }, (scope) => {
       scope.group(
@@ -258,7 +260,7 @@ describe("defaultChecks", () => {
         },
       );
     });
-    expect(prove(clipped).ok).toBe(true);
+    expect(runChecks(clipped).ok).toBe(true);
   });
 
   test("opt-out flags and readableSize layers round-trip through Effect schemas", () => {

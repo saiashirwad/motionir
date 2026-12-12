@@ -19,7 +19,7 @@ import {
   within,
 } from "motionir/expr";
 import { inter, notoSansJP } from "motionir/fonts";
-import { check } from "motionir/prove";
+import { check } from "motionir/check";
 
 type Locale = "en" | "ja";
 

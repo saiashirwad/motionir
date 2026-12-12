@@ -8,7 +8,7 @@
     "./ir": "./src/data.ts",
     "./expr": "./src/expr.ts",
     "./query": "./src/query.ts",
-    "./prove": "./src/prove.ts",
+    "./check": "./src/check.ts",
     "./canvas": "./src/canvas.ts",
     "./target": "./src/target.ts",
     "./fonts": "./src/fonts.ts",

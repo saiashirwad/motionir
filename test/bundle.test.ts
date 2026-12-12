@@ -24,7 +24,7 @@ const coreEntries = [
   "packages/motionir/src/data.ts",
   "packages/motionir/src/expr.ts",
   "packages/motionir/src/query.ts",
-  "packages/motionir/src/prove.ts",
+  "packages/motionir/src/check.ts",
   "packages/motionir/src/canvas.ts",
   "packages/motionir/src/target.ts",
   "packages/motionir/src/fonts.ts",

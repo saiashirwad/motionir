@@ -1,4 +1,4 @@
-import { colorsOf } from "../proofs.ts";
+import { colorsOf } from "../checks.ts";
 
 export const palette = () =>
   colorsOf((name) =>
