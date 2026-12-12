@@ -1,11 +1,5 @@
 import { Schema } from "effect";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SceneIR, Trace } from "motionir";
@@ -120,8 +114,26 @@ export interface FidelityFrame {
   readonly maxDiffFraction: number;
 }
 
+const runChromeUntilStdinCloses = `
+trap : INT TERM HUP
+dir=$1
+shift
+"$@" &
+chrome=$!
+exec >/dev/null 2>&1
+cat
+kill "$chrome"
+wait "$chrome"
+for attempt in $(seq 50); do
+  pgrep -f "user-data-dir=$dir" | grep -qvx "$$" || break
+  sleep 0.1
+done
+rm -rf "$dir"
+`;
+
 interface Session {
   readonly dir: string;
+  readonly lifeline: Bun.FileSink;
   send(method: string, params?: Record<string, unknown>): Promise<unknown>;
   evalJs(expression: string): Promise<unknown>;
   navigate(url: string): Promise<void>;
@@ -135,6 +147,11 @@ async function startSession(): Promise<Session> {
   const profile = join(dir, "profile");
   const proc = Bun.spawn(
     [
+      "sh",
+      "-c",
+      runChromeUntilStdinCloses,
+      "motionir-chrome",
+      dir,
       chrome!,
       "--headless=new",
       "--disable-gpu",
@@ -147,15 +164,8 @@ async function startSession(): Promise<Session> {
       `--user-data-dir=${profile}`,
       "about:blank",
     ],
-    { stderr: "pipe", stdout: "pipe" },
+    { stdin: "pipe", stderr: "pipe", stdout: "pipe" },
   );
-  const cleanup = () => {
-    try {
-      proc.kill();
-    } catch {}
-    rmSync(dir, { recursive: true, force: true });
-  };
-  process.once("exit", cleanup);
 
   const reader = proc.stderr.getReader();
   const decoder = new TextDecoder();
@@ -170,7 +180,7 @@ async function startSession(): Promise<Session> {
   }
   reader.releaseLock();
   if (wsUrl === "") {
-    cleanup();
+    proc.stdin.end();
     throw new Error(`Chrome did not open DevTools: ${output.trim()}`);
   }
 
@@ -185,7 +195,7 @@ async function startSession(): Promise<Session> {
       target.type === "page" && target.webSocketDebuggerUrl !== undefined,
   );
   if (pageTarget?.webSocketDebuggerUrl === undefined) {
-    cleanup();
+    proc.stdin.end();
     throw new Error("Chrome reported no debuggable page target");
   }
 
@@ -247,6 +257,7 @@ async function startSession(): Promise<Session> {
 
   return {
     dir,
+    lifeline: proc.stdin,
     send,
     evalJs,
     navigate,
