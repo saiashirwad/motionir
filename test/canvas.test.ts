@@ -132,7 +132,6 @@ const ir: SceneIR = {
   },
 };
 
-const fixture = ir;
 const names = (calls: ReadonlyArray<Call>) => calls.map((call) => call[0]);
 const textOf = (calls: ReadonlyArray<Call>) =>
   calls.filter((call) => call[0] === "fillText").map((call) => call[1]);
@@ -140,7 +139,7 @@ const textOf = (calls: ReadonlyArray<Call>) =>
 describe("draw", () => {
   test("draws rects with transform, alpha, radius, fill and stroke", () => {
     const { context, calls } = recorder();
-    draw(context, fixture, 0);
+    draw(context, ir, 0);
     const moved = calls.find(
       (call) => call[0] === "transform" && call[5] === 10,
     );
@@ -163,7 +162,7 @@ describe("draw", () => {
 
   test("invisible layers draw nothing", () => {
     const { context, calls } = recorder();
-    draw(context, fixture, 0);
+    draw(context, ir, 0);
     expect(calls.filter((call) => call[0] === "roundRect")).toHaveLength(1);
     expect(names(calls)).not.toContain("strokeRect");
     expect(names(calls).filter((name) => name === "save")).toHaveLength(
@@ -173,27 +172,27 @@ describe("draw", () => {
 
   test("zero opacity skips a layer, positive opacity draws it", () => {
     const hidden = recorder();
-    draw(hidden.context, fixture, 0);
+    draw(hidden.context, ir, 0);
     expect(names(hidden.calls)).not.toContain("ellipse");
     const shown = recorder();
-    draw(shown.context, fixture, 0.5);
+    draw(shown.context, ir, 0.5);
     expect(names(shown.calls)).toContain("ellipse");
     expect(shown.calls).toContainEqual(["set", "globalAlpha", 0.5]);
   });
 
   test("text content follows the choice", () => {
     const en = recorder();
-    draw(en.context, fixture, 0);
+    draw(en.context, ir, 0);
     expect(textOf(en.calls)).toEqual(["hello"]);
     expect(en.calls).toContainEqual(["set", "font", "700 20px serif"]);
     const fr = recorder();
-    draw(fr.context, fixture, { params: { lang: "fr" } });
+    draw(fr.context, ir, { params: { lang: "fr" } });
     expect(textOf(fr.calls)).toEqual(["salut"]);
   });
 
   test("text is drawn from its anchor on its baseline, without kerning or ligatures", () => {
     const { context, calls } = recorder();
-    draw(context, fixture, 0);
+    draw(context, ir, 0);
     expect(calls).toContainEqual(["set", "fontKerning", "none"]);
     expect(calls).toContainEqual(["set", "textRendering", "optimizeSpeed"]);
     expect(calls).toContainEqual(["set", "textAlign", "center"]);
@@ -203,7 +202,7 @@ describe("draw", () => {
 
   test("closed paths fill their segments", () => {
     const { context, calls } = recorder();
-    draw(context, fixture, 0);
+    draw(context, ir, 0);
     expect(calls).toContainEqual(["moveTo", 0, 0]);
     expect(calls).toContainEqual(["lineTo", 10, 0]);
     expect(names(calls)).toContain("closePath");

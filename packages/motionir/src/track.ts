@@ -357,8 +357,6 @@ const read = (ctx: Context, id: string): void => {
   if (!ctx.reads.has(id)) ctx.reads.set(id, String(paramAt(ctx.src, id)));
 };
 
-const discreteOf = isDiscrete;
-
 function sampleKeyframes<T>(
   property: Property,
   keyframes: ReadonlyArray<Keyframe<T>>,
@@ -374,7 +372,7 @@ function sampleKeyframes<T>(
   return lerp(
     a.value,
     b.value,
-    discreteOf(property) && a.ease.kind !== "step" ? p : ease(a.ease, p),
+    isDiscrete(property) && a.ease.kind !== "step" ? p : ease(a.ease, p),
   );
 }
 
@@ -392,7 +390,7 @@ function keyframesLine<P extends Property>(
   if (timing.driver !== undefined) read(ctx, timing.driver);
   const lerp = mix[property] as Mix<PropertyMap[P]>;
   const { keyframes } = binding;
-  const discrete = discreteOf(property);
+  const discrete = isDiscrete(property);
   const value = (u: number) => sampleKeyframes(property, keyframes, u, lerp);
   const point = (t: number) => value(timing.at(t));
   const clock = timing.line;

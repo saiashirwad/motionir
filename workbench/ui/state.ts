@@ -4,7 +4,7 @@ import type { Loaded } from "../load.ts";
 import { ProofFilter, Tab, type ProofItem } from "../proofs.ts";
 import type { Tick } from "../ticks.ts";
 import { rowCount } from "../timeline.ts";
-import { Params } from "../trace.ts";
+import { ParamsSchema } from "@motionir/effect/schema";
 import { observeSize, resizeHandle, scrub } from "../mounts/observe.ts";
 import { overlay } from "../mounts/overlay.ts";
 import { stage } from "../mounts/stage.ts";
@@ -14,7 +14,7 @@ import { Control, ValueTarget } from "./message.ts";
 export const Model = Schema.Struct({
   time: Schema.Finite,
   playing: Schema.Boolean,
-  params: Params,
+  params: ParamsSchema,
   tab: Tab,
   filter: ProofFilter,
   selected: Schema.NullOr(Schema.Finite),

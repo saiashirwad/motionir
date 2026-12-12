@@ -1,13 +1,13 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Component, Mount } from "effect/ui";
 import type { Scene } from "motionir";
-import { Params } from "../trace.ts";
+import { ParamsSchema } from "@motionir/effect/schema";
 import { marksOf, type ProofItem, type Selection } from "../proofs.ts";
 import { palette } from "./palette.ts";
 
 export const OverlayArgs = Schema.Struct({
   time: Schema.Finite,
-  params: Params,
+  params: ParamsSchema,
   selected: Schema.NullOr(Schema.Finite),
   hovered: Schema.NullOr(Schema.Finite),
   pointed: Schema.NullOr(Schema.String),

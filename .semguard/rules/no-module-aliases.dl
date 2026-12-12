@@ -1,0 +1,6 @@
+% A top-level const does more than rename another name: use the original, or rename the original.
+%
+% `const discreteOf = isDiscrete;` gives one thing two names. A declared type makes the const a different contract, so annotated consts are allowed.
+annotated(B) :- ts:binding_type(B, _).
+alias(File, Line, Name, Original) :- ts:file(File), ts:binding(B, File, "const", Name, File, Line), !annotated(B), ts:binding_init(B, E), ts:expr(E, _, "name", Original, File, _).
+alias(File, Line, Name, Original)
