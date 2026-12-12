@@ -124,6 +124,10 @@ exec >/dev/null 2>&1
 cat
 kill "$chrome"
 wait "$chrome"
+for attempt in $(seq 50); do
+  pgrep -f "user-data-dir=$dir" | grep -qvx "$$" || break
+  sleep 0.1
+done
 rm -rf "$dir"
 `;
 
